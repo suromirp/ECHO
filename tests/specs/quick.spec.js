@@ -102,6 +102,6 @@ test('Quick check: Copy report gives the findings as plain text', async ({ page 
   // Nothing to report: no button.
   await openApp(page);
   await runQuickFixture(page, path.join(FIX, 'desadv', 'two-messages.edi'));
-  const n = await page.locator('#quickOverview .findings li').count();
-  if (!n) await expect(page.locator('#quickCopyReport')).toHaveCount(0);
+  await expect(page.locator('#quickOverview .quick-summary')).toContainText('Nothing unusual found.');
+  await expect(page.locator('#quickCopyReport')).toHaveCount(0);
 });
