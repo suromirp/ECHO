@@ -76,6 +76,13 @@ lines, built by one helper (`verdictModel`):
    "Nothing to act on", naming the sections that only hold notes). A
    Worth-checking count is appended when there is one.
 
+Under these, and under the summary line of Quick check, one fixed small
+line: "ECHO shows what it sees. Whether a message is right is for you to
+decide." A coloured box reads as a ruling to someone who finds EDI hard;
+the line says how to read it. For the same reason there is no simpler
+"good / not good" view: it was sketched and dropped, because it would
+make ECHO the judge that rule 2 says it is not.
+
 The icon and colour are the worst level among the err/warn findings of any
 `cat`: an err Message check shows ⚠, never an orange "!". Only the
 headline and playful line stay calm for Message checks (rule 7).
@@ -510,6 +517,9 @@ part of the work, so the ZIP drop zone takes more than one package.
 
 ## Small things that hold everywhere
 
+- **Tab switch**: the new view swipes in over 0.22 s from the side its
+  tab is on (order Compare, Quick check, Side by side). Off with
+  reduced motion, like every other animation.
 - **A narrow window is normal** (ECHO next to the portal). Nothing may
   push the page wider than the window: the package list's header wraps
   and its search box takes a row of its own, the three tabs stay on one

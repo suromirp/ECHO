@@ -301,3 +301,26 @@ test('switch labels are in normal case', async ({ page }) => {
   await openApp(page);
   expect(await page.evaluate(() => getComputedStyle(document.querySelector('label.switch')).textTransform)).toBe('none');
 });
+
+// ECHO reports, it does not rule: every outcome says so, in both modes.
+test('every outcome carries the line that ECHO does not decide', async ({ page }) => {
+  const path = require('path');
+  const { runCompareFixtures, runQuickFixture } = require('../helpers');
+  const O = f => path.join(__dirname, '..', 'fixtures', 'ordrsp', f);
+  await openApp(page);
+  await runCompareFixtures(page, O('tab-dialect.sup.txt'), O('tab-dialect.bol.edi'));
+  await expect(page.locator('#results .verdict .vnote').first()).toHaveText('ECHO shows what it sees. Whether a message is right is for you to decide.');
+  await runQuickFixture(page, O('tab-dialect.bol.edi'));
+  await expect(page.locator('#quickOverview .quick-summary .vnote')).toBeVisible();
+});
+
+// Switching tabs swipes the new view in from the side the tab is on.
+test('switching tabs swipes in the direction of the tab', async ({ page }) => {
+  await openApp(page);
+  await page.evaluate(() => { showTab('compare'); showTab('side'); });
+  expect(await page.evaluate(() => document.getElementById('viewSide').className)).toContain('swipe-r');
+  await page.evaluate(() => showTab('quick'));
+  expect(await page.evaluate(() => document.getElementById('viewQuick').className)).toContain('swipe-l');
+  // The class goes when the swipe is over, so nothing stays shifted.
+  await expect(page.locator('#viewQuick')).not.toHaveClass(/swipe-/);
+});

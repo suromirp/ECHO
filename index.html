@@ -73,6 +73,7 @@
 
   /* small, muted, occasional one-liner under a verdict — never the only
      source of information, purely decorative personality */
+  .vnote{font-size:12px;color:var(--text-faint);margin-top:6px;}
   .verdict-quip{font-size:12px;color:var(--text-faint);margin-top:3px;font-style:italic;}
 
   /* ---- reusable "code preview" block: collapsed by default, small copy
@@ -703,6 +704,10 @@
   footer{border-top:1px solid var(--border);padding-top:14px;margin-top:18px;}
 
   /* entrance: results come in top to bottom, once, quickly */
+  @keyframes swipeR{from{opacity:0;transform:translateX(36px);}to{opacity:1;transform:none;}}
+  @keyframes swipeL{from{opacity:0;transform:translateX(-36px);}to{opacity:1;transform:none;}}
+  .swipe-r{animation:swipeR .22s var(--ease);}
+  .swipe-l{animation:swipeL .22s var(--ease);}
   @keyframes riseIn{from{opacity:0;transform:translateY(8px);}to{opacity:1;transform:none;}}
   @keyframes fadeIn{from{opacity:0;}to{opacity:1;}}
   @keyframes popIn{0%{opacity:0;transform:scale(.6);}60%{transform:scale(1.12);}100%{opacity:1;transform:none;}}
@@ -1529,6 +1534,16 @@ function showTab(which){
     document.getElementById(b).setAttribute('aria-selected',k===v?'true':'false');
     document.getElementById(sec).classList.toggle('active',k===v);
   });
+  // A short swipe in the direction of the tab that was picked, in the
+  // order the tabs stand on screen.
+  const order=['compare','quick','side'],to=order.indexOf(v);
+  if(showTab.at!==undefined&&showTab.at!==to){
+    const el=document.getElementById({quick:'viewQuick',compare:'viewCompare',side:'viewSide'}[v]);
+    el.classList.remove('swipe-l','swipe-r');void el.offsetWidth;
+    el.classList.add(to>showTab.at?'swipe-r':'swipe-l');
+    el.addEventListener('animationend',()=>el.classList.remove('swipe-l','swipe-r'),{once:true});
+  }
+  showTab.at=to;
   if(v==='side')sxEnter();
 }
 document.getElementById('tabSideBtn').addEventListener('click',()=>showTab('side'));
@@ -7378,8 +7393,11 @@ function verdictModel(findings,opts){
   if(o.wcCount)where+=` ${link('wc','Worth checking')} lists ${pl(o.wcCount,'pattern')} that stand${o.wcCount===1?'s':''} out — not necessarily wrong.`;
   return {level,title,play,where,quipLevel};
 }
+// One line under every outcome, in both modes: ECHO reports, it does not
+// rule (rule 2). People who find EDI hard read a coloured box as a verdict.
+const VERDICT_NOTE='<div class="vnote">ECHO shows what it sees. Whether a message is right is for you to decide.</div>';
 function verdictInnerHtml(m,hasWC){
-  return `<div class="icon">${F_ICON[m.level]}</div><div><div class="vtitle">${esc(m.title.charAt(0).toUpperCase()+m.title.slice(1))}</div><div class="vplay">${esc(m.play)}</div><div class="vwhere"><strong>Where to look:</strong> ${m.where}</div>${quipHtml(m.quipLevel,hasWC)}</div>`;
+  return `<div class="icon">${F_ICON[m.level]}</div><div><div class="vtitle">${esc(m.title.charAt(0).toUpperCase()+m.title.slice(1))}</div><div class="vplay">${esc(m.play)}</div><div class="vwhere"><strong>Where to look:</strong> ${m.where}</div>${quipHtml(m.quipLevel,hasWC)}${VERDICT_NOTE}</div>`;
 }
 /* ---- "Got an error message?" picklist (docs/ui-conventions.md) ----
    Colleagues often open ECHO because bol's system or Transus returned an
@@ -7823,7 +7841,7 @@ function quickSummaryHtml(findings,wcCount,what){
     ?`<strong>${pl(acting.length,'thing')} to look at</strong> in ${what} — see Findings below.`
     :`<strong>Nothing unusual found.</strong> ECHO ran its checks on ${what}${notes?`; ${pl(notes,'note')} below for reference`:''}.`;
   if(wcCount)txt+=` Worth checking lists ${pl(wcCount,'pattern')} that stand${wcCount===1?'s':''} out — not necessarily wrong.`;
-  return `<div class="verdict quick-summary ${level}"><div class="icon">${F_ICON[level]}</div><div class="vwhere">${txt}</div></div>`;
+  return `<div class="verdict quick-summary ${level}"><div class="icon">${F_ICON[level]}</div><div><div class="vwhere">${txt}</div>${VERDICT_NOTE}</div></div>`;
 }
 /* Long tables (Quick check's Lines / Invoice lines) show the first
    LONG_TABLE_ROWS rows, the rest behind "Show all N lines"
