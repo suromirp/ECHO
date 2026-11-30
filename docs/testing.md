@@ -514,6 +514,10 @@ actual test fixtures, don't just keep this list as prose:
   removed order only leaves the open one, opening a package without an
   order empties the slot, and the first single ZIP keeps its order once
   the list starts.
+- **Quoted CSV invoice** (`specs/invoic.spec.js`, `invoic/csv-invoice.sup.csv`
+  with `invoic/csv-invoice.bol.ubl.xml`): read in Compare and Quick check,
+  totals with the `TOT` allowance match bol, and the brand that bol carries
+  as packing reference shows as a Packing reference difference.
 - **Invoice against the order** (`specs/against-order.spec.js`,
   `orders/for-invoice.edi` with `invoic/against-order.sup.edi`): net price
   differs from the order, invoiced more than ordered, invoiced EAN not in

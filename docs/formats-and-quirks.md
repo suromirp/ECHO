@@ -408,6 +408,31 @@ terminators at all.
   detection order above. The open question at the top of `CLAUDE.md` about
   new dialect detection applies here too.
 
+- **INVOIC in the same dialect** (`HDR` field 1 = `DEB`; `CRE` assumed
+  for a credit note, not seen yet, with the sign of the total as backup).
+  A real invoice stopped at "Couldn't read an invoice from the supplier
+  file": `detectMsgType` sent every `"ENV"` file to DESADV/ORDRSP and
+  `parseInvoices` had no CSV route. Now `detectMsgType` says INVOIC on
+  `DEB`/`CRE`, and `parseInvoicCsv` (behind `looksLikeCsvInvoice`) reads
+  it. Positions are in the comment above `parseInvoicCsv`, reverse-
+  engineered from that one invoice against bol's UBL of it: every amount,
+  GLN and date lined up. Worth knowing from the same file:
+  - `TOT` field 6 is an invoice-level allowance: line total − allowance +
+    VAT = payable. bol's UBL has no `AllowanceTotalAmount` for it, only a
+    `TaxExclusiveAmount` that already has it taken off; `TOT` field 5
+    ("taxable") is the line total before the allowance, and bol carries
+    that same value as `TaxableAmount`.
+  - `LIN` field 17 held the brand, and bol carried it as each line's
+    `DocumentReference` of type "DespatchDocumentReference nummer". The
+    supplier's packing slip number (`HDR` field 5) is nowhere in bol's
+    output, so ECHO shows "Packing reference differs". That is a real
+    difference, not a parsing artefact: whether field 17 is meant for the
+    packing slip in Transus's layout is not confirmed.
+  - `LIN` field 15 is a per-unit amount whose meaning is unknown; bol
+    carries it as the line's `TaxAmount`. The real line VAT is field 16
+    (line amount × rate). ECHO doesn't compare line tax amounts, so this
+    only shows in the raw data.
+
 ## A tab-separated record dialect (ORSHDR / ORSPOS / ORSSUM)
 
 A supplier sends its ORDRSP as plain tab-separated records, one per line,

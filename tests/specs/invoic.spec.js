@@ -1193,3 +1193,28 @@ test('a line-amount gap that exactly matches a line-level allowance is a match, 
   const lineRow = page.locator('#invoiceResults table.inv tr', { hasText: '7777777777784' });
   await expect(lineRow.locator('.pill')).toHaveText('Match');
 });
+
+// The quoted CSV family ("ENV"/"HDR"/"LIN"/"TOT") also carries invoices
+// (HDR[1] = DEB). Real case behind it: ECHO stopped at "Couldn't read an
+// invoice from the supplier file". Built from one real invoice whose
+// every amount lined up with bol's UBL; bol carried a line field (the
+// brand) as the packing reference, so the supplier's packing slip number
+// is a difference.
+test('a quoted CSV invoice is read in Compare and Quick check', async ({ page }) => {
+  await openApp(page);
+  await runCompareFixtures(page, path.join(FIX, 'csv-invoice.sup.csv'), path.join(FIX, 'csv-invoice.bol.ubl.xml'));
+  await expect(page.locator('#compareStatus')).toContainText('INVOIC comparison ready');
+  const res = page.locator('#invoiceResults');
+  await expect(res).toContainText('Quoted CSV');
+  await expect(res).toContainText('2/2');
+  const buckets = await invoiceFindingsByCategory(page);
+  expect(buckets.diff.some(t => /Packing reference/.test(t) && t.includes('PKB55001'))).toBe(true);
+  expect(buckets.diff.some(t => /Net price|Quantity|Line amount|Payable|Total/.test(t))).toBe(false);
+
+  await openApp(page);
+  await runQuickFixture(page, path.join(FIX, 'csv-invoice.sup.csv'));
+  const ov = page.locator('#quickOverview');
+  await expect(ov).toContainText('INV7701');
+  await expect(ov).toContainText('Quoted CSV');
+  await expect(ov.locator('.quick-summary')).toBeVisible();
+});

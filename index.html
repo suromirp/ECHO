@@ -6085,6 +6085,7 @@ function detectMsgType(raw){
   if(/^"ENV"/.test(raw.replace(/^[\s﻿]+/,''))){
     const rows=raw.split(/\r?\n/).map(r=>r.trim()).filter(Boolean).map(splitCsvRow);
     const hdr=rows.find(r=>r[0]==='HDR');
+    if(hdr&&(hdr[1]==='DEB'||hdr[1]==='CRE'))return 'INVOIC';
     return (hdr&&hdr[1]==='231')?'ORDRSP':'DESADV';
   }
   if(isXmlText(raw)){
@@ -6622,6 +6623,69 @@ function diffXmlLeaves(a,b){
    rather than inside parseInvoicesInner — so it applies uniformly no
    matter which dialect/branch below ends up handling the (now-clean)
    text, and the concatenated-XML split above always sees clean text too. */
+/* ---------- Quoted CSV INVOIC (the "ENV"/"HDR"/"LIN"/"TOT" family) ----------
+   The same record family as the CSV DESADV/ORDRSP, with HDR[1] = DEB
+   (invoice) or CRE (credit note). Fields reverse-engineered from one real
+   invoice against bol's UBL output of it (every amount, GLN and date
+   lined up):
+   ENV: [1]=sender GLN, [2]=receiver GLN, [3]=interchange reference
+   HDR: [2]=invoice no, [3]=invoice date, [4]=delivery date, [5]=despatch
+        note, [6]=order no, [9]=buyer GLN, [11]=supplier GLN, [12]=supplier
+        VAT, [14]=delivery GLN, [16]=invoicee GLN, [25]=payment days,
+        [26]=currency, [36]=buyer VAT
+   LIN: [1]=line no, [3]=EAN, [4]=supplier article, [5]=quantity, [7]=net
+        price, [8]=line amount, [9]=VAT %, [10]=description, [16]=line VAT
+        amount, [27]=order no. [15] is a per-unit amount whose meaning is
+        not confirmed (bol's UBL carries it as the line's tax amount).
+   TOT: [1]=payable, [2]=line total, [3]=VAT, [4]=VAT %, [5]=taxable as
+        stated, [6]=invoice allowance (line total − allowance + VAT =
+        payable on the real file). */
+function looksLikeCsvInvoice(raw){
+  const t=String(raw||'').replace(/^[\s\ufeff]+/,'');
+  if(!/^"ENV"/.test(t))return false;
+  const hdr=t.split(/\r?\n/).map(r=>r.trim()).find(r=>/^"HDR"/.test(r));
+  return !!hdr&&/^"HDR","(DEB|CRE)"/.test(hdr);
+}
+function parseInvoicCsv(raw){
+  const rows=raw.split(/\r?\n/).map(r=>r.trim()).filter(Boolean).map(splitCsvRow);
+  const hdr=rows.find(r=>r[0]==='HDR');if(!hdr)return [];
+  const env=rows.find(r=>r[0]==='ENV');
+  const inv=emptyInvoice('Quoted CSV');
+  const v=(r,i)=>{const x=r&&r[i]!==undefined?String(r[i]).trim():'';return x||null;};
+  inv.number=v(hdr,2);
+  inv.date=normDate(v(hdr,3));
+  inv.deliveryDate=normDate(v(hdr,4));
+  if(v(hdr,5))inv.headerDespatchNotes.push(v(hdr,5));
+  if(v(hdr,6))inv.headerOrders.push(v(hdr,6));
+  inv.currency=v(hdr,26);
+  inv.paymentTerms.days=num(v(hdr,25));
+  if(v(hdr,11))inv.parties.SU={gln:v(hdr,11),name:null,vat:v(hdr,12)};
+  if(v(hdr,9))inv.parties.BY={gln:v(hdr,9),name:null,vat:v(hdr,36)};
+  if(v(hdr,14))inv.parties.DP={gln:v(hdr,14),name:null,vat:null};
+  if(v(hdr,16))inv.parties.IV={gln:v(hdr,16),name:null,vat:null};
+  if(env)inv.unb={sender:v(env,1),senderQual:null,recipient:v(env,2),recipientQual:null,controlRef:v(env,3),test:false};
+  rows.filter(r=>r[0]==='LIN').forEach((r,i)=>{
+    inv.lines.push({lineNo:v(r,1)||String(i+1),...invoiceGtin(v(r,3),v(r,11)),art:v(r,4),desc:v(r,10),
+      qty:num(v(r,5)),netPrice:num(v(r,7)),grossPrice:null,lineAmount:num(v(r,8)),vatPct:num(v(r,9)),
+      explicitOrders:v(r,27)?[v(r,27)]:[],explicitDespatch:[],charges:[]});
+    const p=num(v(r,9));if(p!==null)uniqPush(inv.taxRates,p);
+  });
+  const tot=rows.find(r=>r[0]==='TOT');
+  if(tot){
+    inv.totals.payable=num(v(tot,1));
+    inv.totals.lineTotal=num(v(tot,2));
+    inv.totals.tax=num(v(tot,3));
+    inv.totals.taxable=num(v(tot,5));
+    const al=num(v(tot,6));if(al)inv.totals.allowances=al;
+    const p=num(v(tot,4));if(p!==null)uniqPush(inv.taxRates,p);
+  }
+  // CRE is the credit-note counterpart of DEB in this family (not yet seen
+  // in a real file); a negative total says the same.
+  inv.docType=(v(hdr,1)==='CRE'||(inv.totals.payable!==null&&inv.totals.payable<0))?'credit':'invoice';
+  finalizeInvoiceRefs(inv);
+  inv.raw=raw;
+  return [inv];
+}
 function parseInvoices(raw){
   if(isSegmentXml(raw)){const r=parseInvoicesInner(segmentXmlToEdifact(raw));r.forEach(inv=>{inv.segmentXml=true;});return r;}
   if(isXmlText(raw)){
@@ -6684,6 +6748,7 @@ function parseInvoicesInner(raw){
     if(t.length)return t;
     return parseInvoicBolXml(raw);
   }
+  if(looksLikeCsvInvoice(raw))return parseInvoicCsv(raw);
   return parseInvoicEdifact(raw);
 }
 
