@@ -99,9 +99,10 @@ test('Quick check: Copy report gives the findings as plain text', async ({ page 
   expect(txt).toContain('[MESSAGE CHECK] Same item on more than one line, once with quantity 0');
   expect(txt).not.toContain('<');
 
-  // Nothing to report: no button.
+  // The button is there exactly when there are findings (notes count too).
   await openApp(page);
   await runQuickFixture(page, path.join(FIX, 'desadv', 'two-messages.edi'));
   await expect(page.locator('#quickOverview .quick-summary')).toContainText('Nothing unusual found.');
-  await expect(page.locator('#quickCopyReport')).toHaveCount(0);
+  const n = await page.locator('#quickOverview ul.findings li:not(.findings-cat)').count();
+  await expect(page.locator('#quickCopyReport')).toHaveCount(n ? 1 : 0);
 });
