@@ -446,9 +446,11 @@ part of the work, so the ZIP drop zone takes more than one package.
   way, waiting, a wording ECHO has not seen). The mark goes by Transus's
   own words and repeats Transus; it is not ECHO's view of the message.
   With a confirmed status the "Got an error message?" bar is not shown:
-  there is no error to paste. Only two wordings are known from practice
-  ("Received and confirmed", "Delivery error"); add others to the two
-  patterns as they turn up.
+  there is no error to paste. Three wordings are known from the portal:
+  "Received and confirmed" (green tick there), "Received" (blue tick
+  there: taken in, not confirmed yet; ECHO shows a blue tick too and
+  keeps the error bar) and "Delivery error" (red cross, with the text
+  the receiver gave). Any other wording gets the blue dot.
 - **Working through a longer list**: Alt+↑ / Alt+↓ open the previous and
   next package (plain ↑ / ↓ when a row is selected; the plain keys are
   left alone elsewhere because they scroll the page). With more than one

@@ -301,7 +301,6 @@
   /* The status as one pill: a round mark and the portal's own words. */
   .tx-note-pill{display:inline-flex;align-items:center;gap:8px;padding:4px 12px 4px 5px;border-radius:999px;background:var(--tx-bg);border:1px solid color-mix(in srgb,var(--tx) 45%,transparent);}
   .tx-note-mark{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:var(--tx);color:var(--bg,#0b0d1a);font-size:12px;font-weight:800;line-height:1;}
-  .tx-wait .tx-note-mark{font-size:8px;}
   .tx-note-status{font-size:13.5px;font-weight:650;color:var(--text);}
   .tx-note-reason{margin-top:6px;font-size:14px;line-height:1.5;color:var(--text);overflow-wrap:anywhere;}
   .zq-lv{color:var(--text-dim);}
@@ -7603,7 +7602,7 @@ function errPickMount(mode,slot,opts){
     // Confirmed by Transus and no text with it: there is no error to paste.
     if(pm.status&&txKind==='ok')slot.firstElementChild.classList.add('tx-ok');
     slot.insertAdjacentHTML('afterbegin',`<div class="tx-note tx-${pm.status?txKind:'wait'}" id="txNote">
-      <div class="tx-note-head"><span class="tx-note-label">Transus status</span>${pm.status?`<span class="tx-note-pill"><span class="tx-note-mark" aria-hidden="true">${{ok:'\u2713',err:'\u2715',wait:'\u25cf'}[txKind]}</span><span class="tx-note-status">${esc(pm.status)}</span></span>`:''}${pm.url?`<a class="pkg-link" href="${esc(pm.url)}" target="_blank" rel="noopener noreferrer" title="Opens this message in the Transus portal">Open in Transus \u2197</a>`:''}</div>
+      <div class="tx-note-head"><span class="tx-note-label">Transus status</span>${pm.status?`<span class="tx-note-pill"><span class="tx-note-mark" aria-hidden="true">${txKind==='wait'&&/^\s*(received|ontvangen)\s*$/i.test(pm.status)?'\u2713':{ok:'\u2713',err:'\u2715',wait:'\u25cf'}[txKind]}</span><span class="tx-note-status">${esc(pm.status)}</span></span>`:''}${pm.url?`<a class="pkg-link" href="${esc(pm.url)}" target="_blank" rel="noopener noreferrer" title="Opens this message in the Transus portal">Open in Transus \u2197</a>`:''}</div>
       ${pm.reason?`<div class="tx-note-reason" title="The text Transus shows with this status, as it came">${esc(pm.reason)}</div>`:''}
     </div>`);
   }

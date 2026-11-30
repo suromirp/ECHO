@@ -285,12 +285,14 @@ test('Settings has the Transus helper block with the store and install buttons',
 // error bar steps aside, anything else is a neutral dot and the bar stays.
 test('Transus status: confirmed hides the error bar, another status keeps it', async ({ page }) => {
   const zip = path.join(__dirname, '..', 'fixtures', 'zip', 'Message_ID_100000001.zip');
-  for (const [status, cls, barVisible] of [['Received and confirmed', /tx-ok/, false], ['Sent', /tx-wait/, true]]) {
+  for (const [status, cls, barVisible] of [['Received and confirmed', /tx-ok/, false], ['Received', /tx-wait/, true]]) {
     await openApp(page);
     await page.evaluate(st => { document.getElementById('zipInput').dataset.pkgMeta = JSON.stringify({ 'Message_ID_100000001.zip': { status: st } }); }, status);
     await page.locator('#zipInput').setInputFiles(zip);
     await expect(page.locator('#txNote .tx-note-status')).toHaveText(status);
     await expect(page.locator('#txNote')).toHaveClass(cls);
+    // Received but not confirmed yet: Transus shows a blue tick, so does ECHO.
+    await expect(page.locator('#txNote .tx-note-mark')).toHaveText('\u2713');
     if (barVisible) await expect(page.locator('#errPickOpen-compare')).toBeVisible();
     else await expect(page.locator('#errPickOpen-compare')).toBeHidden();
   }
