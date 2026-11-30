@@ -486,13 +486,14 @@ part of the work, so the ZIP drop zone takes more than one package.
   tick boxes) are put in this block by the helper (`#pkgHelpSlot`), and
   with the helper running the install steps fold away behind "Install
   again or update".
-  Two things make the button show a page of code instead of
-  Tampermonkey's question, both seen in practice or likely: the
-  extension's *Site access* is not "On all sites" (its menu then says
-  "no access to this page", and the helper could not run on ECHO or
-  the portal either), and a service worker answering the request, which
-  is why `sw.js` leaves `.user.js` alone. The block names the first and
-  gives the way round (Dashboard, Utilities, Import from URL).
+  Seen in practice: with the extension freshly installed and "Allow
+  user scripts" and Site access both set right, the button still showed
+  a page of code and Tampermonkey's menu said "no access to this page",
+  until the browser was closed and opened again. So the restart is part
+  of step 2, not a tip at the end. `sw.js` also leaves `.user.js` alone,
+  so the file always arrives as a normal page load; whether that
+  mattered is not known. The way round stays in the block (Dashboard,
+  Utilities, Import from URL).
 - **Watch a download folder** sits behind a small collapsed "⚙ Settings"
   line at the very bottom of the page, above the footer, so it is not in view all the time; it opens
   by itself while a folder is being watched. (Chrome and Edge only, the
