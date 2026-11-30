@@ -3540,7 +3540,7 @@ function checkRepeatedItemZero(facts,label,add,jumpCall){
   const hits=[...repeatedZeroItems(facts).values()];
   if(!hits.length)return;
   const n=hits.length;
-  add('warn',fkey('item-repeated-zero')+`${label?label+' — ':''}<strong>Same item on more than one line, once with quantity 0</strong> <span class="dim">(${n} item${n===1?'':'s'})</span>`+valueTagsHtml(hits,jumpCall,'items')+moreInfo(`${n===1?'This item is':'These items are'} confirmed on one line and listed again on another line with a confirmed quantity of 0. It isn't clear from the message which line is the answer for the item. Worth checking how the order shows it, and asking the sender to send each item once. A 0 line with action 2 and cancelled quantity 0 belongs to this pattern and isn't listed on its own.`),'message');
+  add('warn',fkey('item-repeated-zero')+`${label?label+' — ':''}<strong>Same item on more than one line, once with quantity 0</strong> <span class="dim">(${n} item${n===1?'':'s'})</span>`+valueTagsHtml(hits,jumpCall,'items')+moreInfo(`${n===1?'This item is':'These items are'} confirmed on one line and listed again on another line with a confirmed quantity of 0. It isn't clear from the message which line is the answer for the item. Worth checking how the order shows it, and asking the sender to send each item once; a partial cancellation goes on the same line, in QTY+182. A 0 line with action 2 and cancelled quantity 0 belongs to this pattern and isn't listed on its own.`),'message');
 }
 /* ORDRSP: confirmed delivery date (DTM+67) far after the message date, the
    same idea as checkArrivalFarAhead for a DESADV. Generous: more than a
@@ -7833,7 +7833,8 @@ function worthCheckingGroupHtml(inner,id){
    ✓ ok — docs/ui-conventions.md). When the findings carry a cat, they are
    split into the same Message checks / Good to know sections Compare uses
    (Quick check has no Transformation differences: nothing to compare). */
-function quickFindingsHtml(findings,wcInner){
+let lastQuickReportText='';
+function quickFindingsHtml(findings,wcInner,report){
   if((!findings||!findings.length)&&!wcInner)return '';
   findings=findings||[];
   const order={err:0,warn:1,info:2,ok:3};const fi={err:'⚠',warn:'!',info:'ⓘ',ok:'✓'};
@@ -7848,7 +7849,15 @@ function quickFindingsHtml(findings,wcInner){
       body+=`<li class="findings-cat" title="${esc(c.hint)}">${esc(c.title)}</li>`+sorted(items).map(li).join('');
     });
   }else body=sorted(findings).map(li).join('');
-  return `<div class="sec-h">Findings</div>${body?`<ul class="findings">${body}</ul>`:''}${worthCheckingGroupHtml(wcInner||'')}`;
+  /* Copy report: the same plain-text report Compare has, for one message. */
+  let copy='';
+  if(report&&findings.length){
+    const p=report.party||{};
+    lastQuickReportText=buildReportText(report.title,findings.map(f=>({...f,cat:f.cat||'message'})),report.extra||'',
+      {doc:report.doc||'',msgId:null,supplier:p.name&&p.name!==p.gln?p.name:null,supplierGln:p.gln||null});
+    copy=`<div class="actions"><button type="button" class="btn" id="quickCopyReport" title="The findings above as plain text, ready to paste into a ticket or an e-mail" onclick="copyTextToClipboard(lastQuickReportText,this)">Copy report</button></div>`;
+  }
+  return `<div class="sec-h">Findings</div>${body?`<ul class="findings">${body}</ul>`:''}${worthCheckingGroupHtml(wcInner||'')}${copy}`;
 }
 /* Quick check's one-line summary at the top of the overview, so a clean
    result reads as "checked, nothing unusual" and never as "not checked".
@@ -7984,7 +7993,8 @@ function invoiceOverviewHtml(inv,opts={}){
   const wcNotices=inv.lines.length?detectWorthChecking(inv.lines,wcConfigInvoic()):[];
   if(!opts.side){
     h+=quickSummaryHtml(qcFindings,wcNotices.length,`this ${isCredit?'credit note':'invoice'} (${inv.lines.length} line${inv.lines.length===1?'':'s'})`,!!(inv.unb&&inv.unb.test));
-    h+=quickFindingsHtml(qcFindings,wcNotices.length?worthCheckingHtml('',wcNotices,jumpCall):'');
+    h+=quickFindingsHtml(qcFindings,wcNotices.length?worthCheckingHtml('',wcNotices,jumpCall):'',
+      {title:(isCredit?'Credit note':'INVOIC')+' quick check',doc:`${isCredit?'Credit note':'Invoice'} ${inv.number||''}`.trim(),party:inv.parties&&inv.parties.SU,extra:inv.unb&&inv.unb.test?'Marked as a test message':''});
   }
   else if(qcFindings.length)h+=`<div class="note-inline">${qcFindings.length} check${qcFindings.length===1?'':'s'} on this message, listed under Findings above.</div>`;
   if(fh)h+=`<div class="fields">${fh}</div>`;
@@ -8170,7 +8180,8 @@ function factsOverviewHtml(facts){
   if(facts.docDate)h+=`<span class="ov-sub">${esc(showDate(facts.docDate))}</span>`;
   h+=`<span class="ov-sub">${esc(facts.format)}</span></div>`;
   h+=quickSummaryHtml(qcFindings,wcNotices.length,`this ${esc(type)} (${facts.lines.length} line${facts.lines.length===1?'':'s'})`,!!(facts.unb&&facts.unb.test));
-  h+=quickFindingsHtml(qcFindings,wcNotices.length?worthCheckingHtml('',wcNotices,jumpCall):'');
+  h+=quickFindingsHtml(qcFindings,wcNotices.length?worthCheckingHtml('',wcNotices,jumpCall):'',
+    {title:type+' quick check',doc:`${type} ${facts.docNumber||''}`.trim(),party:facts.parties&&facts.parties.SU,extra:facts.unb&&facts.unb.test?'Marked as a test message':''});
 
   const isD=type==='DESADV';
   const clickField=v=>v?`<span class="clickable-val" onclick="${jumpCall(v)}">${esc(v)}</span>`:'';

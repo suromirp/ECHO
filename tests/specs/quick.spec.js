@@ -85,3 +85,23 @@ test('Quick check starts with a drop zone; the original message shows once there
   await page.locator('#quickClearBtn').click();
   await expect(page.locator('#quickOrigPanel')).toBeHidden();
 });
+
+// Quick check has its own Copy report: the findings as plain text.
+test('Quick check: Copy report gives the findings as plain text', async ({ page }) => {
+  await openApp(page);
+  await runQuickFixture(page, path.join(FIX, 'ordrsp', 'test-message-repeated-zero.edi'));
+  await expect(page.locator('#quickCopyReport')).toBeVisible();
+  const txt = await page.evaluate(() => lastQuickReportText);
+  expect(txt).toContain('ECHO — ORDRSP quick check');
+  expect(txt).toContain('Document: ORDRSP RSP700001');
+  expect(txt).toContain('Supplier: GLN 8799999000017');
+  expect(txt).toContain('Marked as a test message');
+  expect(txt).toContain('[MESSAGE CHECK] Same item on more than one line, once with quantity 0');
+  expect(txt).not.toContain('<');
+
+  // Nothing to report: no button.
+  await openApp(page);
+  await runQuickFixture(page, path.join(FIX, 'desadv', 'two-messages.edi'));
+  const n = await page.locator('#quickOverview .findings li').count();
+  if (!n) await expect(page.locator('#quickCopyReport')).toHaveCount(0);
+});

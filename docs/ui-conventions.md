@@ -329,6 +329,14 @@ one sentence, the rest belongs in `moreInfo`.
   lines (`repeatedZeroItems`, via `ordrspRuleCtx`); it still shows for a
   cancelled line whose item isn't repeated.
 
+## Copy report in Quick check
+
+Quick check has a "Copy report" button under its Findings (only when there
+are findings): the same plain-text shape as Compare's report
+(`buildReportText`), with message type, document number, the supplier GLN
+from NAD+SU and "Marked as a test message" when the UNB says so. Built for
+pasting into a ticket or e-mail to a supplier.
+
 ## A test message reads as a test
 
 A message with the UNB test indicator set looked as alarming as a live one
