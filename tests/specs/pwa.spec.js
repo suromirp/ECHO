@@ -20,6 +20,10 @@ test('manifest and service worker point at files that exist', async () => {
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
   const files = JSON.parse(sw.match(/const FILES = (\[[^\]]*\])/)[1].replace(/'/g, '"'));
   files.filter(f => f !== './').forEach(f => expect(fs.existsSync(path.join(ROOT, f)), f).toBe(true));
+  // The helper file is not served by the service worker, or Tampermonkey
+  // shows its code instead of offering to install it.
+  expect(sw).toContain("if (/\\.user\\.js$/.test(new URL(req.url).pathname)) return;");
+  expect(files.some(f => /user\.js/.test(f))).toBe(false);
 });
 
 test('files opened with ECHO: a message goes to Quick check, a package to the list, two loose files are not guessed', async ({ page }) => {

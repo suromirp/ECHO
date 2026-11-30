@@ -473,6 +473,13 @@ part of the work, so the ZIP drop zone takes more than one package.
   helper active the button reads "Get the newest version now". The
   helper file holds no supplier data and no internal query; those stay
   in the browser.
+  Two things make the button show a page of code instead of
+  Tampermonkey's question, both seen in practice or likely: the
+  extension's *Site access* is not "On all sites" (its menu then says
+  "no access to this page", and the helper could not run on ECHO or
+  the portal either), and a service worker answering the request, which
+  is why `sw.js` leaves `.user.js` alone. The block names the first and
+  gives the way round (Dashboard, Utilities, Import from URL).
 - **Watch a download folder** sits behind a small collapsed "⚙ Settings"
   line at the very bottom of the page, above the footer, so it is not in view all the time; it opens
   by itself while a folder is being watched. (Chrome and Edge only, the

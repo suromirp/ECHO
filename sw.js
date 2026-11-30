@@ -17,6 +17,10 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  // The Transus helper is left to the browser: Tampermonkey only offers to
+  // install a .user.js that arrives as a normal page load, not one handed
+  // over by a service worker.
+  if (/\.user\.js$/.test(new URL(req.url).pathname)) return;
   e.respondWith(fetch(req).then(res => {
     if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
     return res;
