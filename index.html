@@ -1375,10 +1375,10 @@ function quickFormat(){
   if(pendingEyeReaction)echoSignalReact(pendingEyeReaction);
 
   /* ---------- 2. original message ---------- */
-  const isCsvDesadv=/^"ENV"/.test(raw.replace(/^[\s﻿]+/,''));
+  const isCsvDesadv=isFlatRecords(raw),isTab=isTabRecords(raw);
   if(isXmlText(raw)||isCsvDesadv){
     const n=renderQuickRawXml(raw);
-    lg.innerHTML='<span class="chip chip-strong">'+esc(msgType||(isCsvDesadv?'DESADV':'XML'))+'</span><span class="chip">'+(isCsvDesadv?'CSV':'XML')+'</span><span class="chip">'+n+' lines</span>';
+    lg.innerHTML='<span class="chip chip-strong">'+esc(msgType||(isCsvDesadv?'DESADV':'XML'))+'</span><span class="chip">'+(isTab?'Tab-separated':isCsvDesadv?'CSV':'XML')+'</span><span class="chip">'+n+' lines</span>';
     if(xmlErr)quickSetStatus('This file couldn’t be read as XML — see the note above. The original text is shown below.',true);
     else quickSetStatus((msgType?msgType+' read. ':'')+(ovNote||'Overview and findings below; the original message is at the bottom.'));
     return;
@@ -1816,6 +1816,50 @@ function parseFactsCsvOrdrsp(raw){
     // ENV and CNT carry nothing not already covered by HDR above.
   });
   if(f.orderRefsHeader.size)f.lines.forEach(l=>{if(l.orders.size===0)f.orderRefsHeader.forEach(o=>l.orders.add(o));});
+  if(f.docDate)f.docDate=normDate(f.docDate);
+  return f;
+}
+
+/* A third flat dialect: tab-separated records, one per line, each starting
+   with a record name (ORSHDR, ORSPOS, ORSSUM). No quotes, no segment
+   terminators, so the EDIFACT parser found nothing in it. Seen once, as an
+   ORDRSP with a single accepted line; field positions were worked out from
+   that one message against bol's own EDIFACT output for it (document
+   number, date, order number, the three GLNs, EAN, article code, price,
+   quantity, delivery date and description all matched). Not from a spec.
+   ORSHDR: [2]=doc number, [4]=doc date, [8]=order number, [13]=supplier
+           GLN, [15]=buyer GLN, [17]=delivery GLN, [25]/[26]=header dates
+   ORSPOS: [1]=line no, [3]=EAN/GTIN, [4]=net price, [8]=confirmed
+           quantity, [17]=delivery date, [22]=article code, [26]=description
+   Left unread on purpose, because one message can't settle them:
+   ORSPOS [2] (a code on the line, not the same number as bol's action),
+   [6] (a second quantity, equal to [8] in the message seen; taken to be
+   the ordered one), [9]/[10] (two zeros where bol wrote QTY+83:0 and
+   QTY+182:0; which is which is unknown) and [18] (a second date). */
+function isTabRecords(raw){return /^ORSHDR\t/.test(String(raw||'').replace(/^[\s﻿]+/,''));}
+function isFlatRecords(raw){return isTabRecords(raw)||/^"ENV"/.test(String(raw||'').replace(/^[\s﻿]+/,''));}
+function parseFactsTabOrdrsp(raw){
+  const f={format:'Tab-separated',msgType:'ORDRSP',noActionField:true,bgmFunc:null,lines:[],ssccs:[],rawCsv:raw,
+    docNumber:null,docDate:null,parties:{},arrivalDate:null,despatchDate:null,deliveryNoteRefs:[],headerDtm:{},orderRefsHeader:new Set(),blankLinCount:0};
+  raw.split(/\r?\n/).filter(r=>r.trim()).map(r=>r.split('\t').map(c=>c.trim())).forEach(row=>{
+    if(row[0]==='ORSHDR'){
+      f.docNumber=row[2]||null;
+      if(row[4]){f.docDate=row[4];f.headerDtm['137']=row[4];}
+      f.headerDeliveryDate=row[25]||row[26]||null;
+      if(row[8])f.orderRefsHeader.add(row[8]);
+      if(row[13])f.parties.SU={gln:row[13],name:null,vat:null};
+      if(row[15])f.parties.BY={gln:row[15],name:null,vat:null};
+      if(row[17])f.parties.DP={gln:row[17],name:null,vat:null};
+    }else if(row[0]==='ORSPOS'){
+      const qty={},dtm={};
+      if(row[8]!==undefined&&row[8]!==''&&!isNaN(parseInt(row[8],10)))qty['12']=String(parseInt(row[8],10));
+      if(row[17])dtm['67']=row[17];
+      const g=row[3]||'',zero=!!g&&/^0+$/.test(g);
+      f.lines.push({lineNo:row[1]||'',action:null,gtin:zero?'':g,gtinZeroed:zero,qty,dtm,orders:new Set(),
+        art:row[22]||null,netPrice:num(row[4]),desc:row[26]||null});
+    }
+  });
+  if(f.orderRefsHeader.size)f.lines.forEach(l=>f.orderRefsHeader.forEach(o=>l.orders.add(o)));
   if(f.docDate)f.docDate=normDate(f.docDate);
   return f;
 }
@@ -2272,6 +2316,7 @@ function parseFactsList(raw){
   raw=segmentXmlToEdifact(raw);
   const head=raw.replace(/^[\s\uFEFF]+/,'');
   if(isXmlText(raw)) return parseFactsTransusXmlList(raw);
+  if(isTabRecords(head)) return [parseFactsTabOrdrsp(raw)];
   if(/^"ENV"/.test(head)) return [parseFactsCsv(raw)];
   const chunks=splitEdifactMessages(raw);
   if(chunks.length<=1)return [parseFactsEdifact(raw)];
@@ -2475,7 +2520,9 @@ function ordrspRuleCtx(facts){
     bgm:codes?(facts.bgmFunc||null):null,
     lineDates:codes,
     headerDelivery:HEADER_DELIVERY_DTM.some(q=>hd[q])||!!(facts&&facts.headerDeliveryDate),
-    headerBackorderDate:!!hd['506']
+    headerBackorderDate:!!hd['506'],
+    // A format with no action code ECHO can read: its absence says nothing.
+    noAction:!!(facts&&facts.noActionField)
   };
 }
 /* Returns the rule keys a line trips, and the line's worst rule level
@@ -2532,7 +2579,7 @@ function validateOrdrspLine(ctx,line){
     // docs/formats-and-quirks.md). Info, not "isn't mapped".
     keys.push('action3-changed');
     if(noDeliveryDate)keys.push('action6-missing-date');
-  }else keys.push(`action-unknown:${a??'(none)'}`);
+  }else if(!(ctx.noAction&&(a===null||a===undefined)))keys.push(`action-unknown:${a??'(none)'}`);
   const rank={ok:0,info:1,warn:2,err:3};
   keys.forEach(k=>{const l=actionRule(k).level;if(rank[l]>rank[level])level=l;});
   return {level,keys};
@@ -4451,6 +4498,9 @@ function compare(bol,sup){
   const supOrdersOnlyOnBol=!supHasAnyOrder&&bolHasAnyOrder;
 
   const rows=[];let anyQtyDiff=false,anyActionDiff=false,anyMissing=false;
+  // One side in a format without a readable action code: actions can't be
+  // compared, and saying they differ would be a finding about the format.
+  const noActionSide=!!(sup.noActionField||bol.noActionField);
   const zeroLines=new Set(); // bol lines whose EAN was replaced by zeros (compareZeroGtin)
   let palletDiffSsccs=new Set(); // SSCCs with a "Pallet mapping differs" finding
   keys.forEach(k=>{
@@ -4473,7 +4523,7 @@ function compare(bol,sup){
     // such as '7') falls back to comparing the raw value, so it still shows
     // up as a difference rather than being silently ignored.
     const bucketOrRaw=arr=>[...new Set(arr.map(a=>actionBucket(a)||('raw:'+a)))].sort().join(',');
-    row.actionDiff=(bucketOrRaw(row.bolActions)!==bucketOrRaw(row.supActions));
+    row.actionDiff=!noActionSide&&(bucketOrRaw(row.bolActions)!==bucketOrRaw(row.supActions));
     // Action 6 used as a delivery-date-only amendment (no backorder, no
     // cancellation) that bol's output carries as action 5 with the same
     // confirmed quantity and the same DTM+67: Transus remaps this on
@@ -4963,12 +5013,13 @@ function compare(bol,sup){
     const lost=type==='ORDERS'?[]:lostHeaderFields(sup,bol,type);
     if(lost.length)add('warn',fkey('header-lost')+`<strong>In the supplier message, not in bol's output</strong> <span class="dim">(${lost.length} header field${lost.length===1?'':'s'})</span>`+valueTagsHtml(lost,null,'fields')+moreInfo(`The supplier message carries ${lost.length===1?'this value':'these values'} in its header, and bol's output has nothing in that place. Worth asking Transus whether the field is mapped.`),'diff');
   }
-  if(!findings.some(f=>isDiff(f)&&(f.level==='err'||f.level==='warn')))add('ok','All compared values match: the same items, quantities'+(type==='ORDRSP'?', actions':'')+ordersCompared+(supHasAnyOrder&&bolHasAnyOrder?', order numbers':'')+((bol.ssccs.length||sup.ssccs.length)&&!ssccResult.onlyBol.length&&!ssccResult.onlySup.length?" and SSCCs":'')+'.','diff');
+  if(type==='ORDRSP'&&noActionSide)add('info',fkey('no-action-field')+`<strong>Actions are not compared</strong>: the ${sup.noActionField?'supplier message':'bol output'} is in a format <span class="seg">(${esc((sup.noActionField?sup:bol).format)})</span> where ECHO can't read an action code per line.`+moreInfo("Quantities, dates, prices and order numbers are compared as usual. The action in the other message (accepted, changed, cancelled) is shown as it is, without a verdict."),'info');
+  if(!findings.some(f=>isDiff(f)&&(f.level==='err'||f.level==='warn')))add('ok','All compared values match: the same items, quantities'+(type==='ORDRSP'&&!noActionSide?', actions':'')+ordersCompared+(supHasAnyOrder&&bolHasAnyOrder?', order numbers':'')+((bol.ssccs.length||sup.ssccs.length)&&!ssccResult.onlyBol.length&&!ssccResult.onlySup.length?" and SSCCs":'')+'.','diff');
 
   return {type,findings,rows,ssccResult,verdict,actionMatrix,flaggedActionItems,dateOnlyRemaps:rows.filter(r=>r.dateOnlyRemap).length,
     zeroLines,pacExplainsOnlySup,palletDiffSsccs,
     stats:{keys:keys.length,linesBol:bol.lines.length,linesSup:sup.lines.length,ssccBol:new Set(bol.ssccs).size,ssccSup:new Set(sup.ssccs).size,
-      qtyMatch:!anyQtyDiff&&!anyMissing,actionMatch:type==='ORDRSP'?(!anyActionDiff&&!anyMissing):null},
+      qtyMatch:!anyQtyDiff&&!anyMissing,actionMatch:type==='ORDRSP'&&!noActionSide?(!anyActionDiff&&!anyMissing):null},
     fmtBol:bol.format,fmtSup:sup.format};
 }
 
@@ -5932,6 +5983,7 @@ function looksLikeBolUbl(raw){
 function detectMsgType(raw){
   if(!raw||!raw.trim())return null;
   raw=segmentXmlToEdifact(raw);
+  if(isTabRecords(raw))return 'ORDRSP';
   if(/^"ENV"/.test(raw.replace(/^[\s﻿]+/,''))){
     const rows=raw.split(/\r?\n/).map(r=>r.trim()).filter(Boolean).map(splitCsvRow);
     const hdr=rows.find(r=>r[0]==='HDR');
@@ -8200,7 +8252,7 @@ function renderRawEdifact(facts,elId){
     el.innerHTML=lines.map((ln,i)=>'<div class="rl"><span class="g">'+(i+1)+'</span><span>'+esc(ln)+'</span></div>').join('');
     return;
   }
-  if(facts.format==='Quoted CSV'){
+  if(facts.format==='Quoted CSV'||facts.format==='Tab-separated'){
     const lines=(facts.rawCsv||'').split(/\r?\n/);
     el.innerHTML=lines.map((ln,i)=>'<div class="rl"><span class="g">'+(i+1)+'</span><span>'+esc(ln)+'</span></div>').join('');
     return;
@@ -10046,7 +10098,7 @@ async function zipQTexts(q){
 function sxLinesHtml(raw){
   const row=(h,i)=>'<div class="rl"><span class="g">'+(i+1)+'</span><span>'+h+'</span></div>';
   if(isXmlText(raw))return xmlDisplayLines(raw).map((ln,i)=>row(esc(ln),i)).join('');
-  if(/^"ENV"/.test(raw.replace(/^[\s﻿]+/,'')))return raw.split(/\r?\n/).map((ln,i)=>row(esc(ln),i)).join('');
+  if(isFlatRecords(raw))return raw.split(/\r?\n/).map((ln,i)=>row(esc(ln),i)).join('');
   const delims=detectDelims(raw),segs=splitSegments(raw).segs;
   if(!segs.length)return raw.split(/\r?\n/).map((ln,i)=>row(esc(ln),i)).join('');
   return segs.map((seg,i)=>row(quickColorizeSegment(seg,delims)+'<span class="sep-term">'+esc(delims.term)+'</span>',i)).join('');

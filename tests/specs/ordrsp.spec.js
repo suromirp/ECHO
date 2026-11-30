@@ -401,6 +401,45 @@ test('the CSV ORDRSP dialect is also recognized in Quick check', async ({ page }
   expect(overviewText).toContain('9000002'); // order number read from the CSV
 });
 
+// A third flat dialect: tab-separated records (ORSHDR / ORSPOS / ORSSUM).
+// With no segment terminators the EDIFACT parser found nothing in it, so
+// every item read as missing from the supplier. It has no action code ECHO
+// can read: that must not become "no action code" or "action codes differ".
+test('a tab-separated ORDRSP dialect is read and compared, without action noise', async ({ page }) => {
+  await openApp(page);
+  await runCompareFixtures(page, path.join(FIX, 'tab-dialect.sup.txt'), path.join(FIX, 'tab-dialect.bol.edi'));
+  await expect(page.locator('#results')).toBeVisible();
+
+  const resultsText = await page.locator('#results').innerText();
+  expect(resultsText).toContain('TYPE\nORDRSP');
+  expect(resultsText).toContain('Tab-separated');
+  expect(resultsText).toContain('2/2');
+  expect(resultsText).toContain('9700001');
+  expect(resultsText).toContain('8700000000025');
+  expect(resultsText).not.toContain('missing');
+  expect(resultsText).not.toContain('No action code');
+  expect(resultsText).not.toContain('action codes differ');
+  await expect(page.locator('#verdict')).toHaveClass(/ok/);
+  await expect(page.locator('#strip')).not.toContainText('Actions');
+
+  const buckets = await findingsByCategory(page);
+  expect(buckets.info.some(t => /Actions are not compared/.test(t))).toBe(true);
+  expect(buckets.diff.some(t => /All compared values match: the same items, quantities, order numbers/.test(t))).toBe(true);
+});
+
+test('the tab-separated ORDRSP dialect is also read in Quick check', async ({ page }) => {
+  await openApp(page);
+  await runQuickFixture(page, path.join(FIX, 'tab-dialect.sup.txt'));
+  await expect(page.locator('#quickOverview')).toBeVisible();
+  const overviewText = await page.locator('#quickOverview').innerText();
+  expect(overviewText).toContain('ORDRSP');
+  expect(overviewText).toContain('9700001');
+  expect(overviewText).toContain('ART-B2');
+  expect(overviewText).not.toContain('No action code');
+  await expect(page.locator('#quickLegend')).toContainText('Tab-separated');
+  await expect(page.locator('#quickOutput .edi-row')).toHaveCount(5);
+});
+
 // Message values (article codes, quantities, actions, order numbers) were
 // inserted into the Compare findings as raw HTML. A value like "ART<b>1"
 // must show as text, not become markup.

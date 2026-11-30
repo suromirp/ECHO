@@ -408,6 +408,36 @@ terminators at all.
   detection order above. The open question at the top of `CLAUDE.md` about
   new dialect detection applies here too.
 
+## A tab-separated record dialect (ORSHDR / ORSPOS / ORSSUM)
+
+A supplier sends its ORDRSP as plain tab-separated records, one per line,
+each starting with a record name: `ORSHDR` (header), `ORSPOS` (one per
+line item), `ORSSUM` (totals). No quotes, no `UNB`/`UNH`, no `'`.
+
+- **Same symptom as the quoted-CSV dialect before it was known**: the
+  EDIFACT parser found no terminator, read nothing, and Compare showed
+  every item of bol's output as missing from the supplier message, with
+  nothing wrong in either message.
+- Detected by the first token being `ORSHDR` followed by a tab
+  (`isTabRecords`), before the EDIFACT parser. Parsed by
+  `parseFactsTabOrdrsp`; shown as format "Tab-separated".
+- Field positions come from the one real message seen (a single accepted
+  line), checked field by field against bol's EDIFACT output for it:
+  document number, date, order number, the three GLNs, EAN, article code,
+  net price, confirmed quantity, delivery date and description all
+  matched. No spec was available.
+- **Not read, on purpose**, because one message can't settle them: a code
+  on the line that is not the same number as bol's action code; a second
+  quantity equal to the confirmed one (presumably the ordered quantity);
+  two zeros where bol wrote `QTY+83:0` and `QTY+182:0` (which is which is
+  unknown); a second date per line. Revisit with a message that has a
+  backorder, a cancellation or a changed quantity.
+- **No readable action code** (`noActionField`). So the line rule "No
+  action code on the line" stays silent for this format, actions are not
+  compared in Compare (no "action codes differ", no Actions tile), and
+  one Good-to-know note says so. Without this, a message that matched on
+  every value read as a transformation difference on every line.
+
 ## `detectMsgType` bare-substring trap
 
 Matching on a literal tag-name substring without a tag-boundary anchor

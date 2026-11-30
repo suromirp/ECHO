@@ -516,6 +516,10 @@ actual test fixtures, don't just keep this list as prose:
   invoice that reconciled in itself but was priced above the order. Less
   than ordered is not mentioned (partial delivery), a cent per unit is
   tolerated, credit notes are skipped (RFF+ON holds an RMA number).
+- **ORDRSP, tab-separated dialect** (`tab-dialect.sup.txt` /
+  `tab-dialect.bol.edi`): read and compared (2/2 lines, all values match),
+  no "No action code" and no "action codes differ", one Good-to-know note
+  that actions are not compared; also read in Quick check.
 - **Side by side** (`specs/side.spec.js`): the tab opens on the pair from
   Compare, a second package joins as one column, a column flips between
   original and bol output on its own and all together, a value is marked
