@@ -246,6 +246,33 @@
   .sx-body .rl.sx-hit{background:rgba(255,224,76,.28);}
   .sx-empty{grid-column:1/-1;}
   .sx-seg button{font-family:var(--sans);font-weight:600;}
+  /* A note above the result is one slim line, not a panel of its own height. */
+  .notes-panel{padding:10px 16px;}
+  .notes-panel .note-inline{margin:0;font-size:12.5px;}
+  .mini-input::placeholder,.zq-find::placeholder{font-family:var(--sans);}
+  /* Narrow window (ECHO next to the portal): nothing may push the page wider. */
+  @media(max-width:720px){
+    .zq-head{flex-wrap:wrap;padding:8px 8px 8px 13px;}
+    .zq-find{order:5;flex:1 1 100%;max-width:none;margin-left:0;}
+  }
+  @media(max-width:560px){
+    .tabs{display:flex;}
+    .tab{flex:1 1 0;justify-content:center;padding:8px 6px;gap:6px;font-size:12.5px;white-space:nowrap;}
+  }
+  @media(max-width:400px){.tab .ic{display:none;}}
+  /* Quick check with a result on screen: the import block steps back so
+     the answer is what you see first. Everything in it still works. */
+  #quickImport.has-result .zip-drop{display:flex;align-items:center;justify-content:center;gap:10px;padding:9px 14px;}
+  #quickImport.has-result .zip-drop .drop-ic{width:18px;height:18px;margin:0;}
+  #quickImport.has-result .zip-drop .t{margin:0;font-size:13px;}
+  #quickImport.has-result .zip-drop .h{display:none;}
+  #quickImport.has-result .sep-or{margin:8px 0;}
+  #quickImport.has-result #quickInput{min-height:0;height:46px;}
+  /* Back to the verdict from far down a long result. */
+  .to-top{position:fixed;right:18px;bottom:18px;z-index:40;width:40px;height:40px;border-radius:50%;border:1px solid var(--border-strong);background:var(--panel-3);color:var(--text);font-size:17px;line-height:1;cursor:pointer;box-shadow:0 8px 22px -8px rgba(0,0,0,.7);opacity:0;pointer-events:none;transform:translateY(8px);transition:opacity .2s,transform .2s;}
+  .to-top.on{opacity:1;pointer-events:auto;transform:none;}
+  .to-top:hover{border-color:var(--accent);color:var(--accent);}
+  @media print{.to-top{display:none;}}
   .pkg-link{font-family:var(--sans);font-size:12.5px;color:var(--accent);margin-left:auto;white-space:nowrap;}
   .tx-note{background:var(--panel);border:1px solid var(--border);border-left:4px solid var(--accent);border-radius:9px;padding:11px 14px;margin-bottom:12px;}
   .tx-note-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;}
@@ -341,7 +368,7 @@
 
   /* action matrix (toggle) */
   .toggle-bar{display:flex;align-items:center;gap:12px;margin-bottom:14px;flex-wrap:wrap;}
-  .switch{position:relative;display:inline-flex;align-items:center;gap:9px;cursor:pointer;user-select:none;font-size:13px;color:var(--text);}
+  .switch{position:relative;display:inline-flex;align-items:center;gap:9px;cursor:pointer;user-select:none;font-size:13px;color:var(--text);text-transform:none;letter-spacing:0;margin-bottom:0;}
   .switch input{position:absolute;opacity:0;width:0;height:0;}
   .switch .track{width:38px;height:22px;border-radius:999px;background:var(--panel-3);border:1px solid var(--border-strong);transition:background .15s;position:relative;flex:none;}
   .switch .track::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:var(--text-dim);transition:transform .15s,background .15s;}
@@ -510,7 +537,6 @@
   .chg .badge-c.charge{color:var(--warn);border-color:var(--warn);}
   .chg .badge-c.allowance{color:var(--ok);border-color:var(--ok);}
   details.inv-det{margin-bottom:10px;}
-  details.inv-det>summary{font-family:var(--mono);}
   .cmp-yes{color:var(--ok);}.cmp-no{color:var(--err);font-weight:700;}.cmp-info{color:var(--text-dim);}
   td.cmp-cell .s{color:var(--elem);}td.cmp-cell .b{color:var(--tag);}
   .note-inline{font-size:12px;color:var(--text-dim);line-height:1.5;margin:2px 0 10px;}
@@ -759,14 +785,14 @@
   </header>
 
   <div class="tabs" role="tablist">
-    <button class="tab active" id="tabCompareBtn" role="tab"><svg class="ic" aria-hidden="true"><use href="#i-swap"/></svg>Compare <span class="tab-sub">supplier ↔ bol</span></button>
+    <button class="tab active" id="tabCompareBtn" role="tab" aria-selected="true"><svg class="ic" aria-hidden="true"><use href="#i-swap"/></svg>Compare <span class="tab-sub">supplier ↔ bol</span></button>
     <button class="tab" id="tabQuickBtn" role="tab"><svg class="ic" aria-hidden="true"><use href="#i-doc"/></svg>Quick check <span class="tab-sub">one message</span></button>
     <button class="tab" id="tabSideBtn" role="tab"><svg class="ic" aria-hidden="true"><use href="#i-cols"/></svg>Side by side <span class="tab-sub">just the messages</span></button>
   </div>
 
   <!-- ============ TAB: QUICK VIEW (Quick check) ============ -->
   <section class="panel-view" id="viewQuick">
-    <div class="panel">
+    <div class="panel" id="quickImport">
       <h2>Import one message</h2>
       <div class="zip-drop" id="quickDrop">
         <svg class="ic drop-ic" aria-hidden="true"><use href="#i-doc"/></svg><div class="t">Drop a message here</div>
@@ -863,7 +889,7 @@
       <div id="verdict"></div>
       <div class="strip" id="strip"></div>
       <div id="errPickFacts"></div>
-      <div class="panel hidden" id="factsNotesPanel"><div class="note-inline" id="factsNotes"></div></div>
+      <div class="panel notes-panel hidden" id="factsNotesPanel"><div class="note-inline" id="factsNotes"></div></div>
 
       <div class="panel" id="findingsPanel">
         <h2>Findings</h2>
@@ -1001,6 +1027,7 @@
     <div class="dim">This note disappears once the helper is active.</div>
   </details>
   </details>
+  <button type="button" class="to-top" id="toTop" title="Back to the top" aria-label="Back to the top">↑</button>
   <footer>
     ECHO supports <strong>ORDRSP</strong>, <strong>DESADV</strong>, <strong>INVOIC</strong> and <strong>ORDERS</strong>. Messages are processed locally in your browser and are not sent to a server.<br>
     Comparisons focus on normalized business data rather than cosmetic message differences.
@@ -1328,6 +1355,8 @@ function quickFormat(){
   const raw=document.getElementById('quickInput').value;
   if(!raw.trim()){quickSetStatus('Drop a message first, or paste its text.',true);return;}
   document.getElementById('quickOrigPanel').classList.remove('hidden');
+  document.getElementById('quickImport').classList.add('has-result');
+  document.querySelector('#quickDrop .t').textContent='Drop another message here';
   const ovBox=document.getElementById('quickOverview');
   const lg=document.getElementById('quickLegend');
   const msgType=detectMsgType(raw);
@@ -1449,6 +1478,8 @@ document.getElementById('quickClearBtn').addEventListener('click',()=>{
   document.getElementById('quickOutput').innerHTML='';
   document.getElementById('quickLegend').innerHTML='';quickPlain='';quickSetStatus(pickQuickIntro());
   document.getElementById('quickOrigPanel').classList.add('hidden');
+  document.getElementById('quickImport').classList.remove('has-result');
+  document.querySelector('#quickDrop .t').textContent='Drop a message here';
 });
 document.getElementById('quickCopyBtn').addEventListener('click',async()=>{
   if(!quickPlain){quickSetStatus('Nothing to copy yet.',true);return;}
@@ -1461,6 +1492,7 @@ function showTab(which){
   const v=which==='quick'||which==='side'?which:'compare';
   [['quick','tabQuickBtn','viewQuick'],['compare','tabCompareBtn','viewCompare'],['side','tabSideBtn','viewSide']].forEach(([k,b,sec])=>{
     document.getElementById(b).classList.toggle('active',k===v);
+    document.getElementById(b).setAttribute('aria-selected',k===v?'true':'false');
     document.getElementById(sec).classList.toggle('active',k===v);
   });
   if(v==='side')sxEnter();
@@ -9254,7 +9286,7 @@ function renderInvoiceCompare(res,notes){
   h+=illegalXmlCharsBannerHtml(res.sup);
   h+=illegalXmlCharsBannerHtml(res.bol);
   h+=`<div class="verdict ${vm.level}" id="invVerdict">${verdictInnerHtml(vm,hasWC)}</div><div id="errPickInv"></div>`;
-  if(notes&&notes.length)h+=`<div class="panel"><div class="note-inline">${notes.map(esc).join('<br>')}</div></div>`;
+  if(notes&&notes.length)h+=`<div class="panel notes-panel"><div class="note-inline">${notes.map(esc).join('<br>')}</div></div>`;
 
   /* statistics: the tiles sit right under the verdict, so the first
      thing after "how did it go" is "which message is this" */
@@ -10234,6 +10266,13 @@ document.addEventListener('paste',ev=>{
   if(text.trim().length<20)return;
   ev.preventDefault();sxAddText(text);
 });
+// Far down a long result, one click brings the verdict back.
+(function(){
+  const b=document.getElementById('toTop');let t=0;
+  const sync=()=>{t=0;b.classList.toggle('on',window.scrollY>700);};
+  window.addEventListener('scroll',()=>{if(!t)t=requestAnimationFrame(sync);},{passive:true});
+  b.addEventListener('click',()=>window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'}));
+})();
 document.getElementById('resetBtn').addEventListener('click',()=>{document.getElementById('compareBanner').innerHTML='';cClearSide('bol');cClearSide('sup');document.getElementById('results').classList.add('hidden');document.getElementById('invoiceResults').classList.add('hidden');document.getElementById('invoiceResults').innerHTML='';document.getElementById('actionToggle').checked=false;document.getElementById('actionMatrix').classList.remove('visible');document.getElementById('factsNotesPanel').classList.add('hidden');document.getElementById('factsNotes').innerHTML='';document.getElementById('backorderPanel').classList.add('hidden');document.getElementById('lineFilterNote').innerHTML='';lastLineRows=null;lastReportText='';lastTransusTextEn='';lastTransusTextNl='';errPickMount('compare',null,null);document.getElementById('eanBlockArea').innerHTML='';syncLangSwitchUI();hideMatchNav('rawSup');hideMatchNav('rawBol');cSetStatus(pickCompareIntro());});
 
 

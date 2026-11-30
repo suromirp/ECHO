@@ -250,3 +250,54 @@ test('no horizontal page scroll at 390px wide', async ({ browser }) => {
   expect(overflow).toBeLessThanOrEqual(0);
   await page.close();
 });
+
+// A narrow window is the usual way to keep ECHO next to the portal. The
+// package list's header (search, Check all, Download all, Remove all) did
+// not wrap and pushed the whole page wider; the tab names broke over three
+// lines.
+test('a narrow window: the package list and the tabs stay inside the page', async ({ browser }) => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 800 } });
+  await openApp(page);
+  const dir = path.join(FIX, 'zip');
+  await page.locator('#zipInput').setInputFiles([path.join(dir, 'Message_ID_100000001.zip'), path.join(dir, 'utf16-pair.zip')]);
+  await expect(page.locator('#compareStatus')).toContainText('Comparison ready');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  const tabHeights = await page.evaluate(() => [...document.querySelectorAll('.tab')].map(t => t.getBoundingClientRect().height));
+  tabHeights.forEach(h => expect(h).toBeLessThan(48)); // one line each
+  await page.locator('#tabSideBtn').click();
+  await expect(page.locator('#tabSideBtn')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('#tabCompareBtn')).toHaveAttribute('aria-selected', 'false');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  await page.close();
+});
+
+// With a Quick check result on screen the import block steps back (slim
+// drop zone, short text box) so the answer starts higher; it still works.
+// Far down a long result, a round button brings the top back.
+test('Quick check: the import block steps back for the result; back-to-top appears when scrolled', async ({ page }) => {
+  await openApp(page);
+  await page.locator('#tabQuickBtn').click();
+  const before = (await page.locator('#quickImport').boundingBox()).height;
+  await page.locator('#quickFileInput').setInputFiles(path.join(FIX, 'ordrsp', 'backorder-rules.edi'));
+  await expect(page.locator('#quickOverview')).toBeVisible();
+  await expect(page.locator('#quickImport')).toHaveClass(/has-result/);
+  await expect(page.locator('#quickDrop')).toBeVisible();
+  await expect(page.locator('#quickDrop .t')).toHaveText('Drop another message here');
+  expect((await page.locator('#quickImport').boundingBox()).height).toBeLessThan(before);
+
+  await expect(page.locator('#toTop')).not.toHaveClass(/on/);
+  await page.evaluate(() => window.scrollTo(0, 1200));
+  await expect(page.locator('#toTop')).toHaveClass(/on/);
+  await page.locator('#toTop').click();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(50);
+
+  await page.locator('#quickClearBtn').click();
+  await expect(page.locator('#quickImport')).not.toHaveClass(/has-result/);
+  await expect(page.locator('#quickDrop .t')).toHaveText('Drop a message here');
+});
+
+// A label around a switch is a sentence, not a field caption: no capitals.
+test('switch labels are in normal case', async ({ page }) => {
+  await openApp(page);
+  expect(await page.evaluate(() => getComputedStyle(document.querySelector('label.switch')).textTransform)).toBe('none');
+});

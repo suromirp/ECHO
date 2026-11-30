@@ -480,6 +480,25 @@ part of the work, so the ZIP drop zone takes more than one package.
 - Nothing is uploaded: the packages are read from disk in the browser,
   same as a dropped file.
 
+## Small things that hold everywhere
+
+- **A narrow window is normal** (ECHO next to the portal). Nothing may
+  push the page wider than the window: the package list's header wraps
+  and its search box takes a row of its own, the three tabs stay on one
+  line each (the grey sub-labels go first, then the icons).
+- **The result comes first.** With a Quick check result on screen the
+  import block steps back: a slim drop zone ("Drop another message here")
+  and a short text box. Compare already folds its import block.
+- **A note above the result is one slim line** (`.notes-panel`), not a
+  panel with the height of a section.
+- **Fold-outs look the same everywhere**: same font for every `summary`,
+  also in the invoice view.
+- **A switch label is a sentence**: normal case, not the capitals of a
+  field caption.
+- **Back to the top**: far down a long result a round button bottom
+  right brings the verdict back.
+- The selected tab carries `aria-selected`.
+
 ## Side by side
 
 A third tab next to Compare and Quick check, for looking only: the
