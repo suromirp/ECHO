@@ -584,3 +584,8 @@ the actual test suite in the same commit as the fix.
   nothing here says the real portal still has these ids. A change to
   the helper needs a try in the real portal before its `@version` goes
   up.
+- `ordrsp/test-message-repeated-zero.edi` — UNB test indicator set, order
+  number a placeholder, two items repeated with action 2 and all quantities
+  0. Summary carries the "Test message" tag, the placeholder is a note, and
+  the 0 lines are one finding (no separate "Action 2 with cancelled
+  quantity 0"), in both modes.

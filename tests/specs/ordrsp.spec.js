@@ -973,3 +973,33 @@ test('a confirmed date over a year ahead and a test-looking order number are Mes
   await expect(page.locator('#quickOverview')).not.toContainText('placeholder');
   await expect(page.locator('#quickOverview')).not.toContainText('365 days');
 });
+
+// A message marked as a test (UNB test indicator) that repeats every item
+// on a second line with action 2 and all quantities 0: the summary says it
+// is a test, the placeholder order number is a note, and the 0 lines are
+// one finding (the repeated item), not also "action 2 with cancelled 0".
+test('a test message reads calmer: test tag, placeholder as a note, one finding for the repeated 0 lines', async ({ page }) => {
+  const f = path.join(FIX, 'test-message-repeated-zero.edi');
+  await openApp(page);
+  await runQuickFixture(page, f);
+  const ov = page.locator('#quickOverview');
+  const summary = ov.locator('.quick-summary');
+  await expect(summary.locator('.test-tag')).toHaveText('Test message');
+  await expect(summary).toContainText('Some of it may simply come from testing.');
+  await expect(ov).toContainText('Same item on more than one line, once with quantity 0');
+  await expect(ov).not.toContainText('Action 2 with cancelled quantity 0');
+  await expect(ov.locator('li.f-info', { hasText: 'Looks like a placeholder or test value' })).toHaveCount(1);
+  await expect(ov.locator('li.f-warn', { hasText: 'Looks like a placeholder or test value' })).toHaveCount(0);
+
+  await openApp(page);
+  await runCompareFixtures(page, f, f);
+  const buckets = await findingsByCategory(page);
+  expect(buckets.message.filter(t => t.includes('Same item on more than one line'))).toHaveLength(1);
+  expect(buckets.message.some(t => t.includes('Action 2 with cancelled quantity 0'))).toBe(false);
+
+  // Not a test message: the placeholder stays a "!" and there is no tag.
+  await openApp(page);
+  await runQuickFixture(page, path.join(FIX, 'far-date-test-value.edi'));
+  await expect(page.locator('#quickOverview li.f-warn', { hasText: 'Looks like a placeholder or test value' })).toHaveCount(1);
+  await expect(page.locator('#quickOverview .test-tag')).toHaveCount(0);
+});

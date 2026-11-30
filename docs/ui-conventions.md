@@ -323,6 +323,25 @@ one sentence, the rest belongs in `moreInfo`.
   explanation (the RFF+CO order note). Rounding gaps on two or more lines
   are one grouped finding with a tag per EAN.
 
+- ORDRSP: an item confirmed on one line and repeated on another with
+  action 2 and every quantity 0 is the "Same item on more than one line"
+  finding only. "Action 2 with cancelled quantity 0" is left out for those
+  lines (`repeatedZeroItems`, via `ordrspRuleCtx`); it still shows for a
+  cancelled line whose item isn't repeated.
+
+## A test message reads as a test
+
+A message with the UNB test indicator set looked as alarming as a live one
+(a test ORDRSP: four "!" findings, most of them test artefacts). Now:
+
+- Quick check's summary opens with a "Test message" tag and, when there is
+  something to look at, adds "Some of it may simply come from testing."
+- "Looks like a placeholder or test value" is a note (info), not a "!",
+  when the message itself is marked as a test. Without the indicator it
+  stays a "!".
+- Other findings keep their level: a test is exactly when a supplier wants
+  to hear about them. ECHO doesn't decide what is fine in a test.
+
 ## Tables never contradict findings
 
 - A line whose EAN bol's output replaced by zeros shows `supplier EAN →

@@ -74,6 +74,7 @@
   /* small, muted, occasional one-liner under a verdict — never the only
      source of information, purely decorative personality */
   .vnote{font-size:12px;color:var(--text-faint);margin-top:6px;}
+  .test-tag{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:1px 8px;border-radius:999px;border:1px solid currentColor;margin-right:4px;opacity:.85;}
   .verdict-quip{font-size:12px;color:var(--text-faint);margin-top:3px;font-style:italic;}
 
   /* ---- reusable "code preview" block: collapsed by default, small copy
@@ -2608,7 +2609,10 @@ function ordrspRuleCtx(facts){
     headerDelivery:HEADER_DELIVERY_DTM.some(q=>hd[q])||!!(facts&&facts.headerDeliveryDate),
     headerBackorderDate:!!hd['506'],
     // A format with no action code ECHO can read: its absence says nothing.
-    noAction:!!(facts&&facts.noActionField)
+    noAction:!!(facts&&facts.noActionField),
+    // Items the "same item on more than one line" finding already covers:
+    // their 0 line doesn't get "action 2 with cancelled quantity 0" as well.
+    repeatedZero:new Set(repeatedZeroItems(facts).keys())
   };
 }
 /* Returns the rule keys a line trips, and the line's worst rule level
@@ -2655,7 +2659,8 @@ function validateOrdrspLine(ctx,line){
     if(ctx.bgm==='29'&&(above0('83')||above0('182')))keys.push('bgm29-has-amended');
     if(ctx.bgm==='27')keys.push('bgm27-has-accepted');
   }else if(a==='2'){
-    if(!has('182'))keys.push(isZero('182')?'action2-cancelled-zero':'action2-missing-cancelled');
+    const covered=isZero('182')&&ctx.repeatedZero&&ctx.repeatedZero.has(normalizeGtin(line.gtin)||line.art);
+    if(!has('182')&&!covered)keys.push(isZero('182')?'action2-cancelled-zero':'action2-missing-cancelled');
     if(has('12'))keys.push('action2-has-confirmed');
     if(above0('83'))keys.push('action2-has-backorder');
     if(ctx.bgm==='29')keys.push('bgm29-has-cancelled');
@@ -3518,8 +3523,9 @@ function checkArrivalFarAhead(facts,label,add){
 /* ORDRSP: the same item on more than one line, where one line confirms a
    quantity and another says 0. A real ORDRSP repeated every EAN on a
    second line with quantity 0. One grouped finding, items as tags. */
-function checkRepeatedItemZero(facts,label,add,jumpCall){
-  if(!facts||facts.msgType!=='ORDRSP')return;
+function repeatedZeroItems(facts){
+  const out=new Map();
+  if(!facts||facts.msgType!=='ORDRSP')return out;
   const by=new Map();
   (facts.lines||[]).forEach(l=>{
     const k=normalizeGtin(l.gtin)||l.art;if(!k)return;
@@ -3527,10 +3533,14 @@ function checkRepeatedItemZero(facts,label,add,jumpCall){
     if(!by.has(k))by.set(k,{item:l.gtin||l.art,pos:0,zero:0});
     const g=by.get(k);if(n>0)g.pos++;else if(n===0)g.zero++;
   });
-  const hits=[...by.values()].filter(g=>g.pos&&g.zero).map(g=>g.item);
+  by.forEach((g,k)=>{if(g.pos&&g.zero)out.set(k,g.item);});
+  return out;
+}
+function checkRepeatedItemZero(facts,label,add,jumpCall){
+  const hits=[...repeatedZeroItems(facts).values()];
   if(!hits.length)return;
   const n=hits.length;
-  add('warn',fkey('item-repeated-zero')+`${label?label+' — ':''}<strong>Same item on more than one line, once with quantity 0</strong> <span class="dim">(${n} item${n===1?'':'s'})</span>`+valueTagsHtml(hits,jumpCall,'items')+moreInfo(`${n===1?'This item is':'These items are'} confirmed on one line and listed again on another line with a confirmed quantity of 0. It isn't clear from the message which line is the answer for the item. Worth checking how the order shows it, and asking the sender to send each item once.`),'message');
+  add('warn',fkey('item-repeated-zero')+`${label?label+' — ':''}<strong>Same item on more than one line, once with quantity 0</strong> <span class="dim">(${n} item${n===1?'':'s'})</span>`+valueTagsHtml(hits,jumpCall,'items')+moreInfo(`${n===1?'This item is':'These items are'} confirmed on one line and listed again on another line with a confirmed quantity of 0. It isn't clear from the message which line is the answer for the item. Worth checking how the order shows it, and asking the sender to send each item once. A 0 line with action 2 and cancelled quantity 0 belongs to this pattern and isn't listed on its own.`),'message');
 }
 /* ORDRSP: confirmed delivery date (DTM+67) far after the message date, the
    same idea as checkArrivalFarAhead for a DESADV. Generous: more than a
@@ -3570,7 +3580,8 @@ function checkTestValues(m,label,add,jumpCall){
   rows.forEach(([lab,vals])=>[...new Set(vals.filter(Boolean).map(String))].forEach(v=>{if(looksLikeTestValue(v))hits.push([lab,v]);}));
   if(!hits.length)return;
   const v=x=>jumpCall?`<span class="clickable-val" onclick="${jumpCall(x)}">${esc(x)}</span>`:`<code>${esc(x)}</code>`;
-  add('warn',fkey('test-value')+`${label?label+' — ':''}<strong>Looks like a placeholder or test value</strong>: ${hits.map(([lab,x])=>`${esc(lab)} ${v(x)}`).join(', ')}.`+moreInfo(`A value like this usually comes from a test or from a default left in the sender's system. bol can't link it to a real order or document. Fine in a test; on a live message it is worth asking the sender for the real value.`),'message');
+  const inTest=!!(m.unb&&m.unb.test);
+  add(inTest?'info':'warn',fkey('test-value')+`${label?label+' — ':''}<strong>Looks like a placeholder or test value</strong>: ${hits.map(([lab,x])=>`${esc(lab)} ${v(x)}`).join(', ')}.`+moreInfo(`${inTest?'This message is marked as a test (UNB test indicator = 1), so a value like this is to be expected. ':''}A value like this usually comes from a test or from a default left in the sender's system. bol can't link it to a real order or document. Fine in a test; on a live message it is worth asking the sender for the real value.`),'message');
 }
 /* ---- Against the order response (optional ORDRSP file next to a DESADV) ----
    The same optional slot as the order. What the supplier despatches set
@@ -7842,7 +7853,7 @@ function quickFindingsHtml(findings,wcInner){
 /* Quick check's one-line summary at the top of the overview, so a clean
    result reads as "checked, nothing unusual" and never as "not checked".
    what: e.g. "this DESADV (12 lines)". */
-function quickSummaryHtml(findings,wcCount,what){
+function quickSummaryHtml(findings,wcCount,what,isTest){
   const acting=findings.filter(f=>f.level==='err'||f.level==='warn');
   const notes=findings.filter(f=>f.level==='info').length;
   const level=worstFindingLevel(findings);
@@ -7850,6 +7861,7 @@ function quickSummaryHtml(findings,wcCount,what){
   let txt=acting.length
     ?`<strong>${pl(acting.length,'thing')} to look at</strong> in ${what} — see Findings below.`
     :`<strong>Nothing unusual found.</strong> ECHO ran its checks on ${what}${notes?`; ${pl(notes,'note')} below for reference`:''}.`;
+  if(isTest)txt=`<span class="test-tag">Test message</span> `+txt+(acting.length?' Some of it may simply come from testing.':'');
   if(wcCount)txt+=` Worth checking lists ${pl(wcCount,'pattern')} that stand${wcCount===1?'s':''} out — not necessarily wrong.`;
   return `<div class="verdict quick-summary ${level}"><div class="icon">${F_ICON[level]}</div><div><div class="vwhere">${txt}</div>${VERDICT_NOTE}</div></div>`;
 }
@@ -7971,7 +7983,7 @@ function invoiceOverviewHtml(inv,opts={}){
   // Worth checking is part of the Findings panel (its own small group).
   const wcNotices=inv.lines.length?detectWorthChecking(inv.lines,wcConfigInvoic()):[];
   if(!opts.side){
-    h+=quickSummaryHtml(qcFindings,wcNotices.length,`this ${isCredit?'credit note':'invoice'} (${inv.lines.length} line${inv.lines.length===1?'':'s'})`);
+    h+=quickSummaryHtml(qcFindings,wcNotices.length,`this ${isCredit?'credit note':'invoice'} (${inv.lines.length} line${inv.lines.length===1?'':'s'})`,!!(inv.unb&&inv.unb.test));
     h+=quickFindingsHtml(qcFindings,wcNotices.length?worthCheckingHtml('',wcNotices,jumpCall):'');
   }
   else if(qcFindings.length)h+=`<div class="note-inline">${qcFindings.length} check${qcFindings.length===1?'':'s'} on this message, listed under Findings above.</div>`;
@@ -8157,7 +8169,7 @@ function factsOverviewHtml(facts){
   if(facts.docNumber)h+=`<span class="ov-sub">no. <strong>${esc(facts.docNumber)}</strong></span>`;
   if(facts.docDate)h+=`<span class="ov-sub">${esc(showDate(facts.docDate))}</span>`;
   h+=`<span class="ov-sub">${esc(facts.format)}</span></div>`;
-  h+=quickSummaryHtml(qcFindings,wcNotices.length,`this ${esc(type)} (${facts.lines.length} line${facts.lines.length===1?'':'s'})`);
+  h+=quickSummaryHtml(qcFindings,wcNotices.length,`this ${esc(type)} (${facts.lines.length} line${facts.lines.length===1?'':'s'})`,!!(facts.unb&&facts.unb.test));
   h+=quickFindingsHtml(qcFindings,wcNotices.length?worthCheckingHtml('',wcNotices,jumpCall):'');
 
   const isD=type==='DESADV';
