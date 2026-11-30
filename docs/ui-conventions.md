@@ -460,7 +460,16 @@ part of the work, so the ZIP drop zone takes more than one package.
 - **Empty start screen**: with nothing loaded only the drop areas and the
   one status line show. The order row and the buttons (Compare, Reset,
   Analyze, Clear, delimiters) come with the first file or pasted text.
-- **Transus helper block**: a closed line behind Settings, always there,
+- **Settings reads without knowing ECHO**: one line under the gear says
+  these are optional extras. Every option has a plain title that says
+  what you get, one sentence under it that stays visible while the
+  option is closed, and where it applies a small status pill. No
+  option is named after its mechanism: "Open Transus messages here in
+  one click", not "Transus helper"; "Pick up downloads by themselves",
+  not "Watch a download folder". Order is by how much it saves: the
+  Transus button, the BigQuery button, the watched folder (described
+  as the route for when you don't use the button).
+- **Transus helper block**: the first option behind Settings, always there,
   with a small status pill ("Not installed", or "Active" plus the
   version when the helper announces one). The status follows the mark
   the helper puts on the page (`data-pkg-bridge` and, optionally,
@@ -473,6 +482,10 @@ part of the work, so the ZIP drop zone takes more than one package.
   helper active the button reads "Get the newest version now". The
   helper file holds no supplier data and no internal query; those stay
   in the browser.
+  The helper's own switches (send by itself, show the button, show the
+  tick boxes) are put in this block by the helper (`#pkgHelpSlot`), and
+  with the helper running the install steps fold away behind "Install
+  again or update".
   Two things make the button show a page of code instead of
   Tampermonkey's question, both seen in practice or likely: the
   extension's *Site access* is not "On all sites" (its menu then says

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ECHO: send a Transus message straight to ECHO
 // @namespace    echo-edi-inspector
-// @version      3.8
+// @version      3.9
 // @description  "To ECHO" button on a Transus message page, and tick boxes in the Inbox and Outbox to send several at once. If ECHO is not open the package is downloaded, into your own folder if you set one. Its settings are in ECHO, under Settings. Shortcuts in Transus: Alt+E sends, Alt+Shift+F picks the folder.
 // @match        https://online.transus.com/Messages/MessageDetails.aspx*
 // @match        https://online.transus.com/Messages/Inbox.aspx*
@@ -110,13 +110,14 @@
         label.appendChild(document.createTextNode(' ' + text));
         wrap.appendChild(label);
       };
-      addSetting('echoAuto', 'Transus: send every message I open to ECHO',
+      addSetting('echoAuto', 'Send every message I open in Transus to ECHO by itself',
         'Needs ECHO open in a tab. Each message is sent once.', false);
-      addSetting('echoHidden', 'Transus: show the "To ECHO" button on a message',
+      addSetting('echoHidden', 'Show the "To ECHO" button on a message in Transus',
         'Off: no button on the message page. Alt+E still sends the open message.', true);
-      addSetting('echoHideTicks', 'Transus: show tick boxes in the Inbox and Outbox',
+      addSetting('echoHideTicks', 'Show tick boxes in the Transus Inbox and Outbox, to send several at once',
         'Tick several messages in the list and send them to ECHO in one go.', true);
-      more.appendChild(wrap);
+      // Newer ECHO keeps a place for these in its own helper block.
+      (document.getElementById('pkgHelpSlot') || more).appendChild(wrap);
       more.classList.remove('hidden');
     }
     return;

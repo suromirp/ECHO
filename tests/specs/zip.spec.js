@@ -254,15 +254,26 @@ test('Settings has the Transus helper block with the store and install buttons',
   await expect(page.locator('#zipMore')).toBeVisible();
   await page.locator('#zipMore > summary').click();
   await expect(page.locator('#pkgState')).toHaveText('Not installed');
+  // Every option says in plain words what it gives you, without opening it.
+  await expect(page.locator('#pkgHelp > summary .set-title')).toHaveText('Open Transus messages here in one click');
+  await expect(page.locator('#pkgHelp > summary .set-desc')).toBeVisible();
+  await expect(page.locator('#bqSetup > summary .set-desc')).toBeVisible();
+  await expect(page.locator('#bqPill')).toHaveText('Not set');
+  await expect(page.locator('#watchBlock .set-desc')).toBeVisible();
   await page.locator('#pkgHelp > summary').click();
   await expect(page.locator('#pkgStoreChrome')).toHaveAttribute('href', /^https:\/\/chromewebstore\.google\.com\/detail\/tampermonkey\//);
   await expect(page.locator('#pkgStoreEdge')).toHaveAttribute('href', /^https:\/\/microsoftedge\.microsoft\.com\/addons\/detail\/tampermonkey\//);
   await expect(page.locator('#pkgInstall')).toHaveAttribute('href', /\/echo-transus\.user\.js$/);
   await expect(page.locator('#pkgInstall')).toHaveText('Install the helper');
+  await expect(page.locator('#pkgSteps')).toHaveAttribute('open', '');
   // The helper marks the page: the block stays, the status follows.
   await page.evaluate(() => { document.documentElement.dataset.pkgBridge = '1'; });
   await expect(page.locator('#pkgState')).toHaveText('Active');
   await expect(page.locator('#pkgHelp')).toBeVisible();
+  // With the helper running the steps fold away behind one line.
+  await expect(page.locator('#pkgSteps')).not.toHaveAttribute('open', '');
+  await expect(page.locator('#pkgStepsSum')).toHaveText('Install again or update');
+  await page.locator('#pkgStepsSum').click();
   await expect(page.locator('#pkgInstall')).toHaveText('Get the newest version now');
   await page.evaluate(() => { document.documentElement.dataset.pkgBridgeVersion = '9.9'; });
   await expect(page.locator('#pkgState')).toHaveText('Active · version 9.9');

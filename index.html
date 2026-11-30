@@ -212,6 +212,17 @@
   .pkg-help-row .btn{text-decoration:none;}
   .pkg-state{margin-left:8px;padding:1px 8px;font-size:11.5px;color:var(--text-faint);border:1px solid var(--border);border-radius:999px;}
   .pkg-state.on{color:var(--ok);border-color:var(--ok);}
+  .set-intro{margin:8px 2px 0;color:var(--text-faint);}
+  .pkg-steps{margin:10px 0 2px 14px;}
+  .pkg-steps>summary{cursor:pointer;width:max-content;color:var(--text-faint);font-size:12px;}
+  .pkg-steps>summary:hover,.pkg-steps[open]>summary{color:var(--text);}
+  .zip-more .set-title{color:var(--text);font-size:13px;font-weight:600;}
+  .zip-more .set-desc{display:block;margin:4px 0 0;color:var(--text-dim);font-size:12.5px;font-weight:400;max-width:78ch;}
+  .zip-more .set-row>summary{width:auto;padding:2px 4px;}
+  .zip-more .set-row>summary .set-desc{margin-left:14px;}
+  .zip-more .set-block{margin-top:10px;padding:12px 16px;font-size:12.5px;background:var(--panel);border:1px solid var(--border);border-radius:var(--r-m);}
+  .zip-more .set-block .zip-tools,.zip-more .set-row .zip-tools{margin:10px 0 0;padding:0;background:none;border:0;}
+  .zip-more .set-row .zip-tools{margin:10px 0 4px 14px;flex-direction:column;align-items:flex-start;gap:6px;}
   .zq-pair-part{margin:10px 0 4px;color:var(--text);}
   .zq-pair-tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px;}
   #zqPairOut{margin-top:8px;}
@@ -1009,35 +1020,43 @@
   </section>
 
   <details class="zip-more" id="zipMore"><summary><svg class="ic" aria-hidden="true"><use href="#i-gear"/></svg>Settings</summary>
-  <div class="zip-tools">
-    <button class="btn ghost hidden" id="watchBtn" type="button" title="Pick the folder your Transus downloads land in. The browser refuses the Downloads folder itself, so use a subfolder of it. ECHO lists the packages in it and picks up new ones. Nothing leaves this computer."><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg>Watch a download folder…</button>
-    <button class="btn ghost hidden" id="watchResumeBtn" type="button"></button>
-    <span class="dim hidden" id="watchState"></span>
-    <label class="watch-auto hidden" id="watchAutoWrap"><input type="checkbox" id="watchAuto" checked> Open new packages automatically</label>
-    <button class="btn ghost hidden" id="watchStopBtn" type="button">Stop watching</button>
-  </div>
-  <details class="zq-pair hidden" id="zqPair"><summary>Two messages from one supplier</summary>
-    <div class="zq-pair-row"><select id="zqPairA" aria-label="First message"></select><span class="dim">against</span><select id="zqPairB" aria-label="Second message"></select><button class="btn ghost" id="zqPairBtn" type="button">Show what differs in build-up</button></div>
-    <div class="dim zq-pair-hint">Puts the supplier's own files from two packages side by side: which building blocks (segment and qualifier, or XML element) one has and the other doesn't. Values are not compared.</div>
-    <div id="zqPairOut"></div>
-  </details>
-  <details class="zq-pair" id="bqSetup"><summary>BigQuery query for invoices</summary>
-    <div class="pkg-help-text">Paste the query you run for an invoice, with <code>{invoice}</code> where the invoice number goes. With several invoices in one message you get one query per invoice; <code>{invoices}</code> instead gives them as one list, for <code>IN ({invoices})</code>. The query is kept in this browser only, and ECHO never runs it: the button on an invoice copies it, you paste it in BigQuery.</div>
-    <textarea id="bqQuery" class="bq-query" spellcheck="false" aria-label="BigQuery query for invoices" placeholder="SELECT … WHERE invoice_number = '{invoice}'"></textarea>
-    <div class="dim" id="bqState"></div>
-  </details>
-  <details class="zq-pair" id="pkgHelp"><summary>Transus helper<span class="pkg-state" id="pkgState">Not installed</span></summary>
-    <div class="pkg-help-text">A small browser helper adds buttons in the Transus portal that send messages straight to this page, so you don't have to download and drag them. It runs on your own computer; nothing is sent anywhere else.</div>
+  <div class="set-intro">Optional extras. ECHO works without any of them.</div>
+  <details class="zq-pair set-row" id="pkgHelp"><summary><span class="set-title">Open Transus messages here in one click</span><span class="pkg-state" id="pkgState">Not installed</span><span class="set-desc">Adds a "To ECHO" button in the Transus portal, so you no longer download a package and drag it here. Setting it up takes a few minutes, once.</span></summary>
+    <div id="pkgHelpSlot"></div>
+    <details class="pkg-steps" id="pkgSteps" open><summary id="pkgStepsSum">How to set it up</summary>
+    <div class="pkg-help-text">The button comes from a small helper that runs in your own browser, through the Tampermonkey extension. Nothing is sent anywhere else.</div>
     <ol class="pkg-help-steps">
       <li><strong>Get Tampermonkey</strong>, the browser extension that runs the helper.
         <div class="pkg-help-row"><a class="btn" id="pkgStoreChrome" href="https://chromewebstore.google.com/detail/tampermonkey/dhdgffkkebhmkfjojejmpbldmpobfkfo" target="_blank" rel="noopener">Chrome Web Store ↗</a><a class="btn" id="pkgStoreEdge" href="https://microsoftedge.microsoft.com/addons/detail/tampermonkey/iikmkjmpaadaobahmlepeloendndfphd" target="_blank" rel="noopener">Edge Add-ons ↗</a></div></li>
       <li><strong>Let it run scripts.</strong> Right-click the Tampermonkey icon in the toolbar and choose <em>Manage extension</em>. Switch on <em>Allow user scripts</em> (in an older browser: <em>Developer mode</em>, at the top of the extensions page) and set <em>Site access</em> to <em>On all sites</em>.</li>
       <li><strong>Install the ECHO helper.</strong> Tampermonkey opens and asks once; click <em>Install</em>. New versions come in by themselves after that.
         <div class="pkg-help-row"><a class="btn primary" id="pkgInstall" href="https://suromirp.github.io/ECHO/echo-transus.user.js" target="_blank" rel="noopener">Install the helper</a></div>
-        <div class="dim">A page full of code instead of a question from Tampermonkey? Then Tampermonkey may not work on this page yet: its menu says "no access to this page". Check <em>Site access</em> in step 2, reload this page and click again. Still code: open Tampermonkey's <em>Dashboard</em>, tab <em>Utilities</em>, and paste the address of that page under <em>Import from URL</em>.</div></li>
+        <div class="dim">A page full of code instead of a question from Tampermonkey? Then Tampermonkey may not work on this page yet: its menu says "no access to this page". Check step 2, close the browser completely, open it again and click once more. Still code: open Tampermonkey's <em>Dashboard</em>, tab <em>Utilities</em>, and paste the address of that page under <em>Import from URL</em>.</div></li>
       <li><strong>Reload</strong> this page and the Transus portal.</li>
     </ol>
     <div class="dim" id="pkgHelpNote">This line turns to "Active" once the helper is running.</div>
+    </details>
+  </details>
+  <details class="zq-pair set-row" id="bqSetup"><summary><span class="set-title">BigQuery button on invoices</span><span class="pkg-state" id="bqPill">Not set</span><span class="set-desc">Puts a button on every invoice that copies your own query with the invoice number filled in, ready to paste in BigQuery.</span></summary>
+    <div class="pkg-help-text">Paste the query you run for an invoice, with <code>{invoice}</code> where the invoice number goes. With several invoices in one message you get one query per invoice; <code>{invoices}</code> instead gives them as one list, for <code>IN ({invoices})</code>. The query is kept in this browser only, and ECHO never runs it: the button on an invoice copies it, you paste it in BigQuery.</div>
+    <textarea id="bqQuery" class="bq-query" spellcheck="false" aria-label="BigQuery query for invoices" placeholder="SELECT … WHERE invoice_number = '{invoice}'"></textarea>
+    <div class="dim" id="bqState"></div>
+  </details>
+  <div class="set-block hidden" id="watchBlock">
+    <div class="set-title">Pick up downloads by themselves</div>
+    <div class="set-desc">For when you don't use the button above. Choose the folder your Transus downloads land in; every package you download then shows up here by itself.</div>
+    <div class="zip-tools">
+    <button class="btn hidden" id="watchBtn" type="button" title="Pick the folder your Transus downloads land in. The browser refuses the Downloads folder itself, so use a subfolder of it. ECHO lists the packages in it and picks up new ones. Nothing leaves this computer."><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg>Choose the folder…</button>
+      <button class="btn ghost hidden" id="watchResumeBtn" type="button"></button>
+      <span class="dim hidden" id="watchState"></span>
+      <label class="watch-auto hidden" id="watchAutoWrap"><input type="checkbox" id="watchAuto" checked> Open new packages automatically</label>
+      <button class="btn ghost hidden" id="watchStopBtn" type="button">Stop watching</button>
+    </div>
+  </div>
+  <details class="zq-pair hidden" id="zqPair"><summary>Two messages from one supplier</summary>
+    <div class="zq-pair-row"><select id="zqPairA" aria-label="First message"></select><span class="dim">against</span><select id="zqPairB" aria-label="Second message"></select><button class="btn ghost" id="zqPairBtn" type="button">Show what differs in build-up</button></div>
+    <div class="dim zq-pair-hint">Puts the supplier's own files from two packages side by side: which building blocks (segment and qualifier, or XML element) one has and the other doesn't. Values are not compared.</div>
+    <div id="zqPairOut"></div>
   </details>
   </details>
   <button type="button" class="to-top" id="toTop" title="Back to the top" aria-label="Back to the top">↑</button>
@@ -9907,7 +9926,7 @@ function bqCopy(btn){
 (function(){
   const ta=document.getElementById('bqQuery'),st=document.getElementById('bqState');
   ta.value=bqTpl();
-  const say=()=>{const v=ta.value.trim();st.textContent=!v?'':/\{invoices?\}/.test(v)?'Saved in this browser.':'Saved, but there is no {invoice} or {invoices} in it yet.';};
+  const say=()=>{const v=ta.value.trim();const pill=document.getElementById('bqPill');pill.textContent=v?'Set':'Not set';pill.classList.toggle('on',!!v);st.textContent=!v?'':/\{invoices?\}/.test(v)?'Saved in this browser.':'Saved, but there is no {invoice} or {invoices} in it yet.';};
   say();
   ta.addEventListener('input',()=>{
     try{if(ta.value.trim())localStorage.setItem(BQ_KEY,ta.value);else localStorage.removeItem(BQ_KEY);}catch(e){}
@@ -9991,6 +10010,8 @@ function pkgHelpSync(){
   const st=document.getElementById('pkgState');
   st.textContent=on?'Active'+(ver?' · version '+ver:''):'Not installed';
   st.classList.toggle('on',on);
+  document.getElementById('pkgSteps').open=!on;
+  document.getElementById('pkgStepsSum').textContent=on?'Install again or update':'How to set it up';
   document.getElementById('pkgInstall').textContent=on?'Get the newest version now':'Install the helper';
   document.getElementById('pkgHelpNote').textContent=on?'The helper is running. It updates by itself; the button above fetches the newest version right away.':'This line turns to "Active" once the helper is running.';
 }
@@ -10015,6 +10036,7 @@ function watchStop(){
 if(typeof window.showDirectoryPicker==='function'){
   document.getElementById('zipMore').classList.remove('hidden');
   document.getElementById('watchBtn').classList.remove('hidden');
+  document.getElementById('watchBlock').classList.remove('hidden');
   document.getElementById('watchBtn').addEventListener('click',async()=>{
     let dir=null;
     try{dir=await window.showDirectoryPicker({id:'echo-packages',mode:'read',startIn:'downloads'});}catch(e){return;}

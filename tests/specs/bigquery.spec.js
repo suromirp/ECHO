@@ -35,6 +35,7 @@ test('invoice button: without a query it opens Settings, with one it copies the 
 
   await page.locator('#bqQuery').fill("SELECT * FROM t WHERE nr = '{invoice}'");
   await expect(page.locator('#bqState')).toHaveText('Saved in this browser.');
+  await expect(page.locator('#bqPill')).toHaveText('Set');
   await btn.click();
   const nums = await page.evaluate(() => bqNumbers(cstate.sup.text));
   expect(nums.length).toBeGreaterThan(0);

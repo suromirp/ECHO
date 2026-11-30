@@ -66,7 +66,8 @@ test('helper: "To ECHO" on a message page opens the package in the open ECHO tab
   // ECHO sees the helper and its version.
   await echo.locator('#zipMore > summary').click();
   await expect(echo.locator('#pkgState')).toHaveText('Active · version 9.9');
-  await expect(echo.locator('#echoPortalSettings input')).toHaveCount(3);
+  // Its own switches sit inside the helper block, not loose at the bottom.
+  await expect(echo.locator('#pkgHelp #pkgHelpSlot #echoPortalSettings input')).toHaveCount(3);
 
   const portal = await context.newPage();
   await portal.goto(PORTAL + 'MessageDetails.aspx?mid=1');
