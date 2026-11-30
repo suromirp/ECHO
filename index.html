@@ -210,6 +210,42 @@
   .zq-pair-part{margin:10px 0 4px;color:var(--text);}
   .zq-pair-tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px;}
   #zqPairOut{margin-top:8px;}
+  /* Side by side: columns of messages, no checks. */
+  .sx-lead{color:var(--text-dim);font-size:13.5px;margin-bottom:14px;}
+  .sx-src{margin-bottom:12px;}
+  .sx-src-label{font-size:11.5px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--text-dim);margin-right:8px;}
+  .sx-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;max-height:112px;overflow:auto;}
+  .sx-chip{font:inherit;font-size:12.5px;padding:5px 11px;border-radius:999px;border:1px solid var(--border-strong);background:var(--panel-2);color:var(--text);cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .sx-chip:hover{border-color:var(--accent);}
+  .sx-chip.on{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);}
+  .sx-chip::before{content:"+ ";color:var(--accent);font-weight:700;}
+  .sx-chip.on::before{content:"\2713  ";}
+  .sx-actions{margin-top:0;}
+  .sx-paste{margin-top:12px;}
+  .sx-paste textarea{min-height:110px;}
+  .sx-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin-top:14px;padding-top:14px;border-top:1px solid var(--border);}
+  .sx-bar .mini-input{flex:1 1 260px;min-width:0;font-family:var(--sans);padding:6px 9px;}
+  .sx-all{display:inline-flex;align-items:center;}
+  .sx-cols{display:grid;gap:12px;grid-template-columns:repeat(var(--sx-n,2),minmax(0,1fr));margin-bottom:16px;}
+  @media(max-width:720px){.sx-cols{grid-template-columns:1fr;}}
+  .sx-col{background:var(--panel-2);border:1px solid var(--border);border-top:3px solid var(--elem);border-radius:9px;overflow:hidden;min-width:0;}
+  .sx-col.bol{border-top-color:var(--tag);}
+  .sx-col.plain{border-top-color:var(--border-strong);}
+  .sx-head{padding:9px 12px;border-bottom:1px solid var(--border);}
+  .sx-title{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;min-width:0;}
+  .sx-title .sx-name{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .sx-kind{flex:none;font-family:var(--mono);font-size:11px;padding:2px 7px;border-radius:999px;border:1px solid var(--border-strong);color:var(--text-dim);}
+  .sx-x{flex:none;font:inherit;border:0;background:none;color:var(--text-dim);cursor:pointer;font-size:16px;line-height:1;padding:2px 4px;border-radius:6px;}
+  .sx-x:hover{color:var(--text);background:var(--panel-3);}
+  .sx-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:7px;font-size:12px;color:var(--text-dim);}
+  .sx-role{font-weight:600;color:var(--elem);}
+  .sx-col.bol .sx-role{color:var(--tag);}
+  .sx-col.plain .sx-role{color:var(--text-dim);}
+  .sx-count{margin-left:auto;}
+  .sx-body{height:calc(100vh - 230px);min-height:320px;overflow:auto;font-family:var(--mono);font-size:12px;line-height:1.6;padding:8px 0;}
+  .sx-body .rl.sx-hit{background:rgba(255,224,76,.28);}
+  .sx-empty{grid-column:1/-1;}
+  .sx-seg button{font-family:var(--sans);font-weight:600;}
   .pkg-link{font-family:var(--sans);font-size:12.5px;color:var(--accent);margin-left:auto;white-space:nowrap;}
   .tx-note{background:var(--panel);border:1px solid var(--border);border-left:4px solid var(--accent);border-radius:9px;padding:11px 14px;margin-bottom:12px;}
   .tx-note-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;}
@@ -670,7 +706,7 @@
   <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1"/></symbol>
   <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.5a2.5 2.5 0 1 1 3.6 2.3c-.8.4-1.2 1-1.2 1.9M12 17h.01"/></symbol>
   <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
-  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17z"/><path d="M14.5 7.5l3 3"/></symbol>
+  <symbol id="i-cols" viewBox="0 0 24 24"><rect x="3" y="4" width="7.5" height="16" rx="1.5"/><rect x="13.5" y="4" width="7.5" height="16" rx="1.5"/></symbol><symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17z"/><path d="M14.5 7.5l3 3"/></symbol>
 </defs></svg>
 <div class="app">
   <header class="site-header">
@@ -725,6 +761,7 @@
   <div class="tabs" role="tablist">
     <button class="tab active" id="tabCompareBtn" role="tab"><svg class="ic" aria-hidden="true"><use href="#i-swap"/></svg>Compare <span class="tab-sub">supplier ↔ bol</span></button>
     <button class="tab" id="tabQuickBtn" role="tab"><svg class="ic" aria-hidden="true"><use href="#i-doc"/></svg>Quick check <span class="tab-sub">one message</span></button>
+    <button class="tab" id="tabSideBtn" role="tab"><svg class="ic" aria-hidden="true"><use href="#i-cols"/></svg>Side by side <span class="tab-sub">just the messages</span></button>
   </div>
 
   <!-- ============ TAB: QUICK VIEW (Quick check) ============ -->
@@ -909,6 +946,35 @@
 
     <!-- INVOIC results: fully separate from ORDRSP/DESADV -->
     <div id="invoiceResults" class="hidden"></div>
+  </section>
+
+  <!-- ============ TAB: SIDE BY SIDE (no checks, just the messages) ============ -->
+  <section class="panel-view" id="viewSide">
+    <div class="panel">
+      <h2>Messages next to each other</h2>
+      <div class="sx-lead">Just the messages, nothing is checked here. Put up to four next to each other: from different suppliers or the same one.</div>
+      <div class="sx-src hidden" id="sxPkgWrap">
+        <div class="sx-src-label">From your packages</div>
+        <div class="sx-chips" id="sxChips"></div>
+      </div>
+      <div class="actions sx-actions">
+        <button class="btn ghost hidden" id="sxPairBtn" type="button" title="Puts the two messages that are open in Compare next to each other">Show the pair from Compare</button>
+        <button class="btn ghost" id="sxPasteBtn" type="button" title="You can also press Ctrl+V anywhere on this tab">Paste a message</button>
+        <span class="btn filebtn" title="One or more EDIFACT or XML files">Open files…<input type="file" id="sxFileInput" accept=".txt,.edi,.dat,.edifact,.xml" multiple></span>
+        <button class="btn ghost hidden" id="sxClearBtn" type="button">Clear all</button>
+      </div>
+      <div class="sx-paste hidden" id="sxPasteBox">
+        <textarea id="sxPasteTxt" aria-label="Paste an EDIFACT or XML message" placeholder="UNB+UNOC:3+... or &lt;?xml ..."></textarea>
+        <div class="actions"><button class="btn primary" id="sxPasteAdd" type="button">Add this message</button><button class="btn ghost" id="sxPasteCancel" type="button">Cancel</button></div>
+      </div>
+      <div class="sx-bar hidden" id="sxBar">
+        <span class="sx-all hidden" id="sxAllWrap"><span class="sx-src-label">Show from every package</span>
+          <span class="lang-switch sx-seg" role="group" aria-label="Which side of every package"><button type="button" class="sx-seg-btn" data-side="sup" id="sxAllSup">Original</button><button type="button" class="sx-seg-btn" data-side="bol" id="sxAllBol">bol output</button></span></span>
+        <input type="search" id="sxFind" class="mini-input" placeholder="Find a value in all messages (EAN, order, SSCC…)" aria-label="Find a value in all messages" title="Or select a value in one message: ECHO marks it in the others.">
+      </div>
+      <div class="status" id="sxStatus"></div>
+    </div>
+    <div class="sx-cols" id="sxCols"></div>
   </section>
 
   <details class="zip-more" id="zipMore"><summary><svg class="ic" aria-hidden="true"><use href="#i-gear"/></svg>Settings</summary>
@@ -1392,12 +1458,14 @@ document.getElementById('quickCopyBtn').addEventListener('click',async()=>{
 
 /* ================= tab switching (Compare = default) ================= */
 function showTab(which){
-  const q=which==='quick';
-  document.getElementById('tabQuickBtn').classList.toggle('active',q);
-  document.getElementById('tabCompareBtn').classList.toggle('active',!q);
-  document.getElementById('viewQuick').classList.toggle('active',q);
-  document.getElementById('viewCompare').classList.toggle('active',!q);
+  const v=which==='quick'||which==='side'?which:'compare';
+  [['quick','tabQuickBtn','viewQuick'],['compare','tabCompareBtn','viewCompare'],['side','tabSideBtn','viewSide']].forEach(([k,b,sec])=>{
+    document.getElementById(b).classList.toggle('active',k===v);
+    document.getElementById(sec).classList.toggle('active',k===v);
+  });
+  if(v==='side')sxEnter();
 }
+document.getElementById('tabSideBtn').addEventListener('click',()=>showTab('side'));
 document.getElementById('tabQuickBtn').addEventListener('click',()=>showTab('quick'));
 document.getElementById('tabCompareBtn').addEventListener('click',()=>showTab('compare'));
 showTab('compare');
@@ -7440,6 +7508,7 @@ function errMark(st,hosts){
 document.addEventListener('paste',ev=>{
   const t=ev.target;
   if(t&&t.closest&&t.closest('input,textarea,select,[contenteditable]'))return;
+  if(document.getElementById('viewSide').classList.contains('active'))return;
   const mode=document.getElementById('viewQuick').classList.contains('active')?'quick':'compare';
   if(!errPick[mode]||!document.getElementById('errPick-'+mode))return;
   const text=((ev.clipboardData&&ev.clipboardData.getData('text'))||'').trim();
@@ -9377,18 +9446,22 @@ const HELP_STEPS={
     ['Open what stands out','Findings are sorted by what needs attention first. Click a value to jump to it in the original message; "Copy for Transus" collects the mapping questions.']],
   quick:[['Drop one message','One EDIFACT or XML file, or paste its text.'],
     ['Read the summary line','It says whether anything in the message is worth a second look.'],
-    ['Open what stands out','Findings first, then the fields and lines. Click a value to jump to it in the original message.']]
+    ['Open what stands out','Findings first, then the fields and lines. Click a value to jump to it in the original message.']],
+  side:[['Pick the messages','From your packages, pasted, or as files. Up to four.'],
+    ['Choose the side','Per package: the supplier\u2019s original or the bol output.'],
+    ['Find a value','Type it, or select it in one message, and it is marked in all of them.']]
 };
-function helpView(){return document.getElementById('viewQuick').classList.contains('active')?'quick':'compare';}
+function helpView(){return document.getElementById('viewQuick').classList.contains('active')?'quick':document.getElementById('viewSide').classList.contains('active')?'side':'compare';}
 function helpHasResult(view){
   if(view==='quick')return !!document.getElementById('quickOverview').firstElementChild;
+  if(view==='side')return sx.length>0;
   return ['results','invoiceResults'].some(id=>!document.getElementById(id).classList.contains('hidden'));
 }
 function helpRender(){
   const view=helpView(),at=helpHasResult(view)?1:0;
   document.getElementById('helpSteps').innerHTML=HELP_STEPS[view].map((st,i)=>
     `<li class="${i<at?'done':i===at?'now':''}" title="${esc(st[1])}"><span class="n">${i<at?'\u2713':i+1}</span><strong>${st[0]}</strong></li>`).join('');
-  const scope=document.getElementById(view==='quick'?'viewQuick':'viewCompare');
+  const scope=document.getElementById(view==='quick'?'viewQuick':view==='side'?'viewSide':'viewCompare');
   const pills=new Set([...scope.querySelectorAll('.pill')].filter(e=>e.offsetParent).map(e=>e.textContent.trim()));
   const has={err:'.findings li.f-err',warn:'.findings li.f-warn,.wc-item',info:'.findings li.f-info',wc:'.wc-item',val:'.clickable-val'};
   let n=0;
@@ -9405,7 +9478,7 @@ function helpRender(){
 }
 document.getElementById('legendDetails').addEventListener('toggle',e=>{if(e.target.open)helpRender();});
 document.getElementById('helpAll').addEventListener('click',()=>{document.getElementById('legendGrid').classList.toggle('all');helpRender();});
-['tabQuickBtn','tabCompareBtn'].forEach(id=>document.getElementById(id).addEventListener('click',()=>{if(document.getElementById('legendDetails').open)helpRender();}));
+['tabQuickBtn','tabCompareBtn','tabSideBtn'].forEach(id=>document.getElementById(id).addEventListener('click',()=>{if(document.getElementById('legendDetails').open)helpRender();}));
 // A pill explains itself on hover, with the legend's own sentence.
 const HELP_PILL={};
 document.querySelectorAll('#legendGrid>div').forEach(d=>{const p=d.querySelector('.pill');if(p)HELP_PILL[p.textContent.trim()]=d.lastElementChild.textContent.trim();});
@@ -9519,6 +9592,7 @@ function zipQRender(){
   if(inFind){const f=document.getElementById('zqFind');if(f){f.focus();try{f.setSelectionRange(pos,pos);}catch(err){}}}
   else if(inList){const a=box.querySelector('.zq-item.active');if(a)a.focus({preventScroll:true});}
   zqPairSync();
+  sxChips();
 }
 /* ---- Two messages from one supplier: what is each built from? ----
    Not a transformation check. It takes the supplier's own file from two
@@ -9948,6 +10022,166 @@ function runCompare(){
   }
 }
 document.getElementById('compareBtn').addEventListener('click',runCompare);
+/* ---- Side by side ----
+   A third way of looking, next to Compare and Quick check: the messages
+   themselves in columns, nothing checked and nothing concluded. A column
+   is one message. One that comes from a package knows both its sides
+   (the supplier's original and the bol output) and can be flipped; a
+   pasted or opened message is just itself. */
+const SX_MAX=4,sx=[];let sxSeq=0,sxPasted=0;
+function sxStatus(m,e){const el=document.getElementById('sxStatus');el.textContent=m||'';el.className='status'+(e?' error':'');}
+async function zipQTexts(q){
+  if(q.texts)return q.texts;
+  const zip=await JSZip.loadAsync(q.file||await q.handle.getFile());const es=[];
+  zip.forEach((path,entry)=>{if(!entry.dir&&!path.includes('__MACOSX')&&!path.split('/').pop().startsWith('.'))es.push({path,entry});});
+  let bolE=null,supE=null;
+  if(es.length===1)supE=es[0];
+  else{
+    for(const it of es){if(/bol/.test(it.path.toLowerCase().split('/')[0]))bolE=it;else supE=it;}
+    if(es.length>=2){supE=supE||es[0];bolE=bolE||es.find(e=>e!==supE)||null;}
+  }
+  const rd=async e=>e?decodeFileBytes(await e.entry.async('uint8array')):null;
+  return q.texts={sup:await rd(supE),bol:await rd(bolE)};
+}
+function sxLinesHtml(raw){
+  const row=(h,i)=>'<div class="rl"><span class="g">'+(i+1)+'</span><span>'+h+'</span></div>';
+  if(isXmlText(raw))return xmlDisplayLines(raw).map((ln,i)=>row(esc(ln),i)).join('');
+  if(/^"ENV"/.test(raw.replace(/^[\s﻿]+/,'')))return raw.split(/\r?\n/).map((ln,i)=>row(esc(ln),i)).join('');
+  const delims=detectDelims(raw),segs=splitSegments(raw).segs;
+  if(!segs.length)return raw.split(/\r?\n/).map((ln,i)=>row(esc(ln),i)).join('');
+  return segs.map((seg,i)=>row(quickColorizeSegment(seg,delims)+'<span class="sep-term">'+esc(delims.term)+'</span>',i)).join('');
+}
+function sxText(c){return c.texts[c.side]||c.texts.sup||c.texts.bol||'';}
+function sxAdd(col){
+  if(sx.length>=SX_MAX){sxStatus(`${SX_MAX} messages is the most that fits next to each other. Remove one first.`,true);return false;}
+  sx.push(Object.assign({id:++sxSeq},col));return true;
+}
+function sxAddText(text,label){
+  if(!String(text||'').trim()){sxStatus('That message is empty.',true);return;}
+  if(sxAdd({label:label||`Pasted message ${++sxPasted}`,texts:{sup:text,bol:null},side:'sup',key:null,plain:true})){sxStatus('');sxRender();}
+}
+async function sxAddPkg(q){
+  let t;
+  try{t=await zipQTexts(q);}catch(err){sxStatus(`Couldn’t open "${q.name}": ${err.message}`,true);return;}
+  if(!t.sup&&!t.bol){sxStatus(`No message found in "${q.name}".`,true);return;}
+  const have=sx.filter(c=>c.key===q.key).map(c=>c.side);
+  const want=[sxDefaultSide(),'sup','bol'].find(sd=>t[sd]&&!have.includes(sd));
+  if(!want){sxStatus('Both messages of this package are already shown.');return;}
+  if(sxAdd({label:zqPairLabel(q),texts:t,side:want,key:q.key})){sxStatus('');sxRender();}
+}
+/* New package columns start on the side the "every package" switch was
+   last put on; the supplier's original until someone chooses. */
+let sxSide='sup';
+function sxDefaultSide(){return sxSide;}
+function sxComparePair(){
+  if(!cstate.sup||!cstate.bol||!cstate.sup.text||!cstate.bol.text)return null;
+  const q=zipQ.find(x=>x.key===zipQActive&&cstate.source&&cstate.source.zip===x.name);
+  return {label:q?zqPairLabel(q):'',key:q?q.key:'compare',texts:{sup:cstate.sup.text,bol:cstate.bol.text},
+    names:{sup:cstate.sup.name||'Supplier message',bol:cstate.bol.name||'bol message'}};
+}
+function sxShowPair(){
+  const p=sxComparePair();if(!p)return;
+  sx.length=0;
+  ['sup','bol'].forEach(sd=>sx.push({id:++sxSeq,label:p.label||p.names[sd],texts:p.texts,side:sd,key:p.key}));
+  sxStatus('');sxRender();
+}
+function sxEnter(){
+  if(!sx.length&&sxComparePair())sxShowPair();else sxRender();
+}
+function sxChips(){
+  const wrap=document.getElementById('sxPkgWrap');if(!wrap)return;
+  wrap.classList.toggle('hidden',!zipQ.length);
+  document.getElementById('sxChips').innerHTML=zipQ.map((q,i)=>{
+    const on=sx.some(c=>c.key===q.key);
+    return `<button type="button" class="sx-chip${on?' on':''}" data-i="${i}" title="${esc(q.name)}${on?' · shown; click to add its other message':' · click to add'}">${esc(zqPairLabel(q))}</button>`;
+  }).join('');
+}
+function sxRender(){
+  const box=document.getElementById('sxCols');
+  box.style.setProperty('--sx-n',Math.max(1,sx.length));
+  box.innerHTML=sx.length?sx.map(c=>{
+    const both=!!(c.texts.sup&&c.texts.bol),text=sxText(c),kind=detectMsgType(text)||(isXmlText(text)?'XML':'');
+    const role=c.plain?'':c.side==='bol'?'bol output':'Supplier, original';
+    const flip=both?`<span class="lang-switch sx-seg" role="group" aria-label="Which message of this package"><button type="button" class="sx-seg-btn${c.side==='sup'?' active':''}" data-side="sup">Original</button><button type="button" class="sx-seg-btn${c.side==='bol'?' active':''}" data-side="bol">bol output</button></span>`
+      :(role?`<span class="sx-role">${role}</span>`:'');
+    return `<div class="sx-col ${c.plain?'plain':c.side}" data-id="${c.id}">
+      <div class="sx-head">
+        <div class="sx-title">${kind?`<span class="sx-kind">${esc(kind)}</span>`:''}<span class="sx-name" title="${esc(c.label)}">${esc(c.label)}</span><button type="button" class="sx-x" title="Remove this message" aria-label="Remove this message">×</button></div>
+        <div class="sx-tools">${flip}<span class="sx-count" id="sxCount-${c.id}"></span></div>
+      </div>
+      <div class="sx-body" id="sxBody-${c.id}">${sxLinesHtml(text)}</div>
+    </div>`;
+  }).join(''):`<div class="panel sx-empty"><div class="empty-state"><strong>Nothing next to each other yet.</strong><br>${zipQ.length?'Pick packages above, paste a message, or open files.':'Paste a message or open files. Packages you load in Compare (or send from Transus) can be picked here too.'}</div></div>`;
+  // The "every package" switch only means something with two or more
+  // different packages on screen; a package shown as its own pair is left out.
+  const perKey={};sx.forEach(c=>{if(c.texts.sup&&c.texts.bol)perKey[c.key]=(perKey[c.key]||0)+1;});
+  const single=sx.filter(c=>perKey[c.key]===1);
+  document.getElementById('sxBar').classList.toggle('hidden',!sx.length);
+  document.getElementById('sxAllWrap').classList.toggle('hidden',single.length<2);
+  ['sup','bol'].forEach(sd=>document.getElementById(sd==='sup'?'sxAllSup':'sxAllBol').classList.toggle('active',single.length>1&&single.every(c=>c.side===sd)));
+  document.getElementById('sxClearBtn').classList.toggle('hidden',!sx.length);
+  const p=sxComparePair();
+  document.getElementById('sxPairBtn').classList.toggle('hidden',!p||(sx.length===2&&sx.every(c=>c.texts===p.texts||(c.texts.sup===p.texts.sup&&c.texts.bol===p.texts.bol))&&sx[0].side!==sx[1].side));
+  sxChips();
+  sxFindRun();
+  if(document.getElementById('legendDetails').open)helpRender();
+}
+/* A value typed in the find box, or selected in one message, is marked in
+   every column; each column scrolls itself to its first hit. */
+function sxFindRun(){
+  const v=document.getElementById('sxFind').value.trim();
+  sx.forEach(c=>{
+    const body=document.getElementById('sxBody-'+c.id),cnt=document.getElementById('sxCount-'+c.id);if(!body)return;
+    const rows=[...body.children];let hits=[];
+    if(v.length>=2){for(const cand of invSearchCandidates(v)){hits=rows.filter(r=>r.lastElementChild.textContent.includes(cand));if(hits.length)break;}}
+    rows.forEach(r=>r.classList.toggle('sx-hit',hits.includes(r)));
+    cnt.textContent=v.length>=2?(hits.length?`${hits.length} line${hits.length>1?'s':''} with it`:'not in this message'):'';
+    if(hits.length)body.scrollTop=Math.max(0,hits[0].offsetTop-body.offsetTop-60);
+  });
+}
+document.getElementById('sxFind').addEventListener('input',sxFindRun);
+document.getElementById('sxCols').addEventListener('mouseup',e=>{
+  if(!e.target.closest('.sx-body'))return;
+  const t=String(window.getSelection()||'').trim();
+  if(t.length<3||t.length>60||/\s/.test(t))return;
+  document.getElementById('sxFind').value=t;sxFindRun();
+});
+document.getElementById('sxCols').addEventListener('click',e=>{
+  const col=e.target.closest('.sx-col');if(!col)return;
+  const i=sx.findIndex(c=>c.id===+col.dataset.id);if(i<0)return;
+  if(e.target.closest('.sx-x')){sx.splice(i,1);sxStatus('');sxRender();return;}
+  const b=e.target.closest('.sx-seg-btn');
+  if(b&&sx[i].texts[b.dataset.side]){sx[i].side=b.dataset.side;sxRender();}
+});
+['sxAllSup','sxAllBol'].forEach(id=>document.getElementById(id).addEventListener('click',e=>{
+  sxSide=e.currentTarget.dataset.side;
+  const perKey={};sx.forEach(c=>{if(c.texts.sup&&c.texts.bol)perKey[c.key]=(perKey[c.key]||0)+1;});
+  sx.forEach(c=>{if(perKey[c.key]===1)c.side=sxSide;});
+  sxRender();
+}));
+document.getElementById('sxChips').addEventListener('click',e=>{const b=e.target.closest('.sx-chip');if(b&&zipQ[+b.dataset.i])sxAddPkg(zipQ[+b.dataset.i]);});
+document.getElementById('sxPairBtn').addEventListener('click',sxShowPair);
+document.getElementById('sxClearBtn').addEventListener('click',()=>{sx.length=0;document.getElementById('sxFind').value='';sxStatus('');sxRender();});
+function sxPasteBox(on){
+  document.getElementById('sxPasteBox').classList.toggle('hidden',!on);
+  const ta=document.getElementById('sxPasteTxt');if(on)ta.focus();else ta.value='';
+}
+document.getElementById('sxPasteBtn').addEventListener('click',()=>sxPasteBox(document.getElementById('sxPasteBox').classList.contains('hidden')));
+document.getElementById('sxPasteCancel').addEventListener('click',()=>sxPasteBox(false));
+document.getElementById('sxPasteAdd').addEventListener('click',()=>{const t=document.getElementById('sxPasteTxt').value;if(!t.trim()){sxStatus('Paste the message text first.',true);return;}sxAddText(t);sxPasteBox(false);});
+document.getElementById('sxFileInput').addEventListener('change',async e=>{
+  const files=[...e.target.files];e.target.value='';
+  for(const f of files){if(sx.length>=SX_MAX){sxAdd({});break;}sxAddText(await readFileText(f),f.name);}
+});
+// Ctrl+V anywhere on this tab (not in a field) adds the message as a column.
+document.addEventListener('paste',ev=>{
+  if(!document.getElementById('viewSide').classList.contains('active'))return;
+  const t=ev.target;
+  if(t&&t.closest&&t.closest('input,textarea,select,[contenteditable]'))return;
+  const text=((ev.clipboardData&&ev.clipboardData.getData('text'))||'');
+  if(text.trim().length<20)return;
+  ev.preventDefault();sxAddText(text);
+});
 document.getElementById('resetBtn').addEventListener('click',()=>{document.getElementById('compareBanner').innerHTML='';cClearSide('bol');cClearSide('sup');document.getElementById('results').classList.add('hidden');document.getElementById('invoiceResults').classList.add('hidden');document.getElementById('invoiceResults').innerHTML='';document.getElementById('actionToggle').checked=false;document.getElementById('actionMatrix').classList.remove('visible');document.getElementById('factsNotesPanel').classList.add('hidden');document.getElementById('factsNotes').innerHTML='';document.getElementById('backorderPanel').classList.add('hidden');document.getElementById('lineFilterNote').innerHTML='';lastLineRows=null;lastReportText='';lastTransusTextEn='';lastTransusTextNl='';errPickMount('compare',null,null);document.getElementById('eanBlockArea').innerHTML='';syncLangSwitchUI();hideMatchNav('rawSup');hideMatchNav('rawBol');cSetStatus(pickCompareIntro());});
 
 

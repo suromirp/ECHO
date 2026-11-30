@@ -516,6 +516,11 @@ actual test fixtures, don't just keep this list as prose:
   invoice that reconciled in itself but was priced above the order. Less
   than ordered is not mentioned (partial delivery), a cent per unit is
   tolerated, credit notes are skipped (RFF+ON holds an RMA number).
+- **Side by side** (`specs/side.spec.js`): the tab opens on the pair from
+  Compare, a second package joins as one column, a column flips between
+  original and bol output on its own and all together, a value is marked
+  in every column, a pasted and an opened message join as plain columns,
+  the fifth column is refused, and Compare's own result is untouched.
 - **Package list, download and remove** (`specs/zip.spec.js`): one package
   downloads under its own name, several as `echo-packages.zip`; removing
   the open package clears its result; Remove all hides the list.

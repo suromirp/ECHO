@@ -1,0 +1,76 @@
+const { test, expect } = require('@playwright/test');
+const path = require('path');
+const { openApp } = require('../helpers');
+
+const dir = path.join(__dirname, '..', 'fixtures', 'zip');
+
+// Side by side is a way of looking, not a check: the messages in columns,
+// from packages (either side), pasted or opened as files.
+test('side by side: the pair from Compare, more packages, either side, and a value marked in all', async ({ page }) => {
+  await openApp(page);
+  await page.locator('#tabSideBtn').click();
+  await expect(page.locator('#viewSide')).toHaveClass(/active/);
+  await expect(page.locator('#sxCols .sx-empty')).toBeVisible();
+  await expect(page.locator('#sxPkgWrap')).toBeHidden();
+
+  await page.locator('#tabCompareBtn').click();
+  await page.locator('#zipInput').setInputFiles([path.join(dir, 'Message_ID_100000001.zip'), path.join(dir, 'utf16-pair.zip')]);
+  await expect(page.locator('#compareStatus')).toContainText('Comparison ready');
+
+  // Coming from an open comparison: its two messages, supplier left, bol right.
+  await page.locator('#tabSideBtn').click();
+  const cols = page.locator('#sxCols .sx-col');
+  await expect(cols).toHaveCount(2);
+  await expect(cols.nth(0)).toHaveClass(/sup/);
+  await expect(cols.nth(1)).toHaveClass(/bol/);
+  await expect(cols.nth(0).locator('.sx-body .rl').first()).toBeVisible();
+  await expect(page.locator('#sxChips .sx-chip')).toHaveCount(2);
+  await expect(page.locator('#sxChips .sx-chip.on')).toHaveCount(1);
+  // A package shown as its own pair is not what the "every package" switch is for.
+  await expect(page.locator('#sxAllWrap')).toBeHidden();
+
+  // A second package joins as one column; each column flips on its own.
+  await page.locator('#sxChips .sx-chip').nth(1).click();
+  await expect(cols).toHaveCount(3);
+  await expect(cols.nth(2)).toHaveClass(/sup/);
+  await cols.nth(2).locator('.sx-seg-btn[data-side="bol"]').click();
+  await expect(cols.nth(2)).toHaveClass(/bol/);
+
+  // Selecting or typing a value marks it in every message that has it.
+  const firstLine = await cols.nth(0).locator('.sx-body .rl').nth(1).locator('> span').last().textContent();
+  const token = (firstLine.match(/[A-Za-z0-9]{4,}/) || [''])[0];
+  expect(token).not.toBe('');
+  await page.locator('#sxFind').fill(token);
+  await expect(cols.nth(0).locator('.rl.sx-hit').first()).toBeVisible();
+  await expect(cols.nth(0).locator('.sx-count')).toContainText('with it');
+
+  // Removing columns; four is the most.
+  await cols.nth(1).locator('.sx-x').click();
+  await expect(cols).toHaveCount(2);
+  await expect(page.locator('#sxAllWrap')).toBeVisible();
+  await page.locator('#sxAllBol').click();
+  await expect(page.locator('#sxCols .sx-col.bol')).toHaveCount(2);
+  await page.locator('#sxAllSup').click();
+  await expect(page.locator('#sxCols .sx-col.sup')).toHaveCount(2);
+
+  await page.locator('#sxPasteBtn').click();
+  await page.locator('#sxPasteTxt').fill("UNH+1+ORDRSP:D:96A:UN:EAN005'BGM+231+ORSP0001+29'UNT+3+1'");
+  await page.locator('#sxPasteAdd').click();
+  await expect(cols).toHaveCount(3);
+  await expect(cols.nth(2)).toHaveClass(/plain/);
+  await expect(cols.nth(2).locator('.sx-kind')).toHaveText('ORDRSP');
+  await expect(cols.nth(2).locator('.sx-seg-btn')).toHaveCount(0);
+  await page.locator('#sxFileInput').setInputFiles([path.join(dir, 'lonely-message.edi'), path.join(dir, 'lonely-message.edi')]);
+  await expect(cols).toHaveCount(4);
+  await expect(page.locator('#sxStatus')).toContainText('most that fits');
+
+  await page.locator('#sxClearBtn').click();
+  await expect(cols).toHaveCount(0);
+  await page.locator('#sxPairBtn').click();
+  await expect(cols).toHaveCount(2);
+
+  // Compare itself is untouched by all of this.
+  await page.locator('#tabCompareBtn').click();
+  await expect(page.locator('#viewCompare')).toHaveClass(/active/);
+  await expect(page.locator('#results')).toBeVisible();
+});

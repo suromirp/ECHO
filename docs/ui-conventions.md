@@ -480,6 +480,33 @@ part of the work, so the ZIP drop zone takes more than one package.
 - Nothing is uploaded: the packages are read from disk in the browser,
   same as a dropped file.
 
+## Side by side
+
+A third tab next to Compare and Quick check, for looking only: the
+messages themselves in columns, nothing checked and nothing concluded
+(so the parity rule does not apply; there is no check here to mirror).
+
+- **Up to four columns.** A fifth is refused with a plain sentence, it
+  does not push another one out.
+- **Where a column comes from**: a package from the list (a chip per
+  package; a helper that sends ticked messages from the portal fills
+  that same list), a pasted text (the "Paste a message" box, or Ctrl+V
+  anywhere on the tab outside a field), or opened files.
+- **Original or bol output.** A column from a package knows both of its
+  messages and has its own "Original | bol output" switch. With two or
+  more different packages on screen, one switch above flips them all,
+  and new columns start on that side. A package shown as its own pair
+  (both messages) is left alone by that switch.
+- **Coming from Compare**: opening the tab while empty shows the pair
+  that is open in Compare, supplier left, bol right. "Show the pair from
+  Compare" brings it back later.
+- **Colour says which side**: the supplier colour on top of an original,
+  the bol colour on a bol output, grey for a pasted or opened message.
+- **Finding a value**: typed in the find box, or selected in one
+  message, it is marked in every column, each scrolls to its first hit
+  and says how many lines have it, or "not in this message". That is a
+  search, not a comparison: no line is ever called different.
+
 ## BigQuery query for invoices
 
 Settings has a field for the colleague's own BigQuery query, with
