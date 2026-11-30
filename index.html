@@ -206,7 +206,12 @@
   .bq-query{display:block;width:100%;min-height:90px;margin:8px 0 4px;font:12px/1.45 var(--mono);color:var(--text);background:var(--panel-2);border:1px solid var(--border);border-radius:8px;padding:8px;resize:vertical;}
   .pkg-help-text{margin:10px 0 0;max-width:68ch;}
   .pkg-help-steps{margin:8px 0;padding-left:20px;color:var(--text);}
-  .pkg-help-steps li{margin:3px 0;}
+  .pkg-help-steps li{margin:8px 0;}
+  .pkg-help-steps strong{color:var(--text);}
+  .pkg-help-row{display:flex;flex-wrap:wrap;gap:8px;margin:7px 0 4px;}
+  .pkg-help-row .btn{text-decoration:none;}
+  .pkg-state{margin-left:8px;padding:1px 8px;font-size:11.5px;color:var(--text-faint);border:1px solid var(--border);border-radius:999px;}
+  .pkg-state.on{color:var(--ok);border-color:var(--ok);}
   .zq-pair-part{margin:10px 0 4px;color:var(--text);}
   .zq-pair-tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px;}
   #zqPairOut{margin-top:8px;}
@@ -1021,10 +1026,18 @@
     <textarea id="bqQuery" class="bq-query" spellcheck="false" aria-label="BigQuery query for invoices" placeholder="SELECT … WHERE invoice_number = '{invoice}'"></textarea>
     <div class="dim" id="bqState"></div>
   </details>
-  <details class="zq-pair hidden" id="pkgHelp"><summary>Open Transus messages here in one click</summary>
-    <div class="pkg-help-text">A small browser helper adds a button in the Transus portal that sends a message package straight to this page, so you don't have to download and drag it. It runs on your own computer; nothing is sent anywhere else.</div>
-    <ol class="pkg-help-steps"><li>Install the Tampermonkey extension in your browser.</li><li>Ask your EDI colleague for the ECHO helper file and add it to Tampermonkey.</li><li>Reload this page and the Transus portal.</li></ol>
-    <div class="dim">This note disappears once the helper is active.</div>
+  <details class="zq-pair" id="pkgHelp"><summary>Transus helper<span class="pkg-state" id="pkgState">Not installed</span></summary>
+    <div class="pkg-help-text">A small browser helper adds buttons in the Transus portal that send messages straight to this page, so you don't have to download and drag them. It runs on your own computer; nothing is sent anywhere else.</div>
+    <ol class="pkg-help-steps">
+      <li><strong>Get Tampermonkey</strong>, the browser extension that runs the helper.
+        <div class="pkg-help-row"><a class="btn" id="pkgStoreChrome" href="https://chromewebstore.google.com/detail/tampermonkey/dhdgffkkebhmkfjojejmpbldmpobfkfo" target="_blank" rel="noopener">Chrome Web Store ↗</a><a class="btn" id="pkgStoreEdge" href="https://microsoftedge.microsoft.com/addons/detail/tampermonkey/iikmkjmpaadaobahmlepeloendndfphd" target="_blank" rel="noopener">Edge Add-ons ↗</a></div></li>
+      <li><strong>Let it run scripts.</strong> Right-click the Tampermonkey icon in the toolbar, choose <em>Manage extension</em> and switch on <em>Allow user scripts</em>. In an older browser that switch is called <em>Developer mode</em>, at the top of the extensions page.</li>
+      <li><strong>Install the ECHO helper.</strong> Tampermonkey opens and asks once; click <em>Install</em>. New versions come in by themselves after that.
+        <div class="pkg-help-row"><a class="btn primary" id="pkgInstall" href="https://suromirp.github.io/ECHO/echo-transus.user.js" target="_blank" rel="noopener">Install the helper</a></div>
+        <div class="dim">A page full of code instead of a question from Tampermonkey means steps 1 and 2 are not done yet.</div></li>
+      <li><strong>Reload</strong> this page and the Transus portal.</li>
+    </ol>
+    <div class="dim" id="pkgHelpNote">This line turns to "Active" once the helper is running.</div>
   </details>
   </details>
   <button type="button" class="to-top" id="toTop" title="Back to the top" aria-label="Back to the top">↑</button>
@@ -9969,17 +9982,20 @@ async function watchScan(first){
     watchStop();cSetStatus('Stopped watching the folder: '+err.message,true);
   }finally{watch.busy=false;}
 }
-// The install note for the Transus helper: only while the helper is not
-// there. The helper marks the page after load, so this follows the mark.
+// The Transus helper block in Settings: how to get the helper, and
+// whether it is running. The helper marks the page after load
+// (data-pkg-bridge, and its version when it says so), so this follows
+// the mark.
 function pkgHelpSync(){
-  const on=document.documentElement.dataset.pkgBridge==='1';
-  const more=document.getElementById('zipMore');
-  document.getElementById('pkgHelp').classList.toggle('hidden',on);
-  if(!on)more.classList.remove('hidden');
-  else if(![...more.querySelectorAll(':scope>.zip-tools>*,:scope>details')].some(e=>!e.classList.contains('hidden')))more.classList.add('hidden');
+  const d=document.documentElement.dataset,on=d.pkgBridge==='1',ver=d.pkgBridgeVersion||'';
+  const st=document.getElementById('pkgState');
+  st.textContent=on?'Active'+(ver?' · version '+ver:''):'Not installed';
+  st.classList.toggle('on',on);
+  document.getElementById('pkgInstall').textContent=on?'Get the newest version now':'Install the helper';
+  document.getElementById('pkgHelpNote').textContent=on?'The helper is running. It updates by itself; the button above fetches the newest version right away.':'This line turns to "Active" once the helper is running.';
 }
 pkgHelpSync();
-new MutationObserver(pkgHelpSync).observe(document.documentElement,{attributes:true,attributeFilter:['data-pkg-bridge']});
+new MutationObserver(pkgHelpSync).observe(document.documentElement,{attributes:true,attributeFilter:['data-pkg-bridge','data-pkg-bridge-version']});
 function watchUi(on){
   const show=(id,v)=>document.getElementById(id).classList.toggle('hidden',!v);
   if(on)document.getElementById('zipMore').open=true;

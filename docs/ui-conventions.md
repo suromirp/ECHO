@@ -460,12 +460,19 @@ part of the work, so the ZIP drop zone takes more than one package.
 - **Empty start screen**: with nothing loaded only the drop areas and the
   one status line show. The order row and the buttons (Compare, Reset,
   Analyze, Clear, delimiters) come with the first file or pasted text.
-- **Install note for the Transus helper**: a closed line behind Settings,
-  shown only while the helper has not marked the page (`data-pkg-bridge`
-  on `<html>`). It says what the helper does and how to get it: the file
-  is shared inside the team, it is not in this repo and ECHO does not
-  link to it. Because of this note the Settings line is there for
-  everyone without the helper.
+- **Transus helper block**: a closed line behind Settings, always there,
+  with a small status pill ("Not installed", or "Active" plus the
+  version when the helper announces one). The status follows the mark
+  the helper puts on the page (`data-pkg-bridge` and, optionally,
+  `data-pkg-bridge-version` on `<html>`). Opened it gives four steps:
+  Tampermonkey from the Chrome Web Store or Edge Add-ons, the "Allow
+  user scripts" switch, one button that installs the helper, reload.
+  The install button is a plain link to `echo-transus.user.js` on the
+  Pages site; Tampermonkey takes over a link that ends in `.user.js`
+  and keeps the helper up to date from the same address. With the
+  helper active the button reads "Get the newest version now". The
+  helper file holds no supplier data and no internal query; those stay
+  in the browser.
 - **Watch a download folder** sits behind a small collapsed "⚙ Settings"
   line at the very bottom of the page, above the footer, so it is not in view all the time; it opens
   by itself while a folder is being watched. (Chrome and Edge only, the

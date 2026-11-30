@@ -249,13 +249,23 @@ test('package list: keyboard steps, search across packages, build-up of two mess
   expect(d.both).toBe(6);
 });
 
-test('install note for the Transus helper shows only without the helper', async ({ page }) => {
+test('Settings has the Transus helper block with the store and install buttons', async ({ page }) => {
   await openApp(page);
   await expect(page.locator('#zipMore')).toBeVisible();
   await page.locator('#zipMore > summary').click();
-  await expect(page.locator('#pkgHelp')).toBeVisible();
+  await expect(page.locator('#pkgState')).toHaveText('Not installed');
+  await page.locator('#pkgHelp > summary').click();
+  await expect(page.locator('#pkgStoreChrome')).toHaveAttribute('href', /^https:\/\/chromewebstore\.google\.com\/detail\/tampermonkey\//);
+  await expect(page.locator('#pkgStoreEdge')).toHaveAttribute('href', /^https:\/\/microsoftedge\.microsoft\.com\/addons\/detail\/tampermonkey\//);
+  await expect(page.locator('#pkgInstall')).toHaveAttribute('href', /\/echo-transus\.user\.js$/);
+  await expect(page.locator('#pkgInstall')).toHaveText('Install the helper');
+  // The helper marks the page: the block stays, the status follows.
   await page.evaluate(() => { document.documentElement.dataset.pkgBridge = '1'; });
-  await expect(page.locator('#pkgHelp')).toBeHidden();
+  await expect(page.locator('#pkgState')).toHaveText('Active');
+  await expect(page.locator('#pkgHelp')).toBeVisible();
+  await expect(page.locator('#pkgInstall')).toHaveText('Get the newest version now');
+  await page.evaluate(() => { document.documentElement.dataset.pkgBridgeVersion = '9.9'; });
+  await expect(page.locator('#pkgState')).toHaveText('Active · version 9.9');
 });
 
 // Packages can be saved back out of the list and taken off it, one at a
