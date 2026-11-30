@@ -453,6 +453,15 @@ part of the work, so the ZIP drop zone takes more than one package.
   "order <number>" in its row. Removing the order only takes it off the
   open package. The first single ZIP keeps its order when the list
   starts.
+- **Report all** (list header): one plain-text report with the findings
+  of every package from the **same supplier as the open one**, copied to
+  the clipboard ("Copy report again" until the list changes). The
+  supplier is the GLN in each package's own supplier file (NAD+SU,
+  SupplierGLN, AccountingSupplierParty), else the supplier name from the
+  Transus helper. Packages from another supplier, or with no supplier
+  found, are left out of the text: the report only counts them, the
+  status line names them. Safety rule: a report goes to people, so one
+  supplier must never get another supplier's data in it.
 - **Kind in the list**: every package is peeked at as soon as it is
   listed (only the supplier file, only to name its type), so its button shows
   the message kind in words (Order response, Despatch advice, Invoice,

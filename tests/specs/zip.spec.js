@@ -372,3 +372,32 @@ test('the first package keeps its order when the list starts', async ({ page }) 
   await items.nth(0).click();
   await expect(page.locator('#orderNameCompare')).toContainText('Order 9600001');
 });
+
+// Report all: one text for every package of the open package's supplier.
+// Packages from another supplier are left out and named in the status,
+// never put in the report.
+test('Report all takes only the packages of the same supplier', async ({ page }) => {
+  const dir = path.join(__dirname, '..', 'fixtures', 'zip');
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await openApp(page);
+  await page.locator('#zipInput').setInputFiles(['Message_ID_100000001.zip', 'order-pair.zip', 'single-file.zip', 'utf16-pair.zip'].map(f => path.join(dir, f)));
+  const items = page.locator('#zipQueue .zq-item');
+  await expect(items).toHaveCount(4);
+  await expect(items.nth(0)).toHaveClass(/active/);
+  await page.locator('#zipQueue .zq-report').click();
+  await expect(page.locator('#zipQueue .zq-report')).toHaveText('Copy report again');
+  const txt = await page.evaluate(() => zqReportText);
+  expect(txt).toContain('ECHO — report of 2 packages');
+  expect(txt).toContain('Supplier: GLN 8700000000007');
+  expect(txt).toContain('== 1/2');
+  expect(txt).toContain('Message ID 100000001');
+  expect(txt).toContain('== 2/2');
+  expect(txt).toContain('utf16-pair.zip');
+  expect(txt).toContain('Left out: 2 packages not from this supplier');
+  expect(txt).not.toContain('order-pair');
+  expect(txt).not.toContain('single-file');
+  expect(txt).not.toContain('8700000000001');
+  await expect(page.locator('#compareStatus')).toContainText('Left out: order-pair.zip (another supplier), single-file.zip (another supplier)');
+  // The open package is open again afterwards.
+  await expect(items.nth(0)).toHaveClass(/active/);
+});

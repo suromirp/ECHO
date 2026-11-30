@@ -193,8 +193,8 @@
   .zq-mark{text-align:center;font-weight:700;}
   .zq-new{color:var(--accent);}
   .zq-kind{font-weight:600;white-space:nowrap;}
-  .zq-name{font-family:var(--mono);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-  .zq-order{font-family:var(--sans,inherit);font-size:11px;margin-left:8px;padding:0 6px;border-radius:999px;border:1px solid var(--line,currentColor);color:var(--text-faint);}
+  .zq-name{font-family:var(--mono);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:2px 0;}
+  .zq-order{display:inline-block;vertical-align:middle;line-height:15px;font-family:var(--sans,inherit);font-size:11px;margin-left:8px;padding:0 6px;border-radius:999px;border:1px solid var(--line,currentColor);color:var(--text-faint);}
   .zq-note{font-size:11.5px;color:var(--text-faint);white-space:nowrap;}
   .zq-supplier{font-family:var(--sans);font-size:12.5px;color:var(--text);margin-right:10px;}
   .zq-find{flex:1 1 180px;max-width:340px;margin-left:auto;padding:4px 10px;font:inherit;font-size:12px;font-weight:400;text-transform:none;letter-spacing:0;color:var(--text);background:var(--panel-2);border:1px solid var(--border);border-radius:999px;}
@@ -9819,7 +9819,7 @@ function zipQRender(){
   const shown=zipQShown(),many=zipQ.length>1;
   const check=many&&zipQ.some(q=>!q.level)?`<button type="button" class="btn ghost zq-check" title="Runs every package in the list once, so each gets its mark. Nothing is sent anywhere."${zipQBusy?' disabled':''}>${zipQBusy?'Checking…':'Check all'}</button>`:'';
   const find=many?`<input type="search" class="zq-find" id="zqFind" value="${esc(zipQFind)}" placeholder="Find an EAN, SSCC or number in all packages" aria-label="Find in all packages" title="Shows only the packages that contain what you type (3 characters or more).">`:'';
-  box.innerHTML=`<div class="zq-head"><span title="${many?'Alt+↑ and Alt+↓ open the previous and next package. With a package selected, ↑ and ↓ do too.':''}">Packages (${shown.length<zipQ.length?shown.length+' of '+zipQ.length:zipQ.length})</span>${find}${check}${many?`<button type="button" class="btn ghost zq-dl-all" title="Saves every package in the list as one ZIP on this computer.">Download all</button><button type="button" class="btn ghost zq-rm-all" title="Empties the list. The files on your computer stay where they are.">Remove all</button>`:''}</div><div class="zq-list">`+(shown.length?'':`<div class="zq-none">No package contains “${esc(zipQFind.trim())}”.</div>`)+zipQ.map((q,i)=>{
+  box.innerHTML=`<div class="zq-head"><span title="${many?'Alt+↑ and Alt+↓ open the previous and next package. With a package selected, ↑ and ↓ do too.':''}">Packages (${shown.length<zipQ.length?shown.length+' of '+zipQ.length:zipQ.length})</span>${find}${check}${many?`<button type="button" class="btn ghost zq-report" title="One text with the findings of every package from the same supplier as the open one. Packages from another supplier are left out."${zipQBusy?' disabled':''}>${zqReportText?'Copy report again':'Report all'}</button>`:''}${many?`<button type="button" class="btn ghost zq-dl-all" title="Saves every package in the list as one ZIP on this computer.">Download all</button><button type="button" class="btn ghost zq-rm-all" title="Empties the list. The files on your computer stay where they are.">Remove all</button>`:''}</div><div class="zq-list">`+(shown.length?'':`<div class="zq-none">No package contains “${esc(zipQFind.trim())}”.</div>`)+zipQ.map((q,i)=>{
     if(!shown.includes(q))return '';
     const lv=ZQ_LEVEL[q.level];
     return `<div class="zq-row"><button type="button" class="zq-item${q.key===zipQActive?' active':q.opened?' opened':''}" data-i="${i}" title="${esc(q.name)}${lv?' · '+lv[1]:''}"><span class="zq-mark">${lv?`<span class="zq-lv ${q.level}">${lv[0]}</span>`:(q.fresh&&!q.opened?'<span class="zq-new">●</span>':'')}</span><span class="zq-kind">${esc(q.kind||'')}</span><span class="zq-name">${(pkgMeta[q.name]||{}).supplier?`<span class="zq-supplier">${esc(pkgMeta[q.name].supplier)}</span>`:''}${esc(q.name.replace(/\.zip$/i,''))}${q.order?`<span class="zq-order" title="Checked against ${esc(q.order.facts.msgType==='ORDRSP'?'order response':'order')} ${esc(q.order.facts.docNumber||'')} (${esc(q.order.name)})">order ${esc(q.order.facts.docNumber||'')}</span>`:''}</span>${lv?`<span class="zq-note">${lv[1]}</span>`:''}</button><button type="button" class="zq-act zq-dl" data-i="${i}" title="Download this package" aria-label="Download ${esc(q.name)}">\u2193</button><button type="button" class="zq-act zq-rm" data-i="${i}" title="Remove this package from the list" aria-label="Remove ${esc(q.name)}">\u00d7</button></div>`;
@@ -9910,6 +9910,59 @@ async function zipQStep(d){
 const ZQ_LEVEL={ok:['\u2713','nothing stood out'],warn:['!','worth a look'],err:['\u26a0','look at this first'],
   na:['\u00b7','not compared'],single:['1','one message, no pair to compare']};
 let zipQBusy=false;
+/* ---- Report all: one text for every package of one supplier ----
+   Safety first: a report goes to people, and one supplier must never get
+   another supplier's data. The supplier is read from each package's own
+   supplier file (NAD+SU / SupplierGLN / AccountingSupplierParty); the
+   report takes only the packages with the same supplier as the open one
+   and names the ones it left out (another supplier, or none found). */
+let zqReportText='';
+function zipQSupplier(q){
+  const t=q.supText;
+  let gln=null;
+  if(t){
+    try{
+      if(detectMsgType(t)==='INVOIC'){const inv=parseInvoices(t)[0];gln=inv&&inv.parties&&inv.parties.SU&&inv.parties.SU.gln;}
+      else{const f=parseFactsList(t)[0];gln=f&&f.parties&&f.parties.SU&&f.parties.SU.gln;}
+    }catch(e){gln=null;}
+  }
+  gln=gln?String(gln).trim():'';
+  const name=(pkgMeta[q.name]||{}).supplier||'';
+  if(gln)return {key:'gln:'+gln,label:(name?name+' ':'')+'GLN '+gln};
+  if(name)return {key:'name:'+name.trim().toLowerCase(),label:name};
+  return null;
+}
+async function zipQReportAll(){
+  if(zipQBusy||!zipQ.length)return;
+  zipQBusy=true;zipQRender();
+  const was=zipQActive;
+  try{
+    await zipQPeek(zipQ);
+    const base=zipQ.find(q=>q.key===was)||zipQ[0];
+    const sup=zipQSupplier(base);
+    if(!sup){cSetStatus('Couldn\u2019t tell which supplier the open package is from, so no report was made.',true);return;}
+    const take=[],other=[],unknown=[];
+    zipQ.forEach(q=>{const s=zipQSupplier(q);(!s?unknown:s.key===sup.key?take:other).push(q);});
+    const parts=[];
+    for(const q of take){
+      lastReportText='';lastQuickReportText='';
+      await zipQOpen(q,true);
+      const body=(q.level==='single'?(lastQuickReportText||'One message, not compared.'):(lastReportText||'Couldn\u2019t be compared.'))
+        .split('\n').filter((l,i)=>!(i===1&&/\d{2}\/\d{2}\/\d{4}/.test(l))).join('\n');
+      const id=messageIdFrom([q.name]),lv=ZQ_LEVEL[q.level];
+      parts.push(`== ${parts.length+1}/${take.length} · ${q.kind||'Package'} · ${id?'Message ID '+id:q.name}${lv?' · '+lv[1]:''} ==\n${body}`);
+    }
+    const left=[...other.map(q=>`${q.name} (another supplier)`),...unknown.map(q=>`${q.name} (supplier not found)`)];
+    const head=[`ECHO — report of ${take.length} package${take.length===1?'':'s'}`,new Date().toLocaleString('en-GB'),`Supplier: ${sup.label}`];
+    if(left.length)head.push(`Left out: ${left.length} package${left.length===1?'':'s'} not from this supplier`);
+    zqReportText=head.join('\n')+'\n\n'+parts.join('\n\n');
+    const back=zipQ.find(q=>q.key===was);
+    zipQBusy=false;
+    if(back)await zipQOpen(back);
+    await copyTextToClipboard(zqReportText);
+    cSetStatus(`Report of ${take.length} package${take.length===1?'':'s'} from ${sup.label} copied.`+(left.length?` Left out: ${left.join(', ')}.`:''),false);
+  }finally{zipQBusy=false;zipQRender();}
+}
 function zipQLevel(){
   if(document.getElementById('compareStatus').classList.contains('error'))return 'na';
   const inv=document.getElementById('invoiceResults'),res=document.getElementById('results');
@@ -9945,6 +9998,7 @@ async function zipQDownload(items){
 }
 function zipQRemove(items){
   if(zipQBusy||!items.length)return;
+  zqReportText='';
   const gone=new Set(items),wasActive=items.some(q=>q.key===zipQActive);
   for(let i=zipQ.length-1;i>=0;i--)if(gone.has(zipQ[i]))zipQ.splice(i,1);
   if(!zipQ.length){zipSolo=null;zipQFind='';}
@@ -9953,6 +10007,7 @@ function zipQRemove(items){
   cSetStatus(items.length===1?`Removed \u201c${items[0].name}\u201d from the list.`:`${items.length} packages removed from the list.`);
 }
 function zipQAdd(items,front){
+  zqReportText='';
   const have=new Set(zipQ.map(q=>q.key));
   const add=items.filter(q=>!have.has(q.key));
   if(front)zipQ.unshift(...add);else zipQ.push(...add);
@@ -10004,6 +10059,7 @@ document.addEventListener('keydown',e=>{
 });
 document.getElementById('zipQueue').addEventListener('click',e=>{
   if(e.target.closest('.zq-check')){zipQCheckAll();return;}
+  if(e.target.closest('.zq-report')){const b=e.target.closest('.zq-report');zqReportText?copyTextToClipboard(zqReportText,b):zipQReportAll();return;}
   if(e.target.closest('.zq-dl-all')){zipQDownload(zipQShown());return;}
   if(e.target.closest('.zq-rm-all')){zipQRemove(zipQ.slice());return;}
   const act=e.target.closest('.zq-act');
