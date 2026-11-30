@@ -438,6 +438,15 @@ part of the work, so the ZIP drop zone takes more than one package.
   the Transus portal. "Get the order from Transus" is only visible when
   such a helper announced itself (`data-pkg-bridge` on `<html>`) and the
   message on screen has an order number and no order added yet.
+- **Mark on the Transus status**: a green tick and green edge when the
+  status says confirmed and no text came with it, a red cross for a
+  status that names an error, a neutral dot for anything else (on its
+  way, waiting, a wording ECHO has not seen). The mark goes by Transus's
+  own words and repeats Transus; it is not ECHO's view of the message.
+  With a confirmed status the "Got an error message?" bar is not shown:
+  there is no error to paste. Only two wordings are known from practice
+  ("Received and confirmed", "Delivery error"); add others to the two
+  patterns as they turn up.
 - **Working through a longer list**: Alt+↑ / Alt+↓ open the previous and
   next package (plain ↑ / ↓ when a row is selected; the plain keys are
   left alone elsewhere because they scroll the page). With more than one

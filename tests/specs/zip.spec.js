@@ -168,6 +168,8 @@ test('package details handed over with the file are shown; a foreign link is dro
   // The Transus status and its text stand with the result, not on the
   // folded import line; a text ECHO knows fills the error bar by itself.
   await expect(page.locator('#txNote .tx-note-status')).toHaveText('Delivery error');
+  await expect(page.locator('#txNote')).toHaveClass(/tx-err/);
+  await expect(page.locator('#txNote .tx-note-mark')).toHaveText('\u2715');
   await expect(page.locator('#txNote .tx-note-reason')).toHaveText('Unit price is unknown; item EAN: <i>8700000000015</i>');
   await expect(page.locator('#txNote .pkg-link')).toHaveAttribute('href', /^https:\/\/online\.transus\.com\//);
   await expect(page.locator('#importSum .pkg-link')).toHaveCount(0);
@@ -277,6 +279,21 @@ test('Settings has the Transus helper block with the store and install buttons',
   await expect(page.locator('#pkgInstall')).toHaveText('Get the newest version now');
   await page.evaluate(() => { document.documentElement.dataset.pkgBridgeVersion = '9.9'; });
   await expect(page.locator('#pkgState')).toHaveText('Active · version 9.9');
+});
+
+// Transus's own status gets its mark: confirmed is a green tick and the
+// error bar steps aside, anything else is a neutral dot and the bar stays.
+test('Transus status: confirmed hides the error bar, another status keeps it', async ({ page }) => {
+  const zip = path.join(__dirname, '..', 'fixtures', 'zip', 'Message_ID_100000001.zip');
+  for (const [status, cls, barVisible] of [['Received and confirmed', /tx-ok/, false], ['Sent', /tx-wait/, true]]) {
+    await openApp(page);
+    await page.evaluate(st => { document.getElementById('zipInput').dataset.pkgMeta = JSON.stringify({ 'Message_ID_100000001.zip': { status: st } }); }, status);
+    await page.locator('#zipInput').setInputFiles(zip);
+    await expect(page.locator('#txNote .tx-note-status')).toHaveText(status);
+    await expect(page.locator('#txNote')).toHaveClass(cls);
+    if (barVisible) await expect(page.locator('#errPickOpen-compare')).toBeVisible();
+    else await expect(page.locator('#errPickOpen-compare')).toBeHidden();
+  }
 });
 
 // Packages can be saved back out of the list and taken off it, one at a

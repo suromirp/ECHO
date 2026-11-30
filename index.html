@@ -294,6 +294,9 @@
   @media print{.to-top{display:none;}}
   .pkg-link{font-family:var(--sans);font-size:12.5px;color:var(--accent);margin-left:auto;white-space:nowrap;}
   .tx-note{background:var(--panel);border:1px solid var(--border);border-left:4px solid var(--accent);border-radius:9px;padding:11px 14px;margin-bottom:12px;}
+  .tx-note.tx-ok{border-left-color:var(--ok);} .tx-note.tx-err{border-left-color:var(--err);}
+  .tx-note-mark{font-weight:700;color:var(--accent);} .tx-ok .tx-note-mark{color:var(--ok);} .tx-err .tx-note-mark{color:var(--err);}
+  .err-pick.tx-ok:not(.open){display:none;}
   .tx-note-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;}
   .tx-note-label{font-size:11.5px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--text-dim);}
   .tx-note-status{font-size:15px;font-weight:700;color:var(--text);}
@@ -7590,9 +7593,14 @@ function errPickMount(mode,slot,opts){
   // result, in Transus's own words. A text ECHO knows goes into the bar by
   // itself, so its meaning and the related findings show at once.
   const pm=mode==='compare'?pkgMeta[(cstate.source||{}).zip]||{}:{};
+  // The mark goes by Transus's own words: confirmed, an error, or anything
+  // else (on its way, waiting). It repeats Transus, it is not ECHO's view.
+  const txKind=/error|fail|reject|fout|mislukt|geweigerd|afgekeurd/i.test(pm.status||'')?'err':/confirmed|bevestigd/i.test(pm.status||'')&&!pm.reason?'ok':'wait';
   if(pm.status||pm.reason||pm.url){
-    slot.insertAdjacentHTML('afterbegin',`<div class="tx-note" id="txNote">
-      <div class="tx-note-head"><span class="tx-note-label">Transus status</span>${pm.status?`<span class="tx-note-status">${esc(pm.status)}</span>`:''}${pm.url?`<a class="pkg-link" href="${esc(pm.url)}" target="_blank" rel="noopener noreferrer" title="Opens this message in the Transus portal">Open in Transus \u2197</a>`:''}</div>
+    // Confirmed by Transus and no text with it: there is no error to paste.
+    if(pm.status&&txKind==='ok')slot.firstElementChild.classList.add('tx-ok');
+    slot.insertAdjacentHTML('afterbegin',`<div class="tx-note tx-${pm.status?txKind:'wait'}" id="txNote">
+      <div class="tx-note-head"><span class="tx-note-label">Transus status</span>${pm.status?`<span class="tx-note-mark" aria-hidden="true">${{ok:'\u2713',err:'\u2715',wait:'\u25cf'}[txKind]}</span><span class="tx-note-status">${esc(pm.status)}</span>`:''}${pm.url?`<a class="pkg-link" href="${esc(pm.url)}" target="_blank" rel="noopener noreferrer" title="Opens this message in the Transus portal">Open in Transus \u2197</a>`:''}</div>
       ${pm.reason?`<div class="tx-note-reason" title="The text Transus shows with this status, as it came">${esc(pm.reason)}</div>`:''}
     </div>`);
   }
