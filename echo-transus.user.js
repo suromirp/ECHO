@@ -1,0 +1,705 @@
+// ==UserScript==
+// @name         ECHO: send a Transus message straight to ECHO
+// @namespace    echo-edi-inspector
+// @version      3.8
+// @description  "To ECHO" button on a Transus message page, and tick boxes in the Inbox and Outbox to send several at once. If ECHO is not open the package is downloaded, into your own folder if you set one. Its settings are in ECHO, under Settings. Shortcuts in Transus: Alt+E sends, Alt+Shift+F picks the folder.
+// @match        https://online.transus.com/Messages/MessageDetails.aspx*
+// @match        https://online.transus.com/Messages/Inbox.aspx*
+// @match        https://online.transus.com/Messages/Outbox.aspx*
+// @match        https://suromirp.github.io/ECHO/*
+// @grant        GM_getValue
+// @grant        GM_setValue
+// @grant        GM_deleteValue
+// @grant        GM_addValueChangeListener
+// @grant        GM_setClipboard
+// @run-at       document-idle
+// @homepageURL  https://suromirp.github.io/ECHO/
+// @updateURL    https://suromirp.github.io/ECHO/echo-transus.user.js
+// @downloadURL  https://suromirp.github.io/ECHO/echo-transus.user.js
+// ==/UserScript==
+
+// The package travels from the Transus tab to the ECHO tab through
+// Tampermonkey's own storage in this browser. Nothing goes onto the internet,
+// and the package is wiped from that storage as soon as ECHO has it.
+(function () {
+  'use strict';
+
+  var KEY_PKG = 'echoPkg', KEY_ACK = 'echoAck', KEY_PING = 'echoPing';
+  var KEY_BQ = 'echoBqTpl';
+  function newId() { return Date.now() + '-' + Math.random().toString(36).slice(2); }
+  var KEY_ROW = 'echoRowMeta', KEY_OREQ = 'echoOrderReq', KEY_OJOB = 'echoOrderJob', KEY_ORES = 'echoOrderRes', KEY_OCLAIM = 'echoOrderClaim';
+
+  // ---------- ECHO side: accept a package and open it ----------
+  if (location.hostname !== 'online.transus.com') {
+    GM_addValueChangeListener(KEY_PING, function (name, oldVal, id, remote) {
+      if (remote && id && document.getElementById('zipInput')) GM_setValue(KEY_ACK, id);
+    });
+    GM_addValueChangeListener(KEY_PKG, function (name, oldVal, pkg, remote) {
+      if (!remote || !pkg || !pkg.data) return;
+      var isOrder = pkg.role === 'order';
+      var input = document.getElementById(isOrder ? 'orderInputCompare' : 'zipInput');
+      if (!input) return;
+      // Supplier, status and the link back travel with the file.
+      if (!isOrder && pkg.meta) { var mm = {}; mm[pkg.name] = pkg.meta; input.dataset.pkgMeta = JSON.stringify(mm); }
+      var bin = atob(pkg.data), bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      var dt = new DataTransfer();
+      dt.items.add(new File([bytes], pkg.name, { type: 'application/zip' }));
+      input.files = dt.files;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      GM_setValue(KEY_ACK, pkg.id);
+      GM_deleteValue(KEY_PKG);
+      var title = document.title;
+      document.title = '● ' + pkg.name;
+      window.addEventListener('focus', function () { document.title = title; }, { once: true });
+    });
+
+    // The BigQuery query for invoices is set in ECHO (Settings); keep a
+    // copy so the button in Transus can use it too.
+    var bqSync = function () {
+      var t = ''; try { t = localStorage.getItem('echo.bqInvoiceQuery') || ''; } catch (e) { t = ''; }
+      if (t) GM_setValue(KEY_BQ, t); else GM_deleteValue(KEY_BQ);
+    };
+    if (document.getElementById('bqQuery')) { bqSync(); document.addEventListener('echo-bq-query', bqSync); }
+
+    // "Get the order from Transus": ECHO shows the button and keeps the
+    // order number on it; an open Transus tab looks the order up.
+    document.documentElement.dataset.pkgBridge = '1';
+    // ECHO shows this version in its Settings, next to "Active".
+    try { document.documentElement.dataset.pkgBridgeVersion = GM_info.script.version; } catch (e) { /* no version shown */ }
+    var obtn = document.getElementById('orderFetchBtn');
+    if (obtn) {
+      var oLabel = obtn.textContent, oId = null, oTimer = null;
+      var oDone = function (text) {
+        clearTimeout(oTimer); oId = null;
+        obtn.textContent = text; obtn.disabled = false;
+        setTimeout(function () { obtn.textContent = oLabel; }, 6000);
+      };
+      obtn.addEventListener('click', function () {
+        var order = obtn.dataset.order;
+        if (!order || oId) return;
+        oId = newId();
+        obtn.disabled = true; obtn.textContent = 'Looking in Transus…';
+        oTimer = setTimeout(function () { oDone('No answer. Is Transus open in a tab?'); }, 70000);
+        GM_setValue(KEY_OREQ, { id: oId, order: order });
+      });
+      GM_addValueChangeListener(KEY_ORES, function (name, oldVal, res) {
+        if (!res || res.id !== oId) return;
+        oDone(res.ok ? '✓ Order added' : (res.msg || 'Order not found in Transus'));
+      });
+    }
+
+    // The script's settings live in ECHO's own Settings line, so nothing
+    // extra has to be on screen in the portal.
+    var more = document.getElementById('zipMore');
+    if (more && !document.getElementById('echoPortalSettings')) {
+      var wrap = document.createElement('div');
+      wrap.id = 'echoPortalSettings';
+      wrap.className = 'zip-tools';
+      var addSetting = function (key, text, title, invert) {
+        var label = document.createElement('label');
+        label.className = 'watch-auto';
+        label.title = title;
+        var box = document.createElement('input');
+        box.type = 'checkbox';
+        var read = function () { box.checked = !!GM_getValue(key, false) !== !!invert; };
+        read();
+        box.addEventListener('change', function () { GM_setValue(key, box.checked !== !!invert); });
+        GM_addValueChangeListener(key, read);
+        label.appendChild(box);
+        label.appendChild(document.createTextNode(' ' + text));
+        wrap.appendChild(label);
+      };
+      addSetting('echoAuto', 'Transus: send every message I open to ECHO',
+        'Needs ECHO open in a tab. Each message is sent once.', false);
+      addSetting('echoHidden', 'Transus: show the "To ECHO" button on a message',
+        'Off: no button on the message page. Alt+E still sends the open message.', true);
+      addSetting('echoHideTicks', 'Transus: show tick boxes in the Inbox and Outbox',
+        'Tick several messages in the list and send them to ECHO in one go.', true);
+      more.appendChild(wrap);
+      more.classList.remove('hidden');
+    }
+    return;
+  }
+
+  // ---------- Transus side ----------
+  var PORTAL_BTN = 'cphSubMenu_btnDownloadMessage';
+  var EVENT_TARGET = 'ctl00$cphSubMenu$btnDownloadMessage';
+  var MENU_CELL = 'cphSubMenu_colMenu';
+  var OUR_CELL = 'echoDownloadCell';
+  var LABEL = '➜ To ECHO';
+  var BULK_FRAME = 'echoBulkFrame';
+  // True inside the hidden frame the list page uses to fetch one message.
+  var inBulkFrame = window.top !== window && window.name === BULK_FRAME;
+  var ORDER_FRAME = 'echoOrderFrame';
+  var inOrderFrame = window.top !== window && window.name === ORDER_FRAME;
+  var isList = /\/(Inbox|Outbox)\.aspx$/i.test(location.pathname);
+  var busy = false;
+
+  function setLabel(text) {
+    var b = document.querySelector('#' + OUR_CELL + ' .echo-send');
+    if (b) b.textContent = text;
+  }
+
+  function normalDownload() {
+    var btn = document.getElementById(PORTAL_BTN);
+    if (btn) btn.click();
+  }
+
+  // Makes the same request as the portal's "Download message" button, but
+  // catches the file instead of letting it go to the Downloads folder.
+  async function fetchPackage() {
+    var form = document.forms[0];
+    var body = new URLSearchParams();
+    new FormData(form).forEach(function (v, k) { if (typeof v === 'string') body.append(k, v); });
+    body.set('__EVENTTARGET', EVENT_TARGET);
+    body.set('__EVENTARGUMENT', '');
+    body.delete('__ASYNCPOST');
+    var res = await fetch(form.action, { method: 'POST', body: body, credentials: 'same-origin' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    var blob = await res.blob();
+    var head = new Uint8Array(await blob.slice(0, 2).arrayBuffer());
+    if (head[0] !== 0x50 || head[1] !== 0x4B) throw new Error('not a zip');
+    var cd = res.headers.get('content-disposition') || '';
+    var m = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd);
+    var name = m ? decodeURIComponent(m[1]) : null;
+    if (!name) {
+      var id = /\d{4,}/.exec((document.getElementById('lblTitle') || {}).textContent || '');
+      name = 'Message_ID_' + (id ? id[0] : 'unknown') + '.zip';
+    }
+    return { blob: blob, name: name };
+  }
+
+  function toBase64(blob) {
+    return new Promise(function (resolve, reject) {
+      var r = new FileReader();
+      r.onload = function () { resolve(String(r.result).split(',')[1]); };
+      r.onerror = reject;
+      r.readAsDataURL(blob);
+    });
+  }
+
+  function saveLocally(pkg) {
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(pkg.blob);
+    a.download = pkg.name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 10000);
+  }
+
+  // ---------- own folder for downloads (Chrome and Edge only) ----------
+  var canPick = typeof window.showDirectoryPicker === 'function';
+  var saveDir = null;
+
+  function db() {
+    return new Promise(function (resolve, reject) {
+      var r = indexedDB.open('echo-userscript', 1);
+      r.onupgradeneeded = function () { r.result.createObjectStore('kv'); };
+      r.onsuccess = function () { resolve(r.result); };
+      r.onerror = function () { reject(r.error); };
+    });
+  }
+  async function dirStore(value) {
+    var d = await db();
+    return new Promise(function (resolve, reject) {
+      var write = value !== undefined;
+      var st = d.transaction('kv', write ? 'readwrite' : 'readonly').objectStore('kv');
+      var r = write ? (value ? st.put(value, 'dir') : st.delete('dir')) : st.get('dir');
+      r.onsuccess = function () { resolve(r.result); };
+      r.onerror = function () { reject(r.error); };
+    });
+  }
+  // Alt+Shift+F. The browser refuses Documents and Downloads themselves; a
+  // subfolder is fine.
+  async function pickDir() {
+    if (!canPick) return;
+    try {
+      saveDir = await window.showDirectoryPicker({ id: 'echo-save', mode: 'readwrite', startIn: 'documents' });
+      await dirStore(saveDir);
+      setLabel('Folder: ' + saveDir.name);
+      setTimeout(function () { setLabel(LABEL); }, 4000);
+    } catch (err) { /* cancelled */ }
+  }
+  // Has to happen right after the click: the browser only asks for permission then.
+  async function dirReady() {
+    if (!saveDir) return false;
+    try {
+      var opt = { mode: 'readwrite' };
+      if (await saveDir.queryPermission(opt) === 'granted') return true;
+      return await saveDir.requestPermission(opt) === 'granted';
+    } catch (err) { return false; }
+  }
+  async function saveInDir(pkg) {
+    var fh = await saveDir.getFileHandle(pkg.name, { create: true });
+    var w = await fh.createWritable();
+    await w.write(pkg.blob);
+    await w.close();
+  }
+  if (canPick) dirStore().then(function (h) { saveDir = h || null; }).catch(function () {});
+
+  // Questions to ECHO that still wait for an answer, by their id.
+  var waiting = {};
+  GM_addValueChangeListener(KEY_ACK, function (name, oldVal, id, remote) {
+    if (remote && waiting[id]) waiting[id](true);
+  });
+
+  function ask(ms, post) {
+    return new Promise(function (resolve) {
+      var id = newId();
+      var timer = setTimeout(function () { waiting[id](false); }, ms);
+      waiting[id] = function (ok) { clearTimeout(timer); delete waiting[id]; resolve(ok); };
+      post(id);
+    });
+  }
+  function offerToEcho(pkg, data, role) {
+    var meta = role === 'order' ? null : pageMeta();
+    return ask(2500, function (id) { GM_setValue(KEY_PKG, { id: id, name: pkg.name, data: data, meta: meta, role: role || '' }); });
+  }
+  // What this page says about the message: status, the link back, and (when
+  // it was ticked in the list) the supplier's name from its row.
+  function pageMeta() {
+    var m = {};
+    if (/\/MessageDetails\.aspx$/i.test(location.pathname)) m.url = location.href;
+    var st = document.getElementById('cphContent_DataObjectLayer1_fldStatus_txtValue2');
+    var txt = st ? String(st.value || st.textContent || '').trim() : '';
+    if (txt) m.status = txt;
+    // The text Transus shows with the status (the reason of a delivery
+    // error). The part between quotes when there is one, else the sentence.
+    var tip = document.getElementById('cphContent_tipStatus_lblText1');
+    var why = tip ? String(tip.textContent || '').replace(/\s+/g, ' ').trim() : '';
+    if (why) {
+      var q = why.match(/['\u2018"\u201c](.+)['\u2019"\u201d]/);
+      m.reason = (q ? q[1] : why).slice(0, 400);
+    }
+    var row = inBulkFrame ? GM_getValue(KEY_ROW, null) : null;
+    if (row && row.supplier) m.supplier = row.supplier;
+    return m;
+  }
+  // The status field is drawn a moment after the page; give it a little time.
+  function statusReady() {
+    return new Promise(function (resolve) {
+      var n = 0;
+      (function look() {
+        if (document.getElementById('cphContent_DataObjectLayer1_fldStatus_txtValue2') || ++n > 12) return resolve();
+        setTimeout(look, 250);
+      })();
+    });
+  }
+  function echoOpen() {
+    return ask(1500, function (id) { GM_setValue(KEY_PING, id); });
+  }
+
+  // Automatic: an opened message goes to ECHO by itself. Only while ECHO is
+  // open, and each message only once per tab. Nothing is downloaded or put
+  // in the folder in that case.
+  var autoTried = false;
+  async function autoSend() {
+    if (autoTried || !GM_getValue('echoAuto', false)) return;
+    autoTried = true;
+    var mid = new URLSearchParams(location.search).get('mid') || location.search;
+    var seen = 'echoSent:' + mid;
+    if (busy || sessionStorage.getItem(seen)) return;
+    if (!(await echoOpen())) return;
+    busy = true;
+    setLabel('Working…');
+    try {
+      var pkg = await fetchPackage();
+      var ok = await offerToEcho(pkg, await toBase64(pkg.blob));
+      if (ok) sessionStorage.setItem(seen, '1');
+      setLabel(ok ? '✓ In ECHO' : LABEL);
+    } catch (e) { setLabel(LABEL); }
+    GM_deleteValue(KEY_PKG);
+    busy = false;
+    setTimeout(function () { setLabel(LABEL); }, 4000);
+  }
+  // Inside the list page's hidden frame: send this one message, then tell
+  // the list page so it can go on to the next.
+  var bulkDone = false;
+  async function bulkSend() {
+    if (bulkDone) return;
+    bulkDone = true;
+    var ok = false;
+    try {
+      await statusReady();
+      var pkg = await fetchPackage();
+      var row = GM_getValue(KEY_ROW, null);
+      if (row && row.mode === 'download') {
+        // Hand the file to the list page: it saves it, this frame is gone in a moment.
+        window.parent.postMessage({ echoBulk: 'done', ok: true, name: pkg.name, bytes: await pkg.blob.arrayBuffer() }, location.origin);
+        return;
+      }
+      ok = await offerToEcho(pkg, await toBase64(pkg.blob));
+    } catch (e) { /* reported as not ok */ }
+    GM_deleteValue(KEY_PKG);
+    window.parent.postMessage({ echoBulk: 'done', ok: ok }, location.origin);
+  }
+
+  // ---------- the order that belongs to a message, looked up in the Outbox ----------
+  // ECHO asks with an order number. One open Transus tab answers: in a
+  // hidden frame it searches the Outbox for that number, opens the order
+  // and sends its package to ECHO's "Add the order".
+  function orderAnswer(job, ok, msg) {
+    GM_deleteValue(KEY_OJOB);
+    GM_setValue(KEY_ORES, { id: job.id, ok: ok, msg: msg || '' });
+    try { window.parent.postMessage({ echoOrder: 'done' }, location.origin); } catch (e) { /* frame already gone */ }
+  }
+  function colIndex(re) {
+    var ths = document.querySelectorAll('#' + GRID + ' th');
+    for (var i = 0; i < ths.length; i++) if (re.test(ths[i].textContent.trim())) return i;
+    return -1;
+  }
+  function cellText(tr, i) {
+    return i >= 0 && tr.cells[i] ? tr.cells[i].textContent.trim() : '';
+  }
+  var orderTimer = null;
+  function orderTick() {
+    var job = GM_getValue(KEY_OJOB, null);
+    if (!job) return;
+    if (!isList) {
+      // The order's own page: send its package, once.
+      if (job.step !== 'fetch' || !document.getElementById(PORTAL_BTN)) return;
+      job.step = 'sending'; GM_setValue(KEY_OJOB, job);
+      fetchPackage().then(function (pkg) {
+        return toBase64(pkg.blob).then(function (data) { return offerToEcho(pkg, data, 'order'); });
+      }).then(function (ok) {
+        GM_deleteValue(KEY_PKG);
+        orderAnswer(job, ok, ok ? '' : 'ECHO did not take the order');
+      }).catch(function () { GM_deleteValue(KEY_PKG); orderAnswer(job, false, 'Could not download the order'); });
+      return;
+    }
+    if (job.step === 'search') {
+      var box = document.getElementById('cphContent_fldSearch_txtSearch');
+      var go = document.getElementById('cphContent_fldSearch_btnSearch');
+      if (!box || !go) return;
+      job.step = 'pick'; job.since = Date.now(); GM_setValue(KEY_OJOB, job);
+      box.value = job.order;
+      go.click();
+      return;
+    }
+    if (job.step === 'pick') {
+      var iDoc = colIndex(/^Document ?(number|nummer)/i), iType = colIndex(/^(Message type|Berichttype|Type)/i);
+      var rows = document.querySelectorAll('#' + GRID + ' tr'), hit = null;
+      for (var i = 0; i < rows.length && !hit; i++) {
+        if (rowIndex(rows[i]) === null || cellText(rows[i], iDoc) !== job.order) continue;
+        var type = cellText(rows[i], iType);
+        if (/order/i.test(type) && !/resp|confirm|bevest|antwoord/i.test(type)) hit = rows[i];
+      }
+      if (hit) {
+        job.step = 'fetch'; GM_setValue(KEY_OJOB, job);
+        hit.querySelector('td[onclick*="GridView1"]').click();
+        return;
+      }
+      // Not there (yet): the list may still be loading the search result.
+      clearTimeout(orderTimer);
+      if (Date.now() - job.since > 12000) orderAnswer(job, false, 'No order ' + job.order + ' in the Outbox');
+      else orderTimer = setTimeout(orderTick, 1000);
+    }
+  }
+  function orderLookup(req) {
+    var old = document.getElementById(ORDER_FRAME);
+    if (old) old.remove();
+    GM_setValue(KEY_OJOB, { id: req.id, order: String(req.order), step: 'search' });
+    var frame = document.createElement('iframe');
+    frame.id = ORDER_FRAME; frame.name = ORDER_FRAME;
+    frame.style.cssText = 'position:fixed;left:-9999px;width:1200px;height:700px;border:0;';
+    frame.src = '/Messages/Outbox.aspx';
+    function finish() { clearTimeout(timer); window.removeEventListener('message', onMessage); frame.remove(); }
+    function onMessage(e) {
+      if (e.origin === location.origin && e.source === frame.contentWindow && e.data && e.data.echoOrder === 'done') finish();
+    }
+    var timer = setTimeout(function () {
+      var job = GM_getValue(KEY_OJOB, null);
+      if (job && job.id === req.id) { GM_deleteValue(KEY_OJOB); GM_setValue(KEY_ORES, { id: req.id, ok: false, msg: 'Transus did not answer in time' }); }
+      finish();
+    }, 60000);
+    window.addEventListener('message', onMessage);
+    document.body.appendChild(frame);
+  }
+  if (window.top === window) {
+    GM_addValueChangeListener(KEY_OREQ, function (name, oldVal, req, remote) {
+      if (!remote || !req || !req.id || !req.order) return;
+      // Several Transus tabs may be open: the first one to claim it answers.
+      setTimeout(function () {
+        if (GM_getValue(KEY_OCLAIM, '') === req.id) return;
+        GM_setValue(KEY_OCLAIM, req.id);
+        orderLookup(req);
+      }, Math.floor(Math.random() * 400));
+    });
+  }
+
+  async function send() {
+    if (busy) return;
+    busy = true;
+    setLabel('Working…');
+    try {
+      var dirOk = await dirReady();
+      // Ask whether ECHO is open while the package downloads: with ECHO
+      // closed the file is saved straight away, without a wait for an answer.
+      var open = echoOpen();
+      var pkg = await fetchPackage();
+      var ok = (await open) && await offerToEcho(pkg, await toBase64(pkg.blob));
+      GM_deleteValue(KEY_PKG);
+      if (ok) {
+        setLabel('✓ In ECHO');
+      } else {
+        var inDir = false;
+        if (dirOk) { try { await saveInDir(pkg); inDir = true; } catch (err) { /* fall back to a normal download */ } }
+        if (!inDir) saveLocally(pkg);
+        setLabel(inDir ? '✓ Saved in ' + saveDir.name : 'ECHO not open, downloaded');
+      }
+    } catch (e) {
+      GM_deleteValue(KEY_PKG);
+      normalDownload();
+      setLabel('Downloaded the normal way');
+    }
+    busy = false;
+    setTimeout(function () { setLabel(LABEL); }, 4000);
+  }
+
+  // ---------- BigQuery query for an invoice ----------
+  // Same rules as ECHO: {invoice} is the number, {invoices} a quoted list.
+  function bqFill(tpl, nr) {
+    var q = String(nr).replace(/[\\']/g, '\\$&');
+    return tpl.replace(/\{invoices\}/g, "'" + q + "'").replace(/\{invoice\}/g, q);
+  }
+  function bqCopy(nr, btn) {
+    var tpl = GM_getValue(KEY_BQ, '');
+    var old = btn.textContent;
+    if (!tpl) { btn.textContent = 'Set the query in ECHO, Settings'; setTimeout(function () { btn.textContent = old; }, 4000); return; }
+    GM_setClipboard(bqFill(tpl, nr), 'text');
+    btn.textContent = '✓ Copied'; setTimeout(function () { btn.textContent = old; }, 2500);
+  }
+  function isInvoiceType(t) { return /invoic|factuur|credit ?note|creditnota/i.test(t || ''); }
+  // On a message page: the value next to a label, found by the label text,
+  // since the field ids for these are not known.
+  function fieldByLabel(re) {
+    var els = document.querySelectorAll('#cphContent label, #cphContent span, #cphContent td');
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i];
+      if (el.children.length || !re.test(el.textContent.trim())) continue;
+      var row = el.closest('tr') || el.parentElement;
+      var v = row && row.querySelector('input[type="text"], input:not([type]), textarea');
+      var val = v ? String(v.value || '').trim() : '';
+      if (!val && row) {
+        var cells = row.querySelectorAll('td, span');
+        for (var j = 0; j < cells.length; j++) {
+          var t = cells[j].textContent.trim();
+          if (cells[j] !== el && !cells[j].children.length && t && !re.test(t)) { val = t; break; }
+        }
+      }
+      if (val) return val;
+    }
+    return '';
+  }
+  function addBqButton(cell) {
+    if (document.getElementById('echoBqBtn')) return;
+    var type = fieldByLabel(/^(message ?type|berichttype|document ?type)\s*:?$/i) + ' ' + ((document.getElementById('lblTitle') || {}).textContent || '');
+    if (!isInvoiceType(type)) return;
+    var nr = fieldByLabel(/^(document ?number|documentnummer)\s*:?$/i);
+    if (!nr) return;
+    var b = document.createElement('button');
+    b.id = 'echoBqBtn';
+    b.type = 'button';
+    b.textContent = 'BigQuery';
+    b.title = 'Copies your BigQuery query with invoice number ' + nr + ' filled in. The query is set in ECHO, under Settings.';
+    b.style.cssText = 'margin-left:6px;font-family:Calibri;font-size:11pt;line-height:20px;padding:5px 10px;' +
+      'color:#0668AF;background:#fff;border:1px solid #0668AF;border-radius:4px;cursor:pointer;';
+    b.addEventListener('click', function () { bqCopy(nr, b); });
+    cell.appendChild(b);
+  }
+
+  function addButton() {
+    var existing = document.getElementById(OUR_CELL);
+    if (existing) { if (!inBulkFrame && !inOrderFrame) addBqButton(existing); return; }
+    var menuCell = document.getElementById(MENU_CELL);
+    if (!menuCell || !document.getElementById(PORTAL_BTN)) return;
+
+    var cell = document.createElement('td');
+    cell.id = OUR_CELL;
+    cell.style.cssText = 'padding-right:5px;vertical-align:bottom;white-space:nowrap;';
+    if (GM_getValue('echoHidden', false)) cell.style.display = 'none';
+    var b = document.createElement('button');
+    b.className = 'echo-send';
+    b.type = 'button';
+    b.textContent = LABEL;
+    b.title = 'Opens this message in the open ECHO tab. If ECHO is not open, it is downloaded. (Alt+E). Alt+Shift+F: choose the folder for those downloads. More settings: in ECHO, under Settings.';
+    b.style.cssText = 'font-family:Calibri;font-size:11pt;line-height:20px;padding:5px 10px;' +
+      'color:#fff;background:#0668AF;border:1px solid #0668AF;border-radius:4px;cursor:pointer;';
+    b.addEventListener('click', send);
+
+    cell.appendChild(b);
+    menuCell.parentNode.insertBefore(cell, menuCell);
+    if (!inBulkFrame && !inOrderFrame) addBqButton(cell);
+    if (inBulkFrame) bulkSend(); else if (!inOrderFrame) autoSend();
+  }
+
+  // ---------- Inbox and Outbox: tick several messages, send them in one go ----------
+  // The list has no download of its own, so each ticked row is opened in a
+  // hidden frame (the same request as clicking the row) and sent from there,
+  // one after the other.
+  var GRID = 'cphContent_GridView1';
+  var GRID_TARGET = 'ctl00$cphContent$GridView1';
+  var BAR = 'echoBulkBar';
+  var bulkRunning = false;
+
+  function rowIndex(tr) {
+    var td = tr.querySelector('td[onclick*="GridView1"]');
+    var m = td && /GridView1','(\d+)'\)/.exec(td.getAttribute('onclick') || '');
+    return m ? m[1] : null;
+  }
+  function picked() {
+    return Array.prototype.slice.call(document.querySelectorAll('#' + GRID + ' .echo-pick:checked'));
+  }
+  function showBar(text) {
+    var bar = document.getElementById(BAR);
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.id = BAR;
+      bar.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:9999;font-family:Calibri;font-size:11pt;';
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.style.cssText = 'padding:7px 14px;color:#fff;background:#0668AF;border:1px solid #0668AF;border-radius:4px;' +
+        'cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.25);font:inherit;';
+      b.addEventListener('click', function () { bulkRun('echo'); });
+      bar.appendChild(b);
+      var d = b.cloneNode(false);
+      d.className = 'echo-bulk-dl';
+      d.style.marginLeft = '8px';
+      d.style.color = '#0668AF'; d.style.background = '#fff';
+      d.addEventListener('click', function () { bulkRun('download'); });
+      bar.appendChild(d);
+      document.body.appendChild(bar);
+    }
+    var n = picked().length;
+    bar.style.display = (n || text) && !GM_getValue('echoHideTicks', false) ? '' : 'none';
+    var label = text || ('➜ Send ' + n + ' to ECHO');
+    // Only touch the page when the text changes: every change wakes the watcher below.
+    if (bar.firstChild.textContent !== label) bar.firstChild.textContent = label;
+    var dl = bar.querySelector('.echo-bulk-dl'), dlLabel = '↓ Download ' + n;
+    if (dl.textContent !== dlLabel) dl.textContent = dlLabel;
+    var dlShow = text || !n ? 'none' : '';
+    if (dl.style.display !== dlShow) dl.style.display = dlShow;
+  }
+  function decorateList() {
+    var hidden = GM_getValue('echoHideTicks', false);
+    var rows = document.querySelectorAll('#' + GRID + ' tr');
+    var ti = colIndex(/^(message ?type|berichttype)$/i), di = colIndex(/^(document ?number|documentnummer)$/i);
+    for (var i = 0; i < rows.length; i++) {
+      var tr = rows[i];
+      if (rowIndex(tr) === null) continue;
+      var box = tr.querySelector('.echo-pick');
+      if (!box) {
+        box = document.createElement('input');
+        box.type = 'checkbox';
+        box.className = 'echo-pick';
+        box.title = 'Tick to send this message to ECHO or download it';
+        box.style.cssText = 'margin:0 6px 0 2px;vertical-align:middle;cursor:pointer;';
+        // The row itself opens the message on a click; the tick box must not.
+        box.addEventListener('click', function (e) { e.stopPropagation(); showBar(); });
+        tr.cells[0].insertBefore(box, tr.cells[0].firstChild);
+      }
+      box.style.display = hidden ? 'none' : '';
+      // A small BigQuery button next to an invoice's document number.
+      if (di >= 0 && isInvoiceType(cellText(tr, ti)) && !tr.querySelector('.echo-bq')) {
+        var nr = cellText(tr, di);
+        if (nr) {
+          var bq = document.createElement('button');
+          bq.type = 'button';
+          bq.className = 'echo-bq';
+          bq.textContent = 'BQ';
+          bq.title = 'Copy your BigQuery query for invoice ' + nr + ' (set in ECHO, under Settings)';
+          bq.style.cssText = 'margin-left:6px;padding:0 5px;font:9pt Calibri;color:#0668AF;background:#fff;' +
+            'border:1px solid #0668AF;border-radius:3px;cursor:pointer;vertical-align:middle;';
+          bq.addEventListener('click', (function (n, btn) { return function (e) { e.stopPropagation(); bqCopy(n, btn); }; })(nr, bq));
+          tr.cells[di].appendChild(bq);
+        }
+      }
+    }
+    if (!bulkRunning) showBar();
+  }
+  function fetchRowInFrame(index) {
+    return new Promise(function (resolve) {
+      var frame = document.createElement('iframe');
+      frame.name = BULK_FRAME;
+      frame.style.cssText = 'position:fixed;left:-9999px;width:900px;height:600px;border:0;';
+      var form = document.createElement('form');
+      form.method = 'post';
+      form.action = document.forms[0].action;
+      form.target = BULK_FRAME;
+      form.style.display = 'none';
+      var field = function (k, v) {
+        var h = document.createElement('input');
+        h.type = 'hidden'; h.name = k; h.value = v;
+        form.appendChild(h);
+      };
+      new FormData(document.forms[0]).forEach(function (v, k) {
+        if (typeof v === 'string' && k !== '__ASYNCPOST' && k !== '__EVENTTARGET' && k !== '__EVENTARGUMENT') field(k, v);
+      });
+      field('__EVENTTARGET', GRID_TARGET);
+      field('__EVENTARGUMENT', index);
+      function finish(ok) {
+        clearTimeout(timer);
+        window.removeEventListener('message', onMessage);
+        frame.remove(); form.remove();
+        resolve(ok);
+      }
+      function onMessage(e) {
+        if (e.origin !== location.origin || e.source !== frame.contentWindow || !e.data || e.data.echoBulk !== 'done') return;
+        if (e.data.bytes) saveLocally({ blob: new Blob([e.data.bytes], { type: 'application/zip' }), name: e.data.name });
+        finish(!!e.data.ok);
+      }
+      var timer = setTimeout(function () { finish(false); }, 45000);
+      window.addEventListener('message', onMessage);
+      document.body.appendChild(frame);
+      document.body.appendChild(form);
+      form.submit();
+    });
+  }
+  async function bulkRun(mode) {
+    if (bulkRunning) return;
+    var dl = mode === 'download';
+    var boxes = picked();
+    if (!boxes.length) return;
+    bulkRunning = true;
+    var sent = 0, failed = 0;
+    if (!dl && !(await echoOpen())) {
+      showBar('Open ECHO in another tab first');
+    } else {
+      // Row numbers are read up front: the portal may redraw the list meanwhile.
+      var iSupplier = colIndex(/^(Sender|Recipient|Afzender|Ontvanger)/i);
+      var rows = boxes.map(function (b) { var tr = b.closest('tr'); return { box: b, index: rowIndex(tr), supplier: cellText(tr, iSupplier) }; });
+      for (var i = 0; i < rows.length; i++) {
+        showBar((dl ? 'Downloading ' : 'Sending ') + (i + 1) + ' of ' + rows.length + '…');
+        GM_setValue(KEY_ROW, { supplier: rows[i].supplier, mode: dl ? 'download' : 'echo' });
+        if (await fetchRowInFrame(rows[i].index)) { sent++; rows[i].box.checked = false; } else failed++;
+      }
+      GM_deleteValue(KEY_ROW);
+      showBar('✓ ' + sent + (dl ? ' downloaded' : ' in ECHO') + (failed ? ', ' + failed + ' failed' : ''));
+    }
+    setTimeout(function () { bulkRunning = false; showBar(); }, 5000);
+  }
+
+  // The portal draws its button bar and its list after load and sometimes
+  // redraws them, so keep watching and put our parts back when they are gone.
+  var refresh = inOrderFrame ? orderTick : (isList ? decorateList : addButton);
+  if (isList && window.top !== window && !inOrderFrame) return;
+  new MutationObserver(refresh).observe(document.body, { childList: true, subtree: true });
+  refresh();
+
+  function applyHidden() {
+    var c = document.getElementById(OUR_CELL);
+    if (c) c.style.display = GM_getValue('echoHidden', false) ? 'none' : '';
+    if (isList) decorateList();
+  }
+  GM_addValueChangeListener('echoHidden', applyHidden);
+  GM_addValueChangeListener('echoHideTicks', applyHidden);
+
+  document.addEventListener('keydown', function (e) {
+    if (!e.altKey || e.ctrlKey || e.metaKey) return;
+    var k = (e.key || '').toLowerCase();
+    if (k === 'e' && !e.shiftKey && !isList) { e.preventDefault(); send(); }
+    if (k === 'f' && e.shiftKey && !isList) { e.preventDefault(); pickDir(); }
+  });
+})();

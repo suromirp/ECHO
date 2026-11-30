@@ -1,0 +1,141 @@
+const { test, expect } = require('@playwright/test');
+const fs = require('fs');
+const path = require('path');
+const { openApp } = require('../helpers');
+
+// The Transus helper (echo-transus.user.js) is a Tampermonkey script, so
+// it cannot run here as it does in a browser. These tests load the same
+// file into a made-up portal page and into ECHO, with a small stand-in
+// for Tampermonkey's storage that passes values between the two tabs.
+// The portal pages below are invented: only the ids the helper looks for.
+const HELPER = path.join(__dirname, '..', '..', 'echo-transus.user.js');
+const ZIP = path.join(__dirname, '..', 'fixtures', 'zip', 'Message_ID_100000001.zip');
+const PORTAL = 'https://online.transus.com/Messages/';
+
+const MESSAGE_PAGE = `<!doctype html><html><body><form action="MessageDetails.aspx?mid=1" method="post">
+<input type="hidden" name="__VIEWSTATE" value="x"><span id="lblTitle">Message 100000001</span>
+<table><tr><td id="cphSubMenu_colMenu"></td><td><a id="cphSubMenu_btnDownloadMessage" href="#">Download message</a></td></tr></table>
+<div id="cphContent"><input id="cphContent_DataObjectLayer1_fldStatus_txtValue2" value="Delivery error">
+<span id="cphContent_tipStatus_lblText1">Not delivered: 'Unit price is unknown'</span></div></form></body></html>`;
+
+const row = (i, type, nr, who) => `<tr><td onclick="javascript:__doPostBack('ctl00$cphContent$GridView1','${i}')">${i}</td><td>${type}</td><td>${nr}</td><td>${who}</td></tr>`;
+const LIST_PAGE = `<!doctype html><html><body><form action="Inbox.aspx" method="post"><div id="cphContent">
+<table id="cphContent_GridView1"><tr><th></th><th>Message type</th><th>Document number</th><th>Sender</th></tr>
+${row(0, 'Invoice', 'INV7001', 'Supplier Alfa')}${row(1, 'Despatch advice', 'DES7002', 'Supplier Bravo')}${row(2, 'Order response', 'ORS7003', 'Supplier Alfa')}
+</table></div></form></body></html>`;
+
+// Tampermonkey's value store, per tab, with the change listeners the
+// helper relies on. A change in one tab reaches the others as "remote".
+function gmShim() {
+  const vals = {}, subs = {};
+  const get = (k, d) => (k in vals ? JSON.parse(vals[k]) : d);
+  const fire = (k, old, now, remote) => (subs[k] || []).forEach(f => f(k, old, now, remote));
+  const put = (k, json, remote) => {
+    const old = get(k);
+    if (json === null) delete vals[k]; else vals[k] = json;
+    if (!remote) window.__gmPush(k, json);
+    fire(k, old, json === null ? undefined : JSON.parse(json), remote);
+  };
+  window.GM_getValue = get;
+  window.GM_setValue = (k, v) => put(k, JSON.stringify(v), false);
+  window.GM_deleteValue = k => put(k, null, false);
+  window.GM_addValueChangeListener = (k, f) => { (subs[k] = subs[k] || []).push(f); };
+  window.GM_setClipboard = t => { window.__clip = t; };
+  window.GM_info = { script: { version: '9.9' } };
+  window.__gmRemote = (k, json) => put(k, json, true);
+}
+
+async function setup(context) {
+  await context.addInitScript(gmShim);
+  await context.exposeBinding('__gmPush', async ({ page }, k, json) => {
+    for (const p of context.pages()) if (p !== page) await p.evaluate(([a, b]) => window.__gmRemote && window.__gmRemote(a, b), [k, json]).catch(() => {});
+  });
+  await context.route(PORTAL + '**', route => {
+    const req = route.request();
+    if (req.method() === 'POST') return route.fulfill({ status: 200, contentType: 'application/zip', headers: { 'content-disposition': 'attachment; filename="Message_ID_100000001.zip"' }, body: fs.readFileSync(ZIP) });
+    return route.fulfill({ status: 200, contentType: 'text/html', body: /Inbox\.aspx/.test(req.url()) ? LIST_PAGE : MESSAGE_PAGE });
+  });
+}
+const withHelper = page => page.addScriptTag({ path: HELPER });
+
+test('helper: "To ECHO" on a message page opens the package in the open ECHO tab', async ({ context }) => {
+  await setup(context);
+  const echo = await context.newPage();
+  await openApp(echo);
+  await withHelper(echo);
+  // ECHO sees the helper and its version.
+  await echo.locator('#zipMore > summary').click();
+  await expect(echo.locator('#pkgState')).toHaveText('Active · version 9.9');
+  await expect(echo.locator('#echoPortalSettings input')).toHaveCount(3);
+
+  const portal = await context.newPage();
+  await portal.goto(PORTAL + 'MessageDetails.aspx?mid=1');
+  await withHelper(portal);
+  const btn = portal.locator('#echoDownloadCell .echo-send');
+  await expect(btn).toHaveText('➜ To ECHO');
+  await btn.click();
+  await expect(btn).toHaveText('✓ In ECHO');
+
+  // The package is compared, with what the portal page said about it.
+  await expect(echo.locator('#compareStatus')).toContainText('Comparison ready');
+  await expect(echo.locator('#txNote .tx-note-status')).toHaveText('Delivery error');
+  await expect(echo.locator('#txNote .tx-note-reason')).toHaveText('Unit price is unknown');
+  await expect(echo.locator('#txNote .pkg-link')).toHaveAttribute('href', PORTAL + 'MessageDetails.aspx?mid=1');
+  // Nothing of the package stays behind in the shared storage.
+  expect(await portal.evaluate(() => window.GM_getValue('echoPkg', null))).toBeNull();
+});
+
+test('helper: with ECHO closed the package is downloaded, without the long wait', async ({ context }) => {
+  await setup(context);
+  const portal = await context.newPage();
+  await portal.goto(PORTAL + 'MessageDetails.aspx?mid=1');
+  await withHelper(portal);
+  const btn = portal.locator('#echoDownloadCell .echo-send');
+  const t0 = Date.now();
+  const [download] = await Promise.all([portal.waitForEvent('download'), btn.click()]);
+  expect(download.suggestedFilename()).toBe('Message_ID_100000001.zip');
+  await expect(btn).toHaveText('ECHO not open, downloaded');
+  // One short question to ECHO (1.5 s), asked while the file downloads.
+  expect(Date.now() - t0).toBeLessThan(2400);
+});
+
+test('helper: the Inbox gets tick boxes, a send bar and a BigQuery button on invoices only', async ({ context }) => {
+  await setup(context);
+  const portal = await context.newPage();
+  await portal.goto(PORTAL + 'Inbox.aspx');
+  await withHelper(portal);
+  await expect(portal.locator('.echo-pick')).toHaveCount(3);
+  await expect(portal.locator('.echo-bq')).toHaveCount(1);
+  await expect(portal.locator('#cphContent_GridView1 tr').nth(1).locator('.echo-bq')).toBeVisible();
+  await portal.locator('.echo-pick').nth(0).click();
+  await portal.locator('.echo-pick').nth(2).click();
+  await expect(portal.locator('#echoBulkBar button').first()).toHaveText('➜ Send 2 to ECHO');
+  await expect(portal.locator('#echoBulkBar .echo-bulk-dl')).toHaveText('↓ Download 2');
+  // No query set yet: the button says where to set it, and copies nothing.
+  await portal.locator('.echo-bq').click();
+  await expect(portal.locator('.echo-bq')).toHaveText('Set the query in ECHO, Settings');
+  expect(await portal.evaluate(() => window.__clip)).toBeUndefined();
+  // With a query the invoice number is filled in.
+  await portal.evaluate(() => window.GM_setValue('echoBqTpl', "SELECT 1 WHERE nr = '{invoice}'"));
+  await portal.waitForTimeout(4200);
+  await portal.locator('.echo-bq').click();
+  expect(await portal.evaluate(() => window.__clip)).toBe("SELECT 1 WHERE nr = 'INV7001'");
+});
+
+// The helper file the install button points at: Tampermonkey needs the
+// version and the two update addresses, and the file may only ever talk to
+// the page it runs on.
+test('the helper file carries its version and update address, and no way out', async () => {
+  const fs = require('fs'), path = require('path');
+  const src = fs.readFileSync(path.join(__dirname, '..', '..', 'echo-transus.user.js'), 'utf8');
+  const head = src.slice(0, src.indexOf('==/UserScript=='));
+  expect(head).toMatch(/@version\s+\d+\.\d+/);
+  expect(head).toMatch(/@updateURL\s+https:\/\/suromirp\.github\.io\/ECHO\/echo-transus\.user\.js/);
+  expect(head).toMatch(/@downloadURL\s+https:\/\/suromirp\.github\.io\/ECHO\/echo-transus\.user\.js/);
+  expect(head).not.toMatch(/@connect|GM_xmlhttpRequest|@require|@resource/);
+  expect(src).not.toMatch(/GM_xmlhttpRequest|XMLHttpRequest|sendBeacon|WebSocket|EventSource/);
+  // One request only: the portal's own download, to the form's own address.
+  expect(src.match(/\bfetch\(/g)).toHaveLength(1);
+  expect(src).toContain("fetch(form.action, { method: 'POST', body: body, credentials: 'same-origin' })");
+});
+

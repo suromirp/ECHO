@@ -570,3 +570,17 @@ the actual test suite in the same commit as the fix.
   the ORDERS pair included, `1` for the single message) and leaves the
   view on Compare. ZIPs arriving one at a time build the list from
   the second one on; the same ZIP twice does not.
+- Transus helper (`helper.spec.js`): `echo-transus.user.js` is loaded
+  into ECHO and into invented portal pages (only the ids the helper
+  looks for), with a stand-in for Tampermonkey's storage that passes
+  values between the two tabs. Covered: "To ECHO" on a message page
+  ends in a compared package with the portal's status, reason and link;
+  with ECHO closed the package is downloaded after the one short
+  question, not after the long wait; the list page gets tick boxes, the
+  send bar and a BigQuery button on invoice rows only; the file header
+  carries a version and the update address, and the file makes no
+  request but the portal's own download. Not covered: sending ticked
+  rows (it runs through a hidden frame) and the order lookup, and
+  nothing here says the real portal still has these ids. A change to
+  the helper needs a try in the real portal before its `@version` goes
+  up.

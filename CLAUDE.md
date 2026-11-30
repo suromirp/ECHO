@@ -31,6 +31,14 @@ sit next to `index.html`. They only add install, offline and "open with
 ECHO"; `index.html` must keep working on its own as a local file. A new
 file ECHO needs offline goes into `FILES` in `sw.js`.
 
+`echo-transus.user.js` is the optional Transus helper (a Tampermonkey
+script) that the Settings block installs from the Pages site. It is
+public like the rest: no supplier data, no internal query or table name,
+and no request to anywhere but the portal page it runs on. Raise its
+`@version` with every change, or nobody gets the update. Everyone who
+installed it gets a new version by itself, so run `helper.spec.js` and
+keep changes small.
+
 ## Seven rules — do not deviate
 
 1. **Understand → normalize → compare.** Never a raw structural diff,
