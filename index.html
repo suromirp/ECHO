@@ -194,6 +194,7 @@
   .zq-new{color:var(--accent);}
   .zq-kind{font-weight:600;white-space:nowrap;}
   .zq-name{font-family:var(--mono);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .zq-order{font-family:var(--sans,inherit);font-size:11px;margin-left:8px;padding:0 6px;border-radius:999px;border:1px solid var(--line,currentColor);color:var(--text-faint);}
   .zq-note{font-size:11.5px;color:var(--text-faint);white-space:nowrap;}
   .zq-supplier{font-family:var(--sans);font-size:12.5px;color:var(--text);margin-right:10px;}
   .zq-find{flex:1 1 180px;max-width:340px;margin-left:auto;padding:4px 10px;font:inherit;font-size:12px;font-weight:400;text-transform:none;letter-spacing:0;color:var(--text);background:var(--panel-2);border:1px solid var(--border);border-radius:999px;}
@@ -9756,7 +9757,7 @@ function zipQRender(){
   box.innerHTML=`<div class="zq-head"><span title="${many?'Alt+↑ and Alt+↓ open the previous and next package. With a package selected, ↑ and ↓ do too.':''}">Packages (${shown.length<zipQ.length?shown.length+' of '+zipQ.length:zipQ.length})</span>${find}${check}${many?`<button type="button" class="btn ghost zq-dl-all" title="Saves every package in the list as one ZIP on this computer.">Download all</button><button type="button" class="btn ghost zq-rm-all" title="Empties the list. The files on your computer stay where they are.">Remove all</button>`:''}</div><div class="zq-list">`+(shown.length?'':`<div class="zq-none">No package contains “${esc(zipQFind.trim())}”.</div>`)+zipQ.map((q,i)=>{
     if(!shown.includes(q))return '';
     const lv=ZQ_LEVEL[q.level];
-    return `<div class="zq-row"><button type="button" class="zq-item${q.key===zipQActive?' active':q.opened?' opened':''}" data-i="${i}" title="${esc(q.name)}${lv?' · '+lv[1]:''}"><span class="zq-mark">${lv?`<span class="zq-lv ${q.level}">${lv[0]}</span>`:(q.fresh&&!q.opened?'<span class="zq-new">●</span>':'')}</span><span class="zq-kind">${esc(q.kind||'')}</span><span class="zq-name">${(pkgMeta[q.name]||{}).supplier?`<span class="zq-supplier">${esc(pkgMeta[q.name].supplier)}</span>`:''}${esc(q.name.replace(/\.zip$/i,''))}</span>${lv?`<span class="zq-note">${lv[1]}</span>`:''}</button><button type="button" class="zq-act zq-dl" data-i="${i}" title="Download this package" aria-label="Download ${esc(q.name)}">\u2193</button><button type="button" class="zq-act zq-rm" data-i="${i}" title="Remove this package from the list" aria-label="Remove ${esc(q.name)}">\u00d7</button></div>`;
+    return `<div class="zq-row"><button type="button" class="zq-item${q.key===zipQActive?' active':q.opened?' opened':''}" data-i="${i}" title="${esc(q.name)}${lv?' · '+lv[1]:''}"><span class="zq-mark">${lv?`<span class="zq-lv ${q.level}">${lv[0]}</span>`:(q.fresh&&!q.opened?'<span class="zq-new">●</span>':'')}</span><span class="zq-kind">${esc(q.kind||'')}</span><span class="zq-name">${(pkgMeta[q.name]||{}).supplier?`<span class="zq-supplier">${esc(pkgMeta[q.name].supplier)}</span>`:''}${esc(q.name.replace(/\.zip$/i,''))}${q.order?`<span class="zq-order" title="Checked against ${esc(q.order.facts.msgType==='ORDRSP'?'order response':'order')} ${esc(q.order.facts.docNumber||'')} (${esc(q.order.name)})">order ${esc(q.order.facts.docNumber||'')}</span>`:''}</span>${lv?`<span class="zq-note">${lv[1]}</span>`:''}</button><button type="button" class="zq-act zq-dl" data-i="${i}" title="Download this package" aria-label="Download ${esc(q.name)}">\u2193</button><button type="button" class="zq-act zq-rm" data-i="${i}" title="Remove this package from the list" aria-label="Remove ${esc(q.name)}">\u00d7</button></div>`;
   }).join('')+'</div>';
   if(inFind){const f=document.getElementById('zqFind');if(f){f.focus();try{f.setSelectionRange(pos,pos);}catch(err){}}}
   else if(inList){const a=box.querySelector('.zq-item.active');if(a)a.focus({preventScroll:true});}
@@ -9917,6 +9918,9 @@ async function zipQOpen(q,quiet){
     if(!quiet)q.opened=true;
     zipQActive=q.key;zipQRender();
     showTab('compare');
+    // Each package keeps its own order: two packages for two orders each
+    // get checked against theirs, not against the one added last.
+    orderState.compare=q.order||null;orderSetUi('compare');
     zipLastText='';
     const r=await handleZip(file,quiet);
     q.kind=ZQ_KIND[detectMsgType(zipLastText)]||q.kind||'';
@@ -10019,7 +10023,7 @@ function zipTake(files){
   // list, with the first one in it, so neither gets lost.
   if(files.length===1&&!zipQ.length){
     if(!zips.length||!zipSolo||zipSolo.name===zips[0].name){zipSolo=zips[0]||null;handleZip(files[0]);return;}
-    zipQAdd([{key:zipSolo.name,name:zipSolo.name,file:zipSolo,opened:true}],false);
+    zipQAdd([{key:zipSolo.name,name:zipSolo.name,file:zipSolo,opened:true,order:orderState.compare||null}],false);
   }
   if(!zips.length){if(files[0])handleZip(files[0]);return;}
   const added=zipQAdd(zips.map(f=>({key:f.name,name:f.name,file:f})),false);
@@ -10387,7 +10391,9 @@ function orderLoad(mode,name,text){
   let f=null;
   try{f=parseFactsList(text)[0];}catch(err){f=null;}
   if(!f||(f.msgType!=='ORDERS'&&f.msgType!=='ORDRSP')||!f.lines.length){say(`"${name}" isn't an order (ORDERS) or order response (ORDRSP) ECHO can read, so it wasn't added.`,true);return;}
-  orderState[mode]={name,facts:f};orderSetUi(mode);
+  orderState[mode]={name,facts:f};
+  if(mode==='compare')pkgOrderAttach(orderState.compare);
+  orderSetUi(mode);
   say(`${f.msgType==='ORDRSP'?'Order response':'Order'} ${f.docNumber||''} added: ${f.lines.length} line${f.lines.length===1?'':'s'}.`);
   orderRerun(mode);
 }
@@ -10415,7 +10421,26 @@ async function orderLoadZip(mode,file){
     say(`No order (ORDERS) or order response found in "${file.name}", so nothing was added.`,true);
   }catch(err){say('Couldn\u2019t read the ZIP: '+err.message,true);}
 }
-function orderClear(mode){orderState[mode]=null;orderSetUi(mode);orderRerun(mode);}
+function orderClear(mode){
+  orderState[mode]=null;
+  if(mode==='compare'){const q=zipQ.find(x=>x.key===zipQActive);if(q){q.order=null;q.level=null;zipQRender();}}
+  orderSetUi(mode);orderRerun(mode);
+}
+/* An order added in Compare goes with the open package, and with every
+   other package in the list that names the same order number (one order
+   often has a response, a despatch advice and an invoice). A package
+   already holding another order keeps it. Marks of those packages are
+   cleared, so Check all runs them again against the order. */
+function pkgOrderAttach(st){
+  if(!st||!zipQ.length)return;
+  const no=String(st.facts.docNumber||'').trim();
+  zipQ.forEach(q=>{
+    let hit=q.key===zipQActive;
+    if(!hit&&no&&!q.order&&q.supText){try{const f=parseFactsList(q.supText)[0];hit=!!f&&headerOrders(f).map(o=>String(o).trim()).includes(no);}catch(e){hit=false;}}
+    if(hit){q.order=st;if(q.key!==zipQActive)q.level=null;}
+  });
+  zipQRender();
+}
 [['compare','Compare'],['quick','Quick']].forEach(([mode,M])=>{
   document.getElementById('orderInput'+M).addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;(/\.zip$/i.test(f.name)?orderLoadZip(mode,f):readFileText(f).then(t=>orderLoad(mode,f.name,t)));e.target.value='';});
   document.getElementById('orderClear'+M).addEventListener('click',()=>orderClear(mode));

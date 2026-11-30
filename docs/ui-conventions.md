@@ -444,6 +444,15 @@ part of the work, so the ZIP drop zone takes more than one package.
   mark means in words. The first opens; a click opens another. The open
   one has an accent edge, ones already seen are dimmed. "Check all" sits
   in the list header, apart from the rows.
+- **An order per package**: the order added in Compare goes with the open
+  package, and with every other package in the list whose message names
+  the same order number (`pkgOrderAttach`). Opening a package brings its
+  own order back, or an empty order slot. Before this, one order stayed
+  for the whole list, so a second package for another order read "the
+  added order is for a different order". A package with an order shows
+  "order <number>" in its row. Removing the order only takes it off the
+  open package. The first single ZIP keeps its order when the list
+  starts.
 - **Kind in the list**: every package is peeked at as soon as it is
   listed (only the supplier file, only to name its type), so its button shows
   the message kind in words (Order response, Despatch advice, Invoice,

@@ -508,6 +508,12 @@ actual test fixtures, don't just keep this list as prose:
   file isn't accepted as the order. The order can also be added as a ZIP
   (`zip/order-pair.zip`, the same order in a bol and a supplier folder):
   the first ORDERS in it is used, the bol folder first.
+- **An order per package** (`specs/zip.spec.js`, `orders/for-package.edi`
+  with `zip/Message_ID_100000001.zip` and `zip/utf16-pair.zip`): the order
+  lands on the package with its order number and on the open one, a
+  removed order only leaves the open one, opening a package without an
+  order empties the slot, and the first single ZIP keeps its order once
+  the list starts.
 - **Invoice against the order** (`specs/against-order.spec.js`,
   `orders/for-invoice.edi` with `invoic/against-order.sup.edi`): net price
   differs from the order, invoiced more than ordered, invoiced EAN not in

@@ -318,3 +318,57 @@ test('packages can be downloaded and removed, one or all', async ({ page }) => {
   await page.locator('#zipQueue .zq-rm-all').click();
   await expect(page.locator('#zipQueue')).toBeHidden();
 });
+
+// Two packages for two different orders: an order added while one package
+// is open goes with that package (and with any other package naming the
+// same order number), so the other package is not checked against it.
+test('each package keeps its own order', async ({ page }) => {
+  const dir = path.join(__dirname, '..', 'fixtures', 'zip');
+  await openApp(page);
+  await page.locator('#zipInput').setInputFiles([path.join(dir, 'Message_ID_100000001.zip'), path.join(dir, 'utf16-pair.zip')]);
+  const items = page.locator('#zipQueue .zq-item');
+  await expect(items).toHaveCount(2);
+  await expect(page.locator('#compareStatus')).toContainText('Comparison ready');
+
+  // Package 2 open, then the order for package 1 added: it lands on
+  // package 1 by its order number, and package 2 stays without one.
+  await items.nth(1).click();
+  await expect(items.nth(1)).toHaveClass(/active/);
+  await page.locator('#orderInputCompare').setInputFiles(path.join(__dirname, '..', 'fixtures', 'orders', 'for-package.edi'));
+  await expect(items.nth(0).locator('.zq-order')).toHaveText('order 9600001');
+  await expect(items.nth(1).locator('.zq-order')).toHaveText('order 9600001');
+
+  // Taken off package 2 (the open one): package 1 keeps it.
+  await page.locator('#orderClearCompare').click();
+  await expect(items.nth(1).locator('.zq-order')).toHaveCount(0);
+  await expect(items.nth(0).locator('.zq-order')).toHaveCount(1);
+  await expect(page.locator('#orderNameCompare')).toBeHidden();
+
+  await items.nth(0).click();
+  await expect(items.nth(0)).toHaveClass(/active/);
+  await expect(page.locator('#orderNameCompare')).toContainText('Order 9600001');
+  await expect(page.locator('#results')).not.toContainText("isn't in the order");
+
+  await items.nth(1).click();
+  await expect(items.nth(1)).toHaveClass(/active/);
+  await expect(page.locator('#orderNameCompare')).toBeHidden();
+});
+
+// One package open with its order, then a second package arrives: the
+// first keeps its order in the list, the second opens without it.
+test('the first package keeps its order when the list starts', async ({ page }) => {
+  const dir = path.join(__dirname, '..', 'fixtures', 'zip');
+  await openApp(page);
+  await page.locator('#zipInput').setInputFiles(path.join(dir, 'Message_ID_100000001.zip'));
+  await expect(page.locator('#compareStatus')).toContainText('Comparison ready');
+  await page.locator('#orderInputCompare').setInputFiles(path.join(__dirname, '..', 'fixtures', 'orders', 'for-package.edi'));
+  await expect(page.locator('#orderNameCompare')).toContainText('Order 9600001');
+  await page.locator('#zipInput').setInputFiles(path.join(dir, 'utf16-pair.zip'));
+  const items = page.locator('#zipQueue .zq-item');
+  await expect(items).toHaveCount(2);
+  await expect(items.nth(1)).toHaveClass(/active/);
+  await expect(page.locator('#orderNameCompare')).toBeHidden();
+  await expect(items.nth(0).locator('.zq-order')).toHaveText('order 9600001');
+  await items.nth(0).click();
+  await expect(page.locator('#orderNameCompare')).toContainText('Order 9600001');
+});
