@@ -704,8 +704,9 @@
   /* settings line at the bottom */
   .zip-more>summary{display:inline-flex;align-items:center;gap:6px;background:none;border-color:transparent;padding:6px 10px;font-weight:500;}
   .zip-more>summary::before{content:none;}
-  .zip-more>summary .ic{transition:transform .4s var(--ease);}
-  .zip-more>summary:hover .ic,.zip-more[open]>summary .ic{transform:rotate(60deg);}
+  .zip-more>summary .ic{display:block;transform-box:fill-box;transform-origin:50% 50%;transition:transform .4s var(--ease);will-change:transform;}
+  /* 8 spokes, 45° apart: turn by 90° so it ends straight again */
+  .zip-more>summary:hover .ic,.zip-more[open]>summary .ic{transform:rotate(90deg);}
   .zip-more[open]>.zip-tools{animation:riseIn .2s var(--ease) backwards;}
   .zip-more .zip-tools{padding:10px 12px;background:var(--panel);border:1px solid var(--border);border-radius:var(--r-m);}
   footer{border-top:1px solid var(--border);padding-top:14px;margin-top:18px;}
@@ -1046,7 +1047,8 @@
       <li><strong>Install the ECHO helper.</strong> Tampermonkey opens and asks once; click <em>Install</em>. New versions come in by themselves after that.
         <div class="pkg-help-row"><a class="btn primary" id="pkgInstall" href="https://suromirp.github.io/ECHO/echo-transus.user.js" target="_blank" rel="noopener">Install the helper</a></div>
         <div class="dim">A page full of code instead of a question from Tampermonkey? Close the browser completely, open it again and click once more. Still code: open Tampermonkey's <em>Dashboard</em>, tab <em>Utilities</em>, and paste the address of that page under <em>Import from URL</em>.</div></li>
-      <li><strong>Reload</strong> this page and the Transus portal.</li>
+      <li><strong>Reload</strong> this page and the Transus portal.
+        <div class="pkg-help-row"><button type="button" class="btn" id="pkgReload" onclick="pkgReloadNow()">Reload ECHO</button></div></li>
     </ol>
     <div class="dim" id="pkgHelpNote">This line turns to "Active" once the helper is running.</div>
     </details>
@@ -10194,6 +10196,32 @@ function pkgHelpSync(){
   document.getElementById('pkgHelpNote').textContent=on?'The helper is running. It updates by itself; the button above fetches the newest version right away.':'This line turns to "Active" once the helper is running.';
 }
 pkgHelpSync();
+/* A newly installed helper only runs on pages opened after it, so the
+   status said "Not installed" until a manual reload. After the install
+   click, coming back to this tab reloads ECHO by itself when nothing is
+   loaded yet (nothing to lose), and opens Settings again at the helper.
+   With work on screen it only points at the Reload button. */
+let pkgInstallClicked=false;
+function pkgReloadNow(){
+  try{sessionStorage.setItem('echo.openHelper','1');}catch(e){}
+  location.reload();
+}
+document.getElementById('pkgInstall').addEventListener('click',()=>{pkgInstallClicked=true;});
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState!=='visible'||!pkgInstallClicked||document.documentElement.dataset.pkgBridge==='1')return;
+  pkgInstallClicked=false;
+  const busy=!!(cstate.sup||cstate.bol||zipQ.length||document.getElementById('quickInput').value.trim());
+  if(!busy){pkgReloadNow();return;}
+  document.getElementById('pkgHelpNote').textContent='Installed? Click "Reload ECHO" above to switch it on. Your messages are not kept after a reload.';
+  document.getElementById('pkgReload').classList.add('primary');
+});
+try{
+  if(sessionStorage.getItem('echo.openHelper')){
+    sessionStorage.removeItem('echo.openHelper');
+    const more=document.getElementById('zipMore');more.classList.remove('hidden');more.open=true;document.getElementById('pkgHelp').open=true;
+    requestAnimationFrame(()=>document.getElementById('pkgHelp').scrollIntoView({block:'center'}));
+  }
+}catch(e){}
 new MutationObserver(pkgHelpSync).observe(document.documentElement,{attributes:true,attributeFilter:['data-pkg-bridge','data-pkg-bridge-version']});
 function watchUi(on){
   const show=(id,v)=>document.getElementById(id).classList.toggle('hidden',!v);

@@ -401,3 +401,22 @@ test('Report all takes only the packages of the same supplier', async ({ page })
   // The open package is open again afterwards.
   await expect(items.nth(0)).toHaveClass(/active/);
 });
+
+// A helper installed while ECHO is open only runs after a reload. Coming
+// back to the tab after the install click reloads ECHO by itself when
+// nothing is loaded, and Settings opens again at the helper. With work on
+// screen it doesn't reload; the Reload button is pointed at instead.
+test('after installing the helper ECHO reloads itself when nothing is loaded', async ({ page }) => {
+  await openApp(page);
+  await page.evaluate(() => { pkgInstallClicked = true; window.__before = 1; document.dispatchEvent(new Event('visibilitychange')); });
+  await page.waitForFunction(() => window.__before === undefined);
+  await expect(page.locator('#zipMore')).toHaveJSProperty('open', true);
+  await expect(page.locator('#pkgHelp')).toHaveJSProperty('open', true);
+
+  await page.locator('#zipInput').setInputFiles(path.join(__dirname, '..', 'fixtures', 'zip', 'Message_ID_100000001.zip'));
+  await expect(page.locator('#compareStatus')).toContainText('Comparison ready');
+  await page.evaluate(() => { pkgInstallClicked = true; window.__stay = 1; document.dispatchEvent(new Event('visibilitychange')); });
+  await expect(page.locator('#pkgHelpNote')).toContainText('Reload ECHO');
+  await expect(page.locator('#pkgReload')).toHaveClass(/primary/);
+  expect(await page.evaluate(() => window.__stay)).toBe(1);
+});

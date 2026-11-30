@@ -431,6 +431,19 @@ when every observation reconciles, amber and "N points worth a look"
 otherwise. Observations are one line each with a ✓ or a !. Only the points
 worth a look are repeated as one Message check that links to the card.
 
+## Helper status right after installing
+
+A helper installed while ECHO is open only runs on pages loaded after it,
+so a colleague saw "Not installed" until they reloaded by hand. After the
+install click, coming back to the ECHO tab reloads it by itself when
+nothing is loaded (no messages, no packages, nothing pasted), and opens
+Settings at the helper block again (`sessionStorage` flag
+`echo.openHelper`). With work on screen it never reloads: the note points
+at the "Reload ECHO" button in step 4 instead.
+
+The Settings gear turns 90° on hover/open, not 60°: the icon has eight
+spokes 45° apart, so 60° left it crooked.
+
 ## Package list and watched download folder
 
 Downloading each message package and importing it by hand is the slow
