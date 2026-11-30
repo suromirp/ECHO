@@ -100,27 +100,27 @@ test('helper: with ECHO closed the package is downloaded, without the long wait'
   expect(Date.now() - t0).toBeLessThan(2400);
 });
 
-test('helper: the Inbox gets tick boxes, a send bar and a BigQuery button on invoices only', async ({ context }) => {
+test('helper: the Inbox gets tick boxes and a send bar; a BigQuery button only with a query, on invoices only', async ({ context }) => {
   await setup(context);
   const portal = await context.newPage();
   await portal.goto(PORTAL + 'Inbox.aspx');
   await withHelper(portal);
   await expect(portal.locator('.echo-pick')).toHaveCount(3);
-  await expect(portal.locator('.echo-bq')).toHaveCount(1);
-  await expect(portal.locator('#cphContent_GridView1 tr').nth(1).locator('.echo-bq')).toBeVisible();
+  // No query set in ECHO: no BigQuery button anywhere.
+  await expect(portal.locator('.echo-bq')).toHaveCount(0);
   await portal.locator('.echo-pick').nth(0).click();
   await portal.locator('.echo-pick').nth(2).click();
   await expect(portal.locator('#echoBulkBar button').first()).toHaveText('➜ Send 2 to ECHO');
   await expect(portal.locator('#echoBulkBar .echo-bulk-dl')).toHaveText('↓ Download 2');
-  // No query set yet: the button says where to set it, and copies nothing.
-  await portal.locator('.echo-bq').click();
-  await expect(portal.locator('.echo-bq')).toHaveText('Set the query in ECHO, Settings');
-  expect(await portal.evaluate(() => window.__clip)).toBeUndefined();
-  // With a query the invoice number is filled in.
+  // With a query the invoice row gets its button, with the number filled in.
   await portal.evaluate(() => window.GM_setValue('echoBqTpl', "SELECT 1 WHERE nr = '{invoice}'"));
-  await portal.waitForTimeout(4200);
+  await expect(portal.locator('.echo-bq')).toHaveCount(1);
+  await expect(portal.locator('#cphContent_GridView1 tr').nth(1).locator('.echo-bq')).toBeVisible();
   await portal.locator('.echo-bq').click();
   expect(await portal.evaluate(() => window.__clip)).toBe("SELECT 1 WHERE nr = 'INV7001'");
+  // Query cleared again: the button goes.
+  await portal.evaluate(() => window.GM_deleteValue('echoBqTpl'));
+  await expect(portal.locator('.echo-bq')).toHaveCount(0);
 });
 
 // The helper file the install button points at: Tampermonkey needs the

@@ -22,20 +22,22 @@ test('the query is filled in: one per invoice, a list for {invoices}, quotes esc
   expect(r[4]).toBe('');
 });
 
-test('invoice button: without a query it opens Settings, with one it copies the filled-in query; parity in Quick check', async ({ page }) => {
+test('invoice button: not there without a query, with one it copies the filled-in query; parity in Quick check', async ({ page }) => {
   await openApp(page);
   await page.evaluate(() => { localStorage.removeItem('echo.bqInvoiceQuery'); window.__copied = null; window.copyTextToClipboard = t => { window.__copied = t; }; });
   await runCompareFixtures(page, I('tax-missing-rate.sup.edi'), I('tax-missing-rate.bol.ubl.xml'));
+  // Only someone who set a query sees the button: for everyone else it
+  // would be one more thing on the page that means nothing to them.
   const btn = page.locator('#invoiceResults .bq-btn');
-  await expect(btn).toBeVisible();
-  await btn.click();
-  await expect(page.locator('#bqSetup')).toHaveAttribute('open', '');
-  await expect(page.locator('#bqQuery')).toBeFocused();
-  await expect(page.locator('#bqState')).toContainText('No query yet');
+  await expect(btn).toHaveCount(1);
+  await expect(btn).toBeHidden();
+  await page.locator('#zipMore > summary').click();
+  await page.locator('#bqSetup > summary').click();
 
   await page.locator('#bqQuery').fill("SELECT * FROM t WHERE nr = '{invoice}'");
   await expect(page.locator('#bqState')).toHaveText('Saved in this browser.');
   await expect(page.locator('#bqPill')).toHaveText('Set');
+  await expect(btn).toBeVisible();
   await btn.click();
   const nums = await page.evaluate(() => bqNumbers(cstate.sup.text));
   expect(nums.length).toBeGreaterThan(0);

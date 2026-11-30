@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ECHO: send a Transus message straight to ECHO
 // @namespace    echo-edi-inspector
-// @version      3.9
+// @version      3.10
 // @description  "To ECHO" button on a Transus message page, and tick boxes in the Inbox and Outbox to send several at once. If ECHO is not open the package is downloaded, into your own folder if you set one. Its settings are in ECHO, under Settings. Shortcuts in Transus: Alt+E sends, Alt+Shift+F picks the folder.
 // @match        https://online.transus.com/Messages/MessageDetails.aspx*
 // @match        https://online.transus.com/Messages/Inbox.aspx*
@@ -495,7 +495,7 @@
     return '';
   }
   function addBqButton(cell) {
-    if (document.getElementById('echoBqBtn')) return;
+    if (document.getElementById('echoBqBtn') || !GM_getValue(KEY_BQ, '')) return;
     var type = fieldByLabel(/^(message ?type|berichttype|document ?type)\s*:?$/i) + ' ' + ((document.getElementById('lblTitle') || {}).textContent || '');
     if (!isInvoiceType(type)) return;
     var nr = fieldByLabel(/^(document ?number|documentnummer)\s*:?$/i);
@@ -586,6 +586,8 @@
   function decorateList() {
     var hidden = GM_getValue('echoHideTicks', false);
     var rows = document.querySelectorAll('#' + GRID + ' tr');
+    // The BigQuery buttons are only for someone who set a query in ECHO.
+    var bqOn = !!GM_getValue(KEY_BQ, '');
     var ti = colIndex(/^(message ?type|berichttype)$/i), di = colIndex(/^(document ?number|documentnummer)$/i);
     for (var i = 0; i < rows.length; i++) {
       var tr = rows[i];
@@ -603,7 +605,7 @@
       }
       box.style.display = hidden ? 'none' : '';
       // A small BigQuery button next to an invoice's document number.
-      if (di >= 0 && isInvoiceType(cellText(tr, ti)) && !tr.querySelector('.echo-bq')) {
+      if (bqOn && di >= 0 && isInvoiceType(cellText(tr, ti)) && !tr.querySelector('.echo-bq')) {
         var nr = cellText(tr, di);
         if (nr) {
           var bq = document.createElement('button');
@@ -696,6 +698,11 @@
   }
   GM_addValueChangeListener('echoHidden', applyHidden);
   GM_addValueChangeListener('echoHideTicks', applyHidden);
+  // A query set or cleared in ECHO: the BigQuery buttons come or go.
+  GM_addValueChangeListener(KEY_BQ, function () {
+    if (!GM_getValue(KEY_BQ, '')) Array.prototype.forEach.call(document.querySelectorAll('.echo-bq, #echoBqBtn'), function (b) { b.remove(); });
+    refresh();
+  });
 
   document.addEventListener('keydown', function (e) {
     if (!e.altKey || e.ctrlKey || e.metaKey) return;

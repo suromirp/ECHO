@@ -203,6 +203,8 @@
   .zq-pair>summary:hover,.zq-pair[open]>summary{color:var(--text);}
   .zq-pair-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0 6px;}
   .zq-pair-row select{min-width:0;max-width:320px;flex:1 1 200px;padding:6px 8px;font:inherit;color:var(--text);background:var(--panel-2);border:1px solid var(--border);border-radius:8px;}
+  /* The BigQuery button is only there for someone who set a query. */
+  html:not(.bq-on) .bq-btn{display:none;}
   .bq-query{display:block;width:100%;min-height:90px;margin:8px 0 4px;font:12px/1.45 var(--mono);color:var(--text);background:var(--panel-2);border:1px solid var(--border);border-radius:8px;padding:8px;resize:vertical;}
   .pkg-help-text{margin:10px 0 0;max-width:68ch;}
   .pkg-help-steps{margin:8px 0;padding-left:20px;color:var(--text);}
@@ -1028,16 +1030,16 @@
     <ol class="pkg-help-steps">
       <li><strong>Get Tampermonkey</strong>, the browser extension that runs the helper.
         <div class="pkg-help-row"><a class="btn" id="pkgStoreChrome" href="https://chromewebstore.google.com/detail/tampermonkey/dhdgffkkebhmkfjojejmpbldmpobfkfo" target="_blank" rel="noopener">Chrome Web Store ↗</a><a class="btn" id="pkgStoreEdge" href="https://microsoftedge.microsoft.com/addons/detail/tampermonkey/iikmkjmpaadaobahmlepeloendndfphd" target="_blank" rel="noopener">Edge Add-ons ↗</a></div></li>
-      <li><strong>Let it run scripts.</strong> Right-click the Tampermonkey icon in the toolbar and choose <em>Manage extension</em>. Switch on <em>Allow user scripts</em> (in an older browser: <em>Developer mode</em>, at the top of the extensions page) and set <em>Site access</em> to <em>On all sites</em>.</li>
+      <li><strong>Let it run scripts.</strong> Right-click the Tampermonkey icon in the toolbar and choose <em>Manage extension</em>. Switch on <em>Allow user scripts</em> (in an older browser: <em>Developer mode</em>, at the top of the extensions page) and set <em>Site access</em> to <em>On all sites</em>. Then <strong>close the browser completely and open it again</strong>: without that the next step shows a page of code.</li>
       <li><strong>Install the ECHO helper.</strong> Tampermonkey opens and asks once; click <em>Install</em>. New versions come in by themselves after that.
         <div class="pkg-help-row"><a class="btn primary" id="pkgInstall" href="https://suromirp.github.io/ECHO/echo-transus.user.js" target="_blank" rel="noopener">Install the helper</a></div>
-        <div class="dim">A page full of code instead of a question from Tampermonkey? Then Tampermonkey may not work on this page yet: its menu says "no access to this page". Check step 2, close the browser completely, open it again and click once more. Still code: open Tampermonkey's <em>Dashboard</em>, tab <em>Utilities</em>, and paste the address of that page under <em>Import from URL</em>.</div></li>
+        <div class="dim">A page full of code instead of a question from Tampermonkey? Close the browser completely, open it again and click once more. Still code: open Tampermonkey's <em>Dashboard</em>, tab <em>Utilities</em>, and paste the address of that page under <em>Import from URL</em>.</div></li>
       <li><strong>Reload</strong> this page and the Transus portal.</li>
     </ol>
     <div class="dim" id="pkgHelpNote">This line turns to "Active" once the helper is running.</div>
     </details>
   </details>
-  <details class="zq-pair set-row" id="bqSetup"><summary><span class="set-title">BigQuery button on invoices</span><span class="pkg-state" id="bqPill">Not set</span><span class="set-desc">Puts a button on every invoice that copies your own query with the invoice number filled in, ready to paste in BigQuery.</span></summary>
+  <details class="zq-pair set-row" id="bqSetup"><summary><span class="set-title">BigQuery button on invoices</span><span class="pkg-state" id="bqPill">Not set</span><span class="set-desc">Only if you look invoices up in BigQuery. Paste your query here once and every invoice gets a button that copies it with the invoice number filled in. Without a query nothing of this shows anywhere.</span></summary>
     <div class="pkg-help-text">Paste the query you run for an invoice, with <code>{invoice}</code> where the invoice number goes. With several invoices in one message you get one query per invoice; <code>{invoices}</code> instead gives them as one list, for <code>IN ({invoices})</code>. The query is kept in this browser only, and ECHO never runs it: the button on an invoice copies it, you paste it in BigQuery.</div>
     <textarea id="bqQuery" class="bq-query" spellcheck="false" aria-label="BigQuery query for invoices" placeholder="SELECT … WHERE invoice_number = '{invoice}'"></textarea>
     <div class="dim" id="bqState"></div>
@@ -9926,7 +9928,7 @@ function bqCopy(btn){
 (function(){
   const ta=document.getElementById('bqQuery'),st=document.getElementById('bqState');
   ta.value=bqTpl();
-  const say=()=>{const v=ta.value.trim();const pill=document.getElementById('bqPill');pill.textContent=v?'Set':'Not set';pill.classList.toggle('on',!!v);st.textContent=!v?'':/\{invoices?\}/.test(v)?'Saved in this browser.':'Saved, but there is no {invoice} or {invoices} in it yet.';};
+  const say=()=>{const v=ta.value.trim();const pill=document.getElementById('bqPill');pill.textContent=v?'Set':'Not set';pill.classList.toggle('on',!!v);document.documentElement.classList.toggle('bq-on',!!v);st.textContent=!v?'':/\{invoices?\}/.test(v)?'Saved in this browser.':'Saved, but there is no {invoice} or {invoices} in it yet.';};
   say();
   ta.addEventListener('input',()=>{
     try{if(ta.value.trim())localStorage.setItem(BQ_KEY,ta.value);else localStorage.removeItem(BQ_KEY);}catch(e){}

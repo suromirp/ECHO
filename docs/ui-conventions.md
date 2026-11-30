@@ -558,12 +558,17 @@ messages themselves in columns, nothing checked and nothing concluded
 Settings has a field for the colleague's own BigQuery query, with
 `{invoice}` where the invoice number goes (`{invoices}` gives a quoted
 list for `IN (...)`). It is kept in this browser (localStorage) and never
-in the repo: table names are internal. Every invoice result, in Compare
-and Quick check, has "Copy BigQuery query": it fills in the invoice
-number(s) of the supplier message (one query per invoice for
-`{invoice}`) and copies it. ECHO never runs the query. Without a query
-the button opens the Settings field. The Transus helper keeps a copy of
-the query for its own button in the portal.
+in the repo: table names are internal. With a query set, every invoice
+result, in Compare and Quick check, has "Copy BigQuery query": it fills
+in the invoice number(s) of the supplier message (one query per invoice
+for `{invoice}`) and copies it. ECHO never runs the query. Without a
+query there is no button at all, in ECHO or in the portal: this is one
+person's tool, and for everyone else it would be one more thing on the
+page that means nothing. The Transus helper keeps a copy of the query
+for its own buttons in the portal, which follow the same rule.
+
+The same goes for anything else that only some people use: off until
+that person switches it on, and invisible while off.
 
 ## Installed app
 
