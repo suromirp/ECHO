@@ -314,6 +314,20 @@
   .tx-val{margin-top:10px;padding-top:8px;border-top:1px solid var(--border);font-size:13.5px;}
   .tx-val-list{margin:6px 0 0;padding-left:20px;line-height:1.5;} .tx-val-list li{margin-bottom:6px;overflow-wrap:anywhere;}
   .tx-note-reason{margin-top:6px;font-size:14px;line-height:1.5;color:var(--text);overflow-wrap:anywhere;}
+  .tx-fields{margin-top:8px;font-size:13.5px;}
+  .tx-fields>summary{cursor:pointer;color:var(--text-dim);}
+  .txf-counts{margin-left:8px;}
+  .txf-count{margin-right:8px;white-space:nowrap;}
+  .tx-fields-body{margin:6px 0 0 14px;}
+  .txf-group{margin-top:6px;}
+  .txf-group>summary{cursor:pointer;}
+  .txf-dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:baseline;border:1.5px solid #8a8f96;background:#c4c8cc;}
+  .txf-green{border-color:#2e9e4f;background:#2e9e4f;}
+  .txf-grey{border-color:#9aa0a6;background:#9aa0a6;}
+  .txf-red{border-color:#d93025;background:#d93025;}
+  .txf-green_white{border-color:#2e9e4f;background:#fff;}
+  .txf-grey_white{border-color:#9aa0a6;background:#fff;}
+  .txf-note{margin-top:6px;font-size:13px;line-height:1.5;color:var(--text-dim);}
   .tx-note-help{margin-top:8px;font-size:13.5px;line-height:1.5;color:var(--text-dim);}
   .zq-lv{color:var(--text-dim);}
   .zq-lv.ok{color:var(--ok);}.zq-lv.warn{color:var(--warn);}.zq-lv.err{color:var(--err);}
@@ -2894,7 +2908,7 @@ function groupActionFindings(entries){
     const n=g.items.length;
     const tags=g.items.map(it=>`<li><span class="clickable-val" onclick="${it.jump}">${esc(it.item)}</span></li>`).join('');
     const ul=`<ul class="wc-affected" style="margin-top:7px;">${tags}</ul>`;
-    return {level:rule.level,text:`<strong>${rule.h}</strong> <span class="dim">(${n} line${n===1?'':'s'})</span>${n>20?`<details><summary>Show ${n} lines</summary>${ul}</details>`:ul}`+(rule.more?moreInfo(rule.more):'')};
+    return {level:rule.level,text:(/^[a-z0-9-]+$/.test(key)?fkey(key):'')+`<strong>${rule.h}</strong> <span class="dim">(${n} line${n===1?'':'s'})</span>${n>20?`<details><summary>Show ${n} lines</summary>${ul}</details>`:ul}`+(rule.more?moreInfo(rule.more):'')};
   });
 }
 /* Groups {ref,taxType,category} entries from the TAX-segment "category
@@ -7993,7 +8007,7 @@ function errPickMount(mode,slot,opts){
   // The mark goes by Transus's own words: confirmed, an error, or anything
   // else (on its way, waiting). It repeats Transus, it is not ECHO's view.
   const txKind=/error|fail|reject|fout|mislukt|geweigerd|afgekeurd/i.test(pm.status||'')?'err':/confirmed|bevestigd/i.test(pm.status||'')&&!pm.reason?'ok':'wait';
-  if(pm.status||pm.reason||pm.url||pm.validation||pm.validationPending){
+  if(pm.status||pm.reason||pm.url||pm.validation||pm.validationPending||pm.fields){
     // Confirmed by Transus and no text with it: there is no error to paste.
     if(pm.status&&txKind==='ok')slot.firstElementChild.classList.add('tx-ok');
     slot.insertAdjacentHTML('afterbegin',`<div class="tx-note tx-${pm.status?txKind:'wait'}" id="${mode==='compare'?'txNote':'txNoteQuick'}">
@@ -8001,13 +8015,72 @@ function errPickMount(mode,slot,opts){
       ${pm.reason?`<div class="tx-note-reason" title="The text Transus shows with this status, as it came">${txReasonHtml(pm.reason,st)}</div>`:''}
       ${txUnreadableHtml(pm,st)}
       <div class="tx-val-box" data-mode="${mode}">${txValidationHtml(pm,st)}</div>
+      ${txFieldsHtml(pm)}
     </div>`);
   }
   setTimeout(()=>{
     if(errPick[mode]!==st)return;
     errMayTag(mode);
+    txFieldTag(mode,pm);
     errAutoPick(mode,pm);
   },0);
+}
+/* Field settings from Transus's View process (the helper reads the tree
+   with the View process button's own request). Each field carries the
+   circle colour Transus gives it; ECHO repeats Transus's own legend words
+   and never draws a conclusion from them (rule 2, rule 6). The tree
+   belongs to this very message, so supplier and message type always
+   match. A finding is annotated only when its key is in TX_FIELD_FOR, an
+   explicit list of finding → Transus field: no guessing on names. */
+const TX_FIELD_LEGEND={
+  red:'This mandatory data is not supported by your trading partner',
+  green:'This data is supported by your trading partner',
+  grey:'This data is not supported by your trading partner',
+  green_white:'This data is only supported by you',
+  grey_white:'This data is missing from your data source'};
+const TX_FIELD_ORDER=['red','green','grey_white','green_white','grey'];
+const TX_GROUP={Header:'Header data',Article:'Article data',ArticleInformation:'Additional article data'};
+const TX_NET_PRICE=['Article.ArticleNetPrice'],TX_GTIN=['Article.GTIN'],TX_LINE_DATE=['Article.DeliveryDate'];
+const TX_ORDER_NR=['Article.OrderNumberBuyer','Header.OrderNumberBuyer'];
+const TX_FIELD_FOR={
+  'price-none':TX_NET_PRICE,'price-some-lines':TX_NET_PRICE,'price-partial':TX_NET_PRICE,'price-missing-side':TX_NET_PRICE,
+  'price-shift':TX_NET_PRICE,'price-line-total':TX_NET_PRICE,
+  'ean-zeroed':TX_GTIN,'ean-zeroed-in-output':TX_GTIN,'ean-length':TX_GTIN,
+  'confirmed-date-far':TX_LINE_DATE,'confirmed-date-past':TX_LINE_DATE,
+  'action5-missing-date':['Article.DeliveryDate','Header.DeliveryDate'],'action6-missing-date':['Article.DeliveryDate','Header.DeliveryDate'],
+  'action6-backorder-no-date':['Article.BackOrderDeliveryDate'],
+  'action5-has-backorder':['Article.BackOrderQuantity'],'action5-has-cancelled':['Article.CancelledQuantity'],
+  'no-action-field':['Article.Action'],
+  'order-missing':TX_ORDER_NR,'order-some-lines':TX_ORDER_NR,'order-diff':TX_ORDER_NR,'order-co-only':TX_ORDER_NR,
+  'vat-diff':['Article.VATPercentage','Header.VATPercentage'],
+  'su-is-buyer':['Header.SupplierGLN','Header.BuyerGLN'],'dp-is-buyer':['Header.DeliveryPartyGLN','Header.BuyerGLN'],
+  'gln-sender':['Header.SenderGLN'],'unb-test':['Header.IsTestMessage']};
+function txFieldDot(c){return `<span class="txf-dot txf-${/^[a-z_]+$/.test(c)?c:'x'}" aria-hidden="true"></span>`;}
+function txFieldWords(c){return esc(TX_FIELD_LEGEND[c]||c.replace(/_/g,' '));}
+function txFieldsHtml(pm){
+  const f=pm.fields;if(!f||!f.length)return '';
+  const by={};f.forEach(x=>(by[x.c]=by[x.c]||[]).push(x));
+  const colours=TX_FIELD_ORDER.filter(c=>by[c]).concat(Object.keys(by).filter(c=>!TX_FIELD_ORDER.includes(c)));
+  const counts=colours.map(c=>`<span class="txf-count" title="${txFieldWords(c)}">${txFieldDot(c)}${by[c].length}</span>`).join('');
+  const groups=colours.map(c=>`<details class="txf-group"${c==='red'?' open':''}><summary>${txFieldDot(c)}“${txFieldWords(c)}” <span class="dim">(${by[c].length})</span></summary><ul class="wc-affected">${by[c].map(x=>`<li>${esc(x.l||x.k)} <span class="dim">· ${esc(TX_GROUP[x.g]||x.g)}</span></li>`).join('')}</ul></details>`).join('');
+  return `<details class="tx-fields"><summary>Field settings in Transus <span class="dim">(View process${pm.fieldsProcess?', '+esc(pm.fieldsProcess)+' process':''})</span><span class="txf-counts">${counts}</span></summary>
+    <div class="tx-fields-body"><div class="dim">Transus's own colours and words${pm.fieldsPartner?`, from the page for ${esc(pm.fieldsPartner)}`:''}. ECHO only repeats them.</div>${groups}</div></details>`;
+}
+function txFieldTag(mode,pm){
+  const st=errPick[mode];if(!st||!pm||!pm.fields)return;
+  const scope=typeof st.scope==='function'?st.scope():st.scope;if(!scope)return;
+  const idx=new Map(pm.fields.map(x=>[x.g+'.'+x.k,x]));
+  scope.querySelectorAll('[data-fkey]').forEach(m=>{
+    const host=m.closest('li')||m.closest('.note-inline');
+    if(!host||host.closest('.err-pick')||host.querySelector('.txf-note'))return;
+    const hits=[...new Set(m.dataset.fkey.split(' ').flatMap(k=>TX_FIELD_FOR[k]||[]))].map(k=>idx.get(k)).filter(Boolean);
+    if(!hits.length)return;
+    const note=document.createElement('div');
+    note.className='txf-note';
+    note.innerHTML=`Transus's View process for this message: ${hits.map(x=>`${txFieldDot(x.c)}<strong>${esc(x.l||x.k)}</strong> <span class="dim">(${esc(TX_GROUP[x.g]||x.g)})</span> “${txFieldWords(x.c)}”`).join('; ')}.`;
+    const more=host.querySelector('.f-more');
+    if(more)more.parentNode.insertBefore(note,more);else (m.parentNode||host).appendChild(note);
+  });
 }
 /* "The message does not have the expected format": Transus couldn't
    place the message and lists it as type "Unknown". A real case was a
@@ -10261,6 +10334,16 @@ function pkgMetaTake(){
     if(typeof v.url==='string'&&PKG_LINK.test(v.url)&&v.url.length<600)o.url=v.url;
     // Sent with the helper's "Side by side" button: open it there.
     if(v.view==='side')pkgWantSide.add(name);
+    // The field settings from Transus's View process: name, group and circle colour per field.
+    if(Array.isArray(v.fields)){
+      const fs=v.fields.slice(0,400).filter(x=>x&&typeof x.k==='string'&&/^[A-Za-z0-9]{1,60}$/.test(x.k)&&typeof x.g==='string'&&/^[A-Za-z0-9]{1,40}$/.test(x.g)&&typeof x.c==='string'&&/^[a-z_]{1,20}$/.test(x.c))
+        .map(x=>({g:x.g,k:x.k,c:x.c,l:typeof x.l==='string'?x.l.replace(/\s+/g,' ').trim().slice(0,80):''}));
+      if(fs.length){
+        o.fields=fs;
+        if(typeof v.fieldsPartner==='string'&&v.fieldsPartner.trim())o.fieldsPartner=v.fieldsPartner.trim().slice(0,120);
+        if(typeof v.fieldsProcess==='string'&&/^[A-Za-z ]{1,40}$/.test(v.fieldsProcess))o.fieldsProcess=v.fieldsProcess.trim();
+      }
+    }
     if(Object.keys(o).length)pkgMeta[name]=Object.assign(pkgMeta[name]||{},o);
     // The validation report PDF, as base64, when the helper fetched it.
     if(typeof v.validationNote==='string'&&v.validationNote.trim())pkgMeta[name]=Object.assign(pkgMeta[name]||{},{validationNote:v.validationNote.trim().slice(0,300)});

@@ -466,6 +466,32 @@ Inbox first, and pick the row whose Message ID is exactly that number.
 Not in either list: a calm note (Transus keeps messages 90 days, tickets
 a year). Nothing on the ticket page is clicked.
 
+## Field settings from View process (helper)
+
+With each message the helper also reads the field tree Transus shows
+under View process: the same request the View process button makes, the
+answer only parsed as text (`DOMParser`, no script runs), the page never
+shown, nothing on it clicked (no tab, no Test, no Impact analysis, no
+"Select message"). Per field: its group (Header / Article /
+ArticleInformation), its internal key from the tree's postback argument
+(`…\Article;ArticleNetPrice;…`, stabler than the label), its label and
+its circle colour. The helper skips it when the page has no View process
+button.
+
+ECHO shows it in the Transus status block as "Field settings in Transus",
+collapsed, with a count per colour and per colour Transus's own legend
+sentence in quotes ("This data is not supported by your trading
+partner"). ECHO draws no conclusion from a colour: "you" and "your
+trading partner" are Transus's words, as on its page.
+
+A finding gets one dim line naming a field's setting only when its
+`fkey` is in `TX_FIELD_FOR`, an explicit finding → field list (price
+findings → Article net price, action 5/6 without a date → Delivery date,
+…). No matching on names. The tree belongs to the message itself, so
+supplier and message type always match. Both modes (the line is added
+where `errMayTag` runs). The grouped action findings carry their rule key
+as `fkey` for this.
+
 ## Package list and watched download folder
 
 Downloading each message package and importing it by hand is the slow

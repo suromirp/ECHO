@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ECHO: send a Transus message straight to ECHO
 // @namespace    echo-edi-inspector
-// @version      3.14
+// @version      3.15
 // @description  "To ECHO" and "Side by side" buttons on a Transus message page, and tick boxes in the Inbox and Outbox to send several at once (one click ticks all with an error). If ECHO is not open the package is downloaded, into your own folder if you set one. Its settings are in ECHO, under Settings. On a support ticket: open its message, or send it to ECHO. Shortcuts in Transus: Alt+E sends, Alt+Shift+F picks the folder.
 // @match        https://online.transus.com/Messages/MessageDetails.aspx*
 // @match        https://online.transus.com/Messages/Inbox.aspx*
@@ -296,6 +296,52 @@
     }
     return null;
   }
+  // A page on the portal itself, read like the portal's own links do.
+  function getSame(link) {
+    return fetch(link, { credentials: 'same-origin' });
+  }
+  // The field settings behind this message: the tree Transus shows under
+  // View process, each field with its coloured circle. Read with the same
+  // request the View process button makes; the answer is only parsed as
+  // text (DOMParser runs no script), the page is never shown, and nothing
+  // on it is clicked: no tab, no Test, no Impact analysis.
+  var PROCESS_BTN = 'cphSubMenu_btnViewProcess';
+  var PROCESS_TARGET = 'ctl00$cphSubMenu$btnViewProcess';
+  function readTree(html) {
+    var doc = new DOMParser().parseFromString(html, 'text/html');
+    var tree = doc.getElementById('cphContent_TreeView1');
+    if (!tree) return null;
+    var fields = [];
+    Array.prototype.forEach.call(tree.querySelectorAll('a[id^="cphContent_TreeView1n"]'), function (a) {
+      if (/i$/.test(a.id) || fields.length >= 400) return;
+      var arg = /TreeView1',\s*'s([^']*)'/.exec(a.getAttribute('href') || '');
+      if (!arg) return;
+      var last = arg[1].split('\\').filter(Boolean).pop().split(';');
+      var icon = doc.getElementById(a.id + 'i');
+      var img = icon && icon.querySelector('img');
+      var c = img && /Circle_([a-z_]+?)_10\./i.exec(img.getAttribute('src') || '');
+      if (!last[1] || !c) return;
+      fields.push({ g: last[0], k: last[1], l: a.textContent.replace(/\s+/g, ' ').trim().slice(0, 80), c: c[1].toLowerCase() });
+    });
+    if (!fields.length) return null;
+    var who = doc.getElementById('lblTitle');
+    var usage = /used in the ([A-Za-z ]{3,40}?) process/i.exec(doc.body ? doc.body.textContent : '');
+    return { fields: fields, partner: who ? who.textContent.trim().slice(0, 120) : '', process: usage ? usage[1] : '' };
+  }
+  async function fieldSettings() {
+    if (!document.getElementById(PROCESS_BTN)) return null;
+    try {
+      var res = await postBack(PROCESS_TARGET);
+      var html = await res.text();
+      if (html.indexOf('cphContent_TreeView1') < 0) {
+        // Answered with a page that sends on to the data source page: follow it, on the portal only.
+        var link = linkInPage(html);
+        if (!link || !/\/DataSource\.aspx/i.test(link)) return null;
+        html = await (await getSame(link)).text();
+      }
+      return readTree(html);
+    } catch (err) { return null; }
+  }
   async function validationReport(meta) {
     if (!meta || !/validation error/i.test(meta.reason || '')) return null;
     if (!document.getElementById(REPORT_BTN)) return { note: 'no "Download validation report" button on this page' };
@@ -307,7 +353,7 @@
       var signs = ['pageRedirect', 'window.open', '.axd', 'iframe', 'Report'].filter(function (k) { return html.indexOf(k) >= 0; });
       var link = /html|text/i.test(res.headers.get('content-type') || '') ? linkInPage(html) : null;
       if (link) {
-        var res2 = await fetch(link, { credentials: 'same-origin' });
+        var res2 = await getSame(link);
         var got2 = await asPdf(res2);
         if (got2.ok) return { pdf: await toBase64(got2.blob) };
         return { note: describe(res, got.blob, 'followed a link: ' + describe(res2, got2.blob)) };
@@ -318,7 +364,10 @@
   async function offerToEcho(pkg, data, role, view) {
     var meta = role === 'order' ? null : pageMeta();
     if (meta && view === 'side') meta.view = 'side';
+    // One after the other, as someone clicking the two buttons would.
     var rep = await validationReport(meta);
+    var tree = meta ? await fieldSettings() : null;
+    if (tree) { meta.fields = tree.fields; meta.fieldsPartner = tree.partner; meta.fieldsProcess = tree.process; }
     if (rep && rep.pdf) meta.validationPdf = rep.pdf;
     if (rep && rep.note) meta.validationNote = rep.note;
     return ask(2500, function (id) { GM_setValue(KEY_PKG, { id: id, name: pkg.name, data: data, meta: meta, role: role || '' }); });

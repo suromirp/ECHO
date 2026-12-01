@@ -635,6 +635,12 @@ the actual test suite in the same commit as the fix.
   the Outbox (the subject says "sent to") and sends it from a hidden
   frame. The test's Tampermonkey stand-in stores in localStorage, so a
   new tab or frame on the portal sees what is already stored.
+- `zip/Message_ID_100000003.zip` — `ordrsp/no-price-anywhere.*` as a
+  package. `helper.spec.js`: with a View process button on the message
+  page the helper reads an invented data source tree; the only requests
+  are Download message and View process; ECHO shows "Field settings in
+  Transus" with Transus's legend words, and the "no net price" finding
+  gets the line for Article net price.
 - `desadv/ean-eleven-digits.edi` — an 11-digit EAN on a line. One
   "EAN with an unusual number of digits" finding in Quick check.
 - `transus/validation-report.pdf` (made by `make-validation-report.py`

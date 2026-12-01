@@ -74,6 +74,11 @@ async function setup(context, opts = {}) {
       if (opts.report === 'nothing') return route.fulfill({ status: 200, contentType: 'text/html', body: '<html><body>Nothing to see</body></html>' });
       return route.fulfill({ status: 200, contentType: 'application/pdf', body: fs.readFileSync(REPORT) });
     }
+    if (req.method() === 'POST' && /btnViewProcess/.test(req.postData() || '')) {
+      // The portal answers with the data source page (a browser follows its redirect).
+      return opts.process ? route.fulfill({ status: 200, contentType: 'text/html', body: opts.process })
+        : route.fulfill({ status: 200, contentType: 'text/html', body: '<html><body>Nothing here</body></html>' });
+    }
     if (req.method() === 'POST') { const z = opts.zip || ZIP; return route.fulfill({ status: 200, contentType: 'application/zip', headers: { 'content-disposition': `attachment; filename="${path.basename(z)}"` }, body: fs.readFileSync(z) }); }
     return route.fulfill({ status: 200, contentType: 'text/html', body: /Inbox\.aspx/.test(req.url()) ? LIST_PAGE : opts.page || MESSAGE_PAGE });
   });
@@ -364,4 +369,50 @@ test('helper: "To ECHO" on a support ticket sends its message, also when it is i
   await expect(echo.locator('#compareStatus')).toContainText('Comparison ready');
   await expect(echo.locator('#txNote .pkg-link')).toHaveAttribute('href', PORTAL + 'MessageDetails.aspx?mid=4');
   expect(await ticket.evaluate(() => window.GM_getValue('echoOrderJob', null))).toBeNull();
+});
+
+// View process: the helper reads the field tree with the button's own
+// request and sends the fields along; ECHO shows them in Transus's words
+// and next to a finding about one of those fields. Invented page: only
+// the ids, the postback arguments and the circle icons the helper reads.
+const treeNode = (n, path, label, colour) => `<tr><td><a href="javascript:__doPostBack('ctl00$cphContent$TreeView1','s${path};False;X;n${n};0')" id="cphContent_TreeView1n${n}i"><img src="./Transus Online_files/Circle_${colour}_10.png"></a></td>
+<td><a href="javascript:__doPostBack('ctl00$cphContent$TreeView1','s${path};False;X;n${n};0')" id="cphContent_TreeView1n${n}">${label}</a></td></tr>`;
+const DATASOURCE_PAGE = `<!doctype html><html><body><form action="DataSource.aspx?act=1" method="post"><span id="lblTitle">Supplier Alfa</span>
+<div id="cphContent_TreeView1"><table>
+<tr><td><span id="cphContent_TreeView1n0">Header data</span></td></tr>
+${treeNode(1, 'Header;;;;n0\\\\Header;SenderGLN', 'Sender GLN', 'green_white')}
+${treeNode(2, 'Header;;;;n0\\\\Header;DeliveryDate', 'Delivery date', 'grey')}
+${treeNode(3, 'Header;;;;n0\\\\Article;;;;n3;\\\\Article;GTIN', 'GTIN', 'green')}
+${treeNode(4, 'Header;;;;n0\\\\Article;;;;n3;\\\\Article;ArticleNetPrice', 'Article net price', 'grey')}
+</table></div>
+<p>Usage On the left are the data used in the Order response process with Supplier Alfa.</p>
+<input type="button" id="Popup_SelectMessage1" value="Test"></form></body></html>`;
+
+test('helper: View process field settings come along and are shown in Transus\'s words, also next to a finding', async ({ context }) => {
+  const posts = [];
+  await setup(context, { process: DATASOURCE_PAGE, posts, zip: path.join(__dirname, '..', 'fixtures', 'zip', 'Message_ID_100000003.zip'),
+    page: MESSAGE_PAGE.replace('<td id="cphSubMenu_colMenu"></td>', '<td id="cphSubMenu_colMenu"></td><td><input type="button" id="cphSubMenu_btnViewProcess" value="View process"></td>') });
+  const echo = await context.newPage();
+  await openApp(echo);
+  await withHelper(echo);
+  const portal = await context.newPage();
+  await portal.goto(PORTAL + 'MessageDetails.aspx?mid=1');
+  await withHelper(portal);
+  await portal.locator('#echoDownloadCell .echo-send').click();
+  await expect(portal.locator('#echoDownloadCell .echo-send')).toHaveText('✓ In ECHO', { timeout: 15000 });
+  // Only the two buttons' own requests: Download message and View process.
+  expect(posts).toEqual(['ctl00$cphSubMenu$btnDownloadMessage', 'ctl00$cphSubMenu$btnViewProcess']);
+
+  await expect(echo.locator('#compareStatus')).toContainText('Comparison ready');
+  const box = echo.locator('#txNote .tx-fields');
+  await expect(box.locator('summary').first()).toContainText('Field settings in Transus');
+  await expect(box.locator('summary').first()).toContainText('Order response process');
+  await box.locator('summary').first().click();
+  await expect(box.locator('.txf-group')).toHaveCount(3);
+  await expect(box.locator('.txf-group').first()).toContainText('“This data is supported by your trading partner” (1)');
+  await expect(box).toContainText('from the page for Supplier Alfa');
+  // The finding about the missing net price names that field's setting.
+  const note = echo.locator('ul.findings .txf-note');
+  await expect(note).toHaveCount(1);
+  await expect(note).toHaveText('Transus\'s View process for this message: Article net price (Article data) “This data is not supported by your trading partner”.');
 });
