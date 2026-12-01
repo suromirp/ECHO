@@ -27,7 +27,15 @@ ${row(0, 'Invoice', 'INV7001', 'Supplier Alfa')}${row(1, 'Despatch advice', 'DES
 // Tampermonkey's value store, per tab, with the change listeners the
 // helper relies on. A change in one tab reaches the others as "remote".
 function gmShim() {
-  const vals = {}, subs = {};
+  // Backed by the page's own localStorage, so a new tab or frame on the
+  // same site starts with what is already stored, as in Tampermonkey.
+  const vals = new Proxy({}, {
+    get: (o, k) => { try { const v = localStorage.getItem('gm:' + String(k)); return v === null ? undefined : v; } catch (e) { return o[k]; } },
+    has: (o, k) => { try { return localStorage.getItem('gm:' + String(k)) !== null; } catch (e) { return k in o; } },
+    set: (o, k, v) => { try { localStorage.setItem('gm:' + String(k), v); } catch (e) { o[k] = v; } return true; },
+    deleteProperty: (o, k) => { try { localStorage.removeItem('gm:' + String(k)); } catch (e) { delete o[k]; } return true; },
+  });
+  const subs = {};
   const get = (k, d) => (k in vals ? JSON.parse(vals[k]) : d);
   const fire = (k, old, now, remote) => (subs[k] || []).forEach(f => f(k, old, now, remote));
   const put = (k, json, remote) => {
@@ -52,8 +60,10 @@ const VALIDATION_PAGE = MESSAGE_PAGE
 
 async function setup(context, opts = {}) {
   await context.addInitScript(gmShim);
-  await context.exposeBinding('__gmPush', async ({ page }, k, json) => {
-    for (const p of context.pages()) if (p !== page) await p.evaluate(([a, b]) => window.__gmRemote && window.__gmRemote(a, b), [k, json]).catch(() => {});
+  await context.exposeBinding('__gmPush', async ({ frame }, k, json) => {
+    for (const p of context.pages()) for (const f of p.frames()) {
+      if (f !== frame) await f.evaluate(([a, b]) => window.__gmRemote && window.__gmRemote(a, b), [k, json]).catch(() => {});
+    }
   });
   await context.route(PORTAL + '**', route => {
     const req = route.request();
@@ -292,4 +302,66 @@ test('a Transus reason repeated per item reads as one line with the items, and i
   const card = echo.locator('#errPickCard-compare');
   await expect(card).toContainText('from the Transus status');
   await expect(card).not.toContainText('From your error text');
+});
+
+// A support ticket names its message only by ID. The helper looks that ID
+// up in the Outbox and Inbox (the one the subject points to first) and
+// either opens the message in a new tab or sends it to ECHO from a hidden
+// frame, without leaving the ticket.
+const TICKET_PAGE = mid => `<!doctype html><html><body><form action="TicketDetails.aspx?id=1" method="post">
+<span id="lblTitle">Support ticket 900001 - Order-message with ID ${mid} sent to Supplier Alfa</span>
+<table><tr><td><div id="cphSubMenu_btnBack_UpdatePanel1"><span>Back</span></div></td></tr></table>
+<div id="cphContent">Question about the message.</div></form></body></html>`;
+const boxPage = (box, rows) => `<!doctype html><html><body><form action="${box}.aspx" method="post"><div id="cphContent">
+<input id="cphContent_fldSearch_txtSearch"><input type="button" id="cphContent_fldSearch_btnSearch" onclick="location.search='?q='+encodeURIComponent(document.getElementById('cphContent_fldSearch_txtSearch').value)">
+<table id="cphContent_GridView1"><tr><th></th><th>Message type</th><th>Document number</th><th>Message ID</th></tr>
+${rows.map(([i, type, nr, mid]) => `<tr><td onclick="javascript:__doPostBack('ctl00$cphContent$GridView1','${i}')">${i}</td><td>${type}</td><td>${nr}</td><td>${mid}</td></tr>`).join('')}
+</table></div></form><script>function __doPostBack(t, a){ location.href = 'MessageDetails.aspx?mid=' + a; }</script></body></html>`;
+
+async function ticketSetup(context, where) {
+  await setup(context);
+  await context.route('https://online.transus.com/SupportTickets/**', route => route.fulfill({ status: 200, contentType: 'text/html', body: TICKET_PAGE('100000001') }));
+  await context.route(/\/Messages\/(Inbox|Outbox)\.aspx/, route => {
+    const u = new URL(route.request().url());
+    const box = /Inbox/.test(u.pathname) ? 'Inbox' : 'Outbox';
+    // Only a search shows rows: the searched ID, when it is in this list.
+    const rows = u.searchParams.get('q') === '100000001' && box === where ? [[0, 'Order', 'ORD7001', '100000099'], [4, 'Order', 'ORD7002', '100000001']] : [];
+    return route.fulfill({ status: 200, contentType: 'text/html', body: boxPage(box, rows) });
+  });
+  // The helper runs on every page a tab or frame loads, as Tampermonkey does.
+  context.on('page', p => p.on('load', () => withHelper(p).catch(() => {})));
+}
+
+test('helper: a support ticket opens its message in a new tab, found by its message ID', async ({ context }) => {
+  await ticketSetup(context, 'Outbox');
+  const ticket = await context.newPage();
+  ticket.on('frameattached', f => f.waitForLoadState().then(() => f.addScriptTag({ path: HELPER })).catch(() => {}));
+  await ticket.goto('https://online.transus.com/SupportTickets/TicketDetails.aspx?id=1');
+  await expect(ticket.locator('#echoTicketCell .echo-ticket-open')).toHaveText('↩ Open message 100000001');
+  const [tab] = await Promise.all([context.waitForEvent('page'), ticket.locator('.echo-ticket-open').click()]);
+  // The tab searches the Outbox, picks the row with that exact Message ID and opens it.
+  await expect(tab).toHaveURL(/MessageDetails\.aspx\?mid=4$/, { timeout: 15000 });
+  await expect(tab.locator('#echoDownloadCell .echo-send')).toHaveText('➜ To ECHO');
+  await expect(ticket.locator('.echo-ticket-open')).toHaveText('✓ Opened in the other tab');
+  expect(await tab.evaluate(() => window.name)).toBe('');
+});
+
+test('helper: "To ECHO" on a support ticket sends its message, also when it is in the other list', async ({ context }) => {
+  test.setTimeout(60000);
+  await ticketSetup(context, 'Inbox');
+  const echo = await context.newPage();
+  await openApp(echo);
+  await withHelper(echo);
+  const ticket = await context.newPage();
+  // The hidden frame gets the helper on every page it loads.
+  ticket.on('framenavigated', f => { if (f !== ticket.mainFrame()) f.waitForLoadState('domcontentloaded').then(() => f.addScriptTag({ path: HELPER })).catch(() => {}); });
+  await ticket.goto('https://online.transus.com/SupportTickets/TicketDetails.aspx?id=1');
+  const btn = ticket.locator('#echoTicketCell .echo-ticket-send');
+  await expect(btn).toHaveText('➜ To ECHO');
+  await btn.click();
+  // "sent to": the Outbox first; not there, so the Inbox, without a click on the ticket.
+  await expect(btn).toHaveText('✓ In ECHO', { timeout: 40000 });
+  await expect(echo.locator('#compareStatus')).toContainText('Comparison ready');
+  await expect(echo.locator('#txNote .pkg-link')).toHaveAttribute('href', PORTAL + 'MessageDetails.aspx?mid=4');
+  expect(await ticket.evaluate(() => window.GM_getValue('echoOrderJob', null))).toBeNull();
 });

@@ -1,11 +1,12 @@
 // ==UserScript==
 // @name         ECHO: send a Transus message straight to ECHO
 // @namespace    echo-edi-inspector
-// @version      3.13
-// @description  "To ECHO" and "Side by side" buttons on a Transus message page, and tick boxes in the Inbox and Outbox to send several at once (one click ticks all with an error). If ECHO is not open the package is downloaded, into your own folder if you set one. Its settings are in ECHO, under Settings. Shortcuts in Transus: Alt+E sends, Alt+Shift+F picks the folder.
+// @version      3.14
+// @description  "To ECHO" and "Side by side" buttons on a Transus message page, and tick boxes in the Inbox and Outbox to send several at once (one click ticks all with an error). If ECHO is not open the package is downloaded, into your own folder if you set one. Its settings are in ECHO, under Settings. On a support ticket: open its message, or send it to ECHO. Shortcuts in Transus: Alt+E sends, Alt+Shift+F picks the folder.
 // @match        https://online.transus.com/Messages/MessageDetails.aspx*
 // @match        https://online.transus.com/Messages/Inbox.aspx*
 // @match        https://online.transus.com/Messages/Outbox.aspx*
+// @match        https://online.transus.com/SupportTickets/TicketDetails.aspx*
 // @match        https://suromirp.github.io/ECHO/*
 // @grant        GM_getValue
 // @grant        GM_setValue
@@ -134,7 +135,11 @@
   var inBulkFrame = window.top !== window && window.name === BULK_FRAME;
   var ORDER_FRAME = 'echoOrderFrame';
   var inOrderFrame = window.top !== window && window.name === ORDER_FRAME;
+  // The tab a support ticket opens to show its message in.
+  var FIND_TAB = 'echoFindTab';
+  var inFindTab = window.top === window && window.name === FIND_TAB;
   var isList = /\/(Inbox|Outbox)\.aspx$/i.test(location.pathname);
+  var isTicket = /\/SupportTickets\/TicketDetails\.aspx$/i.test(location.pathname);
   var busy = false;
 
   function setLabel(text) {
@@ -417,17 +422,21 @@
   var orderTimer = null;
   function orderTick() {
     var job = GM_getValue(KEY_OJOB, null);
-    if (!job) return;
+    // Only the frame or tab the job was started in acts on it.
+    if (!job || (job.where === 'tab' ? !inFindTab || window.name !== FIND_TAB : !inOrderFrame)) return;
+    var what = job.mid ? 'message' : 'order';
     if (!isList) {
-      // The order's own page: send its package, once.
+      // The message's own page: send its package, once.
       if (job.step !== 'fetch' || !document.getElementById(PORTAL_BTN)) return;
+      // Only asked to open it: it is on screen now, this tab is a normal tab again.
+      if (job.open) { window.name = ''; orderAnswer(job, true, ''); return; }
       job.step = 'sending'; GM_setValue(KEY_OJOB, job);
       fetchPackage().then(function (pkg) {
-        return toBase64(pkg.blob).then(function (data) { return offerToEcho(pkg, data, 'order'); });
+        return toBase64(pkg.blob).then(function (data) { return offerToEcho(pkg, data, job.role === '' ? '' : 'order'); });
       }).then(function (ok) {
         GM_deleteValue(KEY_PKG);
-        orderAnswer(job, ok, ok ? '' : 'ECHO did not take the order');
-      }).catch(function () { GM_deleteValue(KEY_PKG); orderAnswer(job, false, 'Could not download the order'); });
+        orderAnswer(job, ok, ok ? '' : 'ECHO did not take the ' + what);
+      }).catch(function () { GM_deleteValue(KEY_PKG); orderAnswer(job, false, 'Could not download the ' + what); });
       return;
     }
     if (job.step === 'search') {
@@ -435,15 +444,23 @@
       var go = document.getElementById('cphContent_fldSearch_btnSearch');
       if (!box || !go) return;
       job.step = 'pick'; job.since = Date.now(); GM_setValue(KEY_OJOB, job);
-      box.value = job.order;
+      box.value = job.mid || job.order;
       go.click();
       return;
     }
     if (job.step === 'pick') {
       var iDoc = colIndex(/^Document ?(number|nummer)/i), iType = colIndex(/^(Message type|Berichttype|Type)/i);
+      var iMid = colIndex(/^(Message ?ID|Bericht ?ID)/i);
       var rows = document.querySelectorAll('#' + GRID + ' tr'), hit = null;
       for (var i = 0; i < rows.length && !hit; i++) {
-        if (rowIndex(rows[i]) === null || cellText(rows[i], iDoc) !== job.order) continue;
+        if (rowIndex(rows[i]) === null) continue;
+        if (job.mid) {
+          // A message ID: the row whose Message ID is exactly that number.
+          var cells = iMid >= 0 ? [rows[i].cells[iMid]] : Array.prototype.slice.call(rows[i].cells);
+          if (cells.some(function (c) { return c && c.textContent.trim() === job.mid; })) hit = rows[i];
+          continue;
+        }
+        if (cellText(rows[i], iDoc) !== job.order) continue;
         var type = cellText(rows[i], iType);
         if (/order/i.test(type) && !/resp|confirm|bevest|antwoord/i.test(type)) hit = rows[i];
       }
@@ -454,18 +471,30 @@
       }
       // Not there (yet): the list may still be loading the search result.
       clearTimeout(orderTimer);
-      if (Date.now() - job.since > 12000) orderAnswer(job, false, 'No order ' + job.order + ' in the Outbox');
-      else orderTimer = setTimeout(orderTick, 1000);
+      if (Date.now() - job.since > 12000) {
+        // Not in this list: try the next one (a ticket does not always say which).
+        if (job.boxes && job.boxes.length > 1) {
+          job.boxes.shift(); job.step = 'search'; GM_setValue(KEY_OJOB, job);
+          location.href = '/Messages/' + job.boxes[0] + '.aspx';
+          return;
+        }
+        var miss = job.mid ? 'Message ' + job.mid + ' is not in the Inbox or Outbox (Transus keeps messages 90 days)'
+          : 'No order ' + job.order + ' in the Outbox';
+        orderAnswer(job, false, miss);
+        if (job.where === 'tab') { window.name = ''; findNote(miss); }
+      } else orderTimer = setTimeout(orderTick, 1000);
     }
   }
   function orderLookup(req) {
     var old = document.getElementById(ORDER_FRAME);
     if (old) old.remove();
-    GM_setValue(KEY_OJOB, { id: req.id, order: String(req.order), step: 'search' });
+    var boxes = req.boxes || ['Outbox'];
+    GM_setValue(KEY_OJOB, { id: req.id, order: req.order ? String(req.order) : '', mid: req.mid || '', boxes: boxes,
+      role: req.mid ? '' : 'order', step: 'search', where: 'frame' });
     var frame = document.createElement('iframe');
     frame.id = ORDER_FRAME; frame.name = ORDER_FRAME;
     frame.style.cssText = 'position:fixed;left:-9999px;width:1200px;height:700px;border:0;';
-    frame.src = '/Messages/Outbox.aspx';
+    frame.src = '/Messages/' + boxes[0] + '.aspx';
     function finish() { clearTimeout(timer); window.removeEventListener('message', onMessage); frame.remove(); }
     function onMessage(e) {
       if (e.origin === location.origin && e.source === frame.contentWindow && e.data && e.data.echoOrder === 'done') finish();
@@ -488,6 +517,82 @@
         orderLookup(req);
       }, Math.floor(Math.random() * 400));
     });
+  }
+
+  // A short note at the top of the tab a ticket opened, when its message is not found.
+  function findNote(text) {
+    var n = document.createElement('div');
+    n.id = 'echoFindNote';
+    n.textContent = text;
+    n.style.cssText = 'position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:9999;padding:8px 14px;' +
+      'font:11pt Calibri;color:#3C3C3E;background:#FFF4D6;border:1px solid #E0B84C;border-radius:4px;box-shadow:0 2px 8px rgba(0,0,0,.2);';
+    document.body.appendChild(n);
+  }
+
+  // ---------- a support ticket: back to its message, or the message to ECHO ----------
+  // The ticket only names the message ID ("Order-message with ID … sent to
+  // …"), so the message is looked up by that ID in the Outbox and Inbox,
+  // the one the subject points to first. Nothing on the ticket is touched.
+  var TICKET_CELL = 'echoTicketCell';
+  function ticketMessage() {
+    var t = ((document.getElementById('lblTitle') || {}).textContent || '').replace(/\s+/g, ' ');
+    var m = /\bID:?\s+(\d{5,12})\b/i.exec(t);
+    if (!m) return null;
+    return { mid: m[1], boxes: /\bsent to\b/i.test(t) ? ['Outbox', 'Inbox'] : ['Inbox', 'Outbox'] };
+  }
+  function ticketWait(id, btn, label, okText) {
+    var timer = setTimeout(function () { done(false, 'Transus did not answer in time'); }, 70000);
+    function done(ok, msg) {
+      clearTimeout(timer);
+      btn.textContent = ok ? okText : msg;
+      btn.disabled = false;
+      setTimeout(function () { btn.textContent = label; }, ok ? 4000 : 8000);
+    }
+    GM_addValueChangeListener(KEY_ORES, function (name, oldVal, res) {
+      if (res && res.id === id && btn.disabled) done(res.ok, res.msg || 'Not found');
+    });
+  }
+  function addTicketButtons() {
+    if (document.getElementById(TICKET_CELL)) return;
+    var back = document.getElementById('cphSubMenu_btnBack_UpdatePanel1');
+    var info = ticketMessage();
+    if (!back || !info || !back.closest('td')) return;
+    var cell = document.createElement('td');
+    cell.id = TICKET_CELL;
+    cell.style.cssText = 'padding-left:6px;vertical-align:middle;white-space:nowrap;';
+    var mk = function (cls, text, title, primary) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = cls; b.textContent = text; b.title = title;
+      b.style.cssText = 'margin-right:5px;font-family:Calibri;font-size:11pt;line-height:18px;padding:2px 10px;border:1px solid #0668AF;' +
+        'border-radius:4px;cursor:pointer;' + (primary ? 'color:#fff;background:#0668AF;' : 'color:#0668AF;background:#fff;');
+      cell.appendChild(b);
+      return b;
+    };
+    var OPEN = '↩ Open message ' + info.mid, SEND = LABEL;
+    var open = mk('echo-ticket-open', OPEN, 'Opens message ' + info.mid + ' in a new tab: the helper finds it in the ' + info.boxes.join(' or ') + '.', false);
+    var send = mk('echo-ticket-send', SEND, 'Sends message ' + info.mid + ' to the open ECHO tab, without leaving this ticket.', true);
+    open.addEventListener('click', function () {
+      if (open.disabled) return;
+      var id = newId();
+      GM_setValue(KEY_OJOB, { id: id, mid: info.mid, boxes: info.boxes.slice(), step: 'search', open: true, where: 'tab' });
+      window.open('/Messages/' + info.boxes[0] + '.aspx', FIND_TAB);
+      open.disabled = true; open.textContent = 'Looking it up…';
+      ticketWait(id, open, OPEN, '✓ Opened in the other tab');
+    });
+    send.addEventListener('click', async function () {
+      if (send.disabled) return;
+      send.disabled = true; send.textContent = 'Working…';
+      if (!(await echoOpen())) {
+        send.textContent = 'Open ECHO in another tab first';
+        setTimeout(function () { send.disabled = false; send.textContent = SEND; }, 5000);
+        return;
+      }
+      var id = newId();
+      ticketWait(id, send, SEND, '✓ In ECHO');
+      send.textContent = 'Looking it up…';
+      orderLookup({ id: id, mid: info.mid, boxes: info.boxes.slice() });
+    });
+    back.closest('td').parentNode.appendChild(cell);
   }
 
   async function send(view) {
@@ -794,7 +899,8 @@
 
   // The portal draws its button bar and its list after load and sometimes
   // redraws them, so keep watching and put our parts back when they are gone.
-  var refresh = inOrderFrame ? orderTick : (isList ? decorateList : addButton);
+  var refresh = isTicket ? addTicketButtons : inOrderFrame ? orderTick : (isList ? decorateList : addButton);
+  if (inFindTab) { var normal = refresh; refresh = function () { orderTick(); normal(); }; }
   if (isList && window.top !== window && !inOrderFrame) return;
   new MutationObserver(refresh).observe(document.body, { childList: true, subtree: true });
   refresh();

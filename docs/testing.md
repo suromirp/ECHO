@@ -630,6 +630,11 @@ the actual test suite in the same commit as the fix.
   shows its Worth checking observation once, as passed on unchanged.
 - `helper.spec.js` also covers "⇉ Side by side" (both messages as columns,
   sent twice still one pair) and "Tick the N with an error" in the Inbox.
+  And a support ticket: "Open message" finds the exact message ID in the
+  Outbox and opens it in a new tab; "To ECHO" finds it in the Inbox after
+  the Outbox (the subject says "sent to") and sends it from a hidden
+  frame. The test's Tampermonkey stand-in stores in localStorage, so a
+  new tab or frame on the portal sees what is already stored.
 - `desadv/ean-eleven-digits.edi` — an 11-digit EAN on a line. One
   "EAN with an unusual number of digits" finding in Quick check.
 - `transus/validation-report.pdf` (made by `make-validation-report.py`

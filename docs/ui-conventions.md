@@ -454,6 +454,18 @@ lists them together. The icon names come from the portal's "Select
 message" list; that list itself is not used, because clicking a row there
 selects the message for a Test.
 
+## A support ticket's message (helper)
+
+A Transus support ticket names its message only in the subject ("Order-
+message with ID … sent to …"); the portal gives no link to it. Next to
+"Back" the helper adds "↩ Open message <ID>" (a new tab, the ticket stays
+open) and "➜ To ECHO" (a hidden frame, the ticket stays on screen). Both
+search the Outbox and Inbox by that message ID (the portal's search box
+takes a message ID in both lists), "sent to" the Outbox first, else the
+Inbox first, and pick the row whose Message ID is exactly that number.
+Not in either list: a calm note (Transus keeps messages 90 days, tickets
+a year). Nothing on the ticket page is clicked.
+
 ## Package list and watched download folder
 
 Downloading each message package and importing it by hand is the slow
