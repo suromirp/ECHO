@@ -1055,3 +1055,25 @@ test('a GLN with a check digit that does not match is a Message check in both mo
   await runQuickFixture(page, path.join(FIX, 'normal-accepted.edi'));
   await expect(page.locator('#quickOverview')).not.toContainText('GLN check digit');
 });
+
+// ANSI X12 855 (Purchase Order Acknowledgment), read as an ORDRSP. One
+// interchange with two 855s for two orders; bol's ORDRSP is for the second.
+test('an X12 855 is read as an ORDRSP and paired with bol output on the order', async ({ page }) => {
+  const sup = path.join(FIX, 'x12-855.sup.x12');
+  await openApp(page);
+  await runCompareFixtures(page, sup, path.join(FIX, 'x12-855.bol.edi'));
+  await expect(page.locator('#compareStatus')).toContainText('Comparison ready');
+  const buckets = await findingsByCategory(page);
+  expect(buckets.diff.join(' ')).not.toMatch(/differ|missing/i);
+  await expect(page.locator('#results')).toContainText('X12');
+  await expect(page.locator('#results')).toContainText('8712345620059');
+  await expect(page.locator('.hdr-fields .src', { hasText: 'BAK' }).first()).toBeAttached();
+
+  await openApp(page);
+  await runQuickFixture(page, sup);
+  const ov = page.locator('#quickOverview');
+  await expect(ov).toContainText('2 separate messages');
+  await expect(ov).toContainText('PO47101');
+  await expect(ov).toContainText('X12');
+  await expect(page.locator('#quickOutput')).toContainText('BAK*00*AC*PO47101');
+});

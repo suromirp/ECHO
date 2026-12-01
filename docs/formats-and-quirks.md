@@ -463,6 +463,38 @@ line item), `ORSSUM` (totals). No quotes, no `UNB`/`UNH`, no `'`.
   one Good-to-know note says so. Without this, a message that matched on
   every value read as a transformation difference on every line.
 
+## ANSI X12 855 (read as an ORDRSP)
+
+A supplier sent its order confirmations as ANSI X12, the US EDI standard:
+`ISA`/`GS`/`ST` envelopes, `*` between elements, `~` after each segment.
+ECHO used to say "No lines could be read from the supplier file". Only the
+855 (Purchase Order Acknowledgment) is read (`parseFactsX12`); an 856 or
+810 is not, so a file with one is still shown as text only.
+
+- **Delimiters** come from the fixed-width `ISA` segment: element
+  separator at position 3, component separator at 104, segment terminator
+  at 105 (`x12Delims`). `detectDelims` uses them, so the original-message
+  view splits X12 the same way.
+- **One interchange, several orders.** The real file held two 855s (two
+  `ST`…`SE` sets) for two orders. Transus made one ORDRSP per order, and
+  each package carried the whole supplier file. Each set is its own facts
+  object, so Compare pairs bol's ORDRSP with the right one on document
+  number, as for a multi-UNH EDIFACT file.
+- **Confirmed field by field** against bol's ORDRSP for all 18 lines of
+  that order: `BAK03` = `RFF+ON` (and BGM), `BAK04` = `DTM+137` (YYMMDD in
+  version 003060), `PO1` qualifier `EN` = the EAN, `PO104` = `PRI+AAA`,
+  `ACK02` = `QTY+12`, `PO102` = the ordered quantity. `BAK02` `AC` came out
+  as BGM function 4 and `ACK01` `AC` as LIN action 5. bol numbered its
+  LINs 1, 2, 3 in `PO1` order; `PO101` is an assigned id, not the position.
+  ECHO shows `PO101` as the line number and matches lines on EAN.
+- **Left unread on purpose**: other `ACK01` status codes (a line with one
+  marks the message as one whose actions are not compared), the header
+  `DTM*175` (bol's `DTM+67` and `DTM+506` did not come from it), and ACK
+  dates other than `067` (current schedule delivery, read as `DTM+67`).
+- The `ISA` sender is an id under qualifier `ZZ`, not a GLN, so the GLN
+  checks leave it alone. bol's own `NAD` parties come from Transus, so a
+  GLN only on bol's side is "one side only" in the header table.
+
 ## `detectMsgType` bare-substring trap
 
 Matching on a literal tag-name substring without a tag-boundary anchor

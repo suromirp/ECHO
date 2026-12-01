@@ -463,6 +463,10 @@ actual test fixtures, don't just keep this list as prose:
   passing UNB sender) is one Message check in both modes that names the
   UNB value, without the "Sent from a different GLN" note. Every other
   fixture's GLNs carry a matching check digit, so they stay quiet.
+- **ORDRSP, X12**: `x12-855.sup.x12` (two 855s in one interchange, one
+  line with `ACK*IR`) against `x12-855.bol.edi` (bol's ORDRSP for the
+  second order) pairs on document number with no difference; Quick check
+  shows both messages and the X12 segments.
 - **Transus "Unknown"**: `tests/fixtures/zip/unknown-type.zip`
   (`Unknown/attachment.txt`) with the reason "does not have the expected
   format" shows the note that ECHO could read it, as an ORDRSP.

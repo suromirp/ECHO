@@ -838,7 +838,7 @@
       <div class="zip-drop" id="quickDrop">
         <svg class="ic drop-ic" aria-hidden="true"><use href="#i-doc"/></svg><div class="t">Drop a message here</div>
         <div class="h">One EDIFACT or XML file. Click to browse.</div>
-        <input type="file" id="quickFileInput" accept=".txt,.edi,.dat,.edifact,.xml,.pdf" class="hidden">
+        <input type="file" id="quickFileInput" accept=".txt,.edi,.dat,.edifact,.xml,.x12,.pdf" class="hidden">
       </div>
       <div class="sep-or">or paste the text</div>
       <textarea id="quickInput" aria-label="Paste an EDIFACT or XML message" placeholder="UNB+UNOC:3+... or &lt;?xml ..."></textarea>
@@ -1027,7 +1027,7 @@
       <div class="actions sx-actions">
         <button class="btn ghost hidden" id="sxPairBtn" type="button" title="Puts the two messages that are open in Compare next to each other">Show the pair from Compare</button>
         <button class="btn ghost" id="sxPasteBtn" type="button" title="You can also press Ctrl+V anywhere on this tab">Paste a message</button>
-        <span class="btn filebtn" title="One or more EDIFACT or XML files">Open files…<input type="file" id="sxFileInput" accept=".txt,.edi,.dat,.edifact,.xml" multiple></span>
+        <span class="btn filebtn" title="One or more EDIFACT or XML files">Open files…<input type="file" id="sxFileInput" accept=".txt,.edi,.dat,.edifact,.xml,.x12" multiple></span>
         <button class="btn ghost hidden" id="sxClearBtn" type="button">Clear all</button>
       </div>
       <div class="sx-paste hidden" id="sxPasteBox">
@@ -1112,6 +1112,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 function detectDelims(raw){
   const t=raw.replace(/^[\s\uFEFF]+/,'');
   if(t.startsWith('UNA')&&t.length>=9){const c=t.substr(3,6);return {comp:c[0],elem:c[1],rel:c[3],term:c[5]};}
+  const x=x12Delims(t);if(x)return x;
   return {comp:':',elem:'+',rel:'?',term:"'"};
 }
 function splitSegments(raw){
@@ -2057,6 +2058,97 @@ function parseFactsTabOrdrsp(raw){
   return f;
 }
 
+/* ANSI X12, the US EDI standard (ISA/GS/ST envelopes, "*" and "~").
+   Only the 855 Purchase Order Acknowledgment is read, as an ORDRSP. Seen
+   once, from a supplier whose interchange held two 855s for two orders;
+   Transus made one ORDRSP per order. Every line of the 855 for the order
+   in the package matched bol's ORDRSP field by field: EAN (PO1 qualifier
+   EN), quantity (ACK02 = QTY+12), unit price (PO104 = PRI+AAA) and order
+   number (BAK03 = RFF+ON and BGM). BAK02 "AC" came out as BGM function 4,
+   ACK01 "AC" as LIN action 5.
+   The ISA segment has a fixed width: element separator at position 3,
+   component separator at 104, segment terminator at 105.
+   Left unread on purpose, because one message can't settle them: other
+   ACK01 status codes (their action number in bol's output is unconfirmed;
+   a line with one marks the message as one whose actions aren't compared),
+   DTM*175 in the header (bol's dates came from elsewhere), and the ACK
+   date pairs other than 067 (current schedule delivery = DTM+67). */
+function x12Delims(t){
+  if(!/^ISA/.test(t)||t.length<106)return null;
+  const elem=t[3],comp=t[104],term=t[105];
+  if(!elem||!term||/[A-Za-z0-9 ]/.test(elem+term)||elem===term)return null;
+  return {comp:comp&&comp!==elem&&comp!==term?comp:'>',elem,rel:null,term};
+}
+function isX12(raw){return !!x12Delims(String(raw||'').replace(/^[\s﻿]+/,''));}
+const X12_ACK_ACCEPTED=new Set(['AC','IA']);
+function x12Date(v){
+  const s=String(v||'').trim();
+  if(/^\d{8}$/.test(s))return s;
+  if(/^\d{6}$/.test(s))return '20'+s;
+  return s||null;
+}
+function x12Segments(raw){
+  const t=String(raw||'').replace(/^[\s﻿]+/,'');
+  const d=x12Delims(t);if(!d)return {segs:[],d:null};
+  const segs=t.split(d.term).map(x=>x.replace(/^[\r\n\s]+|[\r\n\s]+$/g,'')).filter(Boolean).map(x=>x.split(d.elem));
+  return {segs,d};
+}
+function x12MsgType(raw){
+  const st=x12Segments(raw).segs.find(e=>e[0]==='ST');
+  return st&&st[1]==='855'?'ORDRSP':null;
+}
+function parseFactsX12(raw){
+  const {segs,d}=x12Segments(raw);
+  const isa=segs.find(e=>e[0]==='ISA')||[];
+  const v=x=>(x||'').trim()||null;
+  const unb=isa.length?{sender:v(isa[6]),senderQual:v(isa[5]),recipient:v(isa[8]),recipientQual:v(isa[7]),controlRef:v(isa[13]),test:v(isa[15])==='T'}:null;
+  const out=[];let f=null,line=null;
+  const start=()=>{f={format:'X12',msgType:null,bgmFunc:null,lines:[],ssccs:[],docNumber:null,docDate:null,parties:{},
+    arrivalDate:null,despatchDate:null,deliveryNoteRefs:[],headerDtm:{},orderRefsHeader:new Set(),blankLinCount:0,unb,
+    headerSrc:{'Document number':'BAK','Order':'BAK','Document date':'BAK','Supplier GLN':'N1','Buyer GLN':'N1','Delivery address GLN':'N1','Sent by':'ISA'}};line=null;out.push(f);};
+  segs.forEach(e=>{
+    const tag=e[0];
+    if(tag==='ST'){start();f.msgType=e[1]==='855'?'ORDRSP':null;f.x12Set=e[1]||null;return;}
+    if(!f)return;
+    if(tag==='BAK'){
+      if(e[3])f.orderRefsHeader.add(e[3].trim());
+      f.docNumber=v(e[8])||v(e[3]);
+      const dt=x12Date(e[4]);if(dt){f.docDate=dt;f.headerDtm['137']=dt;}
+      f.bgmFunc=e[2]==='AC'?'4':null;
+      f.x12AckType=v(e[2]);
+    }else if(tag==='N1'){
+      const role={BY:'BY',ST:'DP',SU:'SU',SE:'SU',VN:'SU'}[e[1]];
+      if(role&&!f.parties[role])f.parties[role]={gln:e[3]==='UL'?v(e[4]):null,name:v(e[2]),vat:null};
+    }else if(tag==='PO1'){
+      const ids={};for(let i=6;i+1<e.length;i+=2)if(e[i]&&e[i+1]&&!ids[e[i]])ids[e[i]]=e[i+1].trim();
+      const g=ids.EN||ids.UP||'',zero=!!g&&/^0+$/.test(g);
+      line={lineNo:v(e[1])||String(f.lines.length+1),action:null,gtin:zero?'':g,gtinZeroed:zero,qty:{},dtm:{},orders:new Set(),
+        art:ids.VN||ids.VP||null,netPrice:num(e[4]),desc:null,x12Acks:[]};
+      if(v(e[2]))line.qty['21']=String(num(e[2]));
+      f.lines.push(line);
+    }else if(tag==='PID'&&line){
+      if(!line.desc&&v(e[5]))line.desc=v(e[5]);
+    }else if(tag==='ACK'&&line){
+      line.x12Acks.push({code:v(e[1]),qty:num(e[2])});
+      if(e[4]==='067'&&v(e[5]))line.dtm['67']=x12Date(e[5]);
+    }else if(tag==='SE'){line=null;}
+  });
+  out.forEach(m=>{
+    m.lines.forEach(l=>{
+      const acks=l.x12Acks;
+      if(acks.length&&acks.every(a=>X12_ACK_ACCEPTED.has(a.code))){
+        l.action='5';
+        l.qty['12']=String(acks.reduce((s,a)=>s+(a.qty||0),0));
+      }else m.noActionField=true;
+      m.orderRefsHeader.forEach(o=>l.orders.add(o));
+    });
+    if(m.docDate)m.docDate=normDate(m.docDate);
+    // The original-message view shows the whole interchange, as for EDIFACT.
+    m.segs=segs.map(e=>e.join(d.elem));m.delims=d;
+  });
+  return out;
+}
+
 /* Dispatches the "ENV"-prefixed CSV family to the right parser by peeking
    at the HDR record's own document-type field — 351 (DESADV) vs 231
    (ORDRSP), mirroring the codes EDIFACT's own BGM segment uses for the
@@ -2510,6 +2602,10 @@ function parseFactsList(raw){
   const head=raw.replace(/^[\s\uFEFF]+/,'');
   if(isXmlText(raw)) return parseFactsTransusXmlList(raw);
   if(isTabRecords(head)) return [parseFactsTabOrdrsp(raw)];
+  if(isX12(head)){
+    const l=parseFactsX12(raw);
+    return l.length?l:[{format:'X12',msgType:null,bgmFunc:null,lines:[],ssccs:[],docNumber:null,docDate:null,parties:{},arrivalDate:null,despatchDate:null,deliveryNoteRefs:[],headerDtm:{},orderRefsHeader:new Set(),blankLinCount:0}];
+  }
   if(/^"ENV"/.test(head)) return [parseFactsCsv(raw)];
   const chunks=splitEdifactMessages(raw);
   if(chunks.length<=1)return [parseFactsEdifact(raw)];
@@ -6301,6 +6397,7 @@ function detectMsgType(raw){
   if(!raw||!raw.trim())return null;
   raw=segmentXmlToEdifact(raw);
   if(isTabRecords(raw))return 'ORDRSP';
+  if(isX12(raw))return x12MsgType(raw);
   if(/^"ENV"/.test(raw.replace(/^[\s﻿]+/,''))){
     const rows=raw.split(/\r?\n/).map(r=>r.trim()).filter(Boolean).map(splitCsvRow);
     const hdr=rows.find(r=>r[0]==='HDR');
