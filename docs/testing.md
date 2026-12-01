@@ -602,3 +602,8 @@ the actual test suite in the same commit as the fix.
   0. Summary carries the "Test message" tag, the placeholder is a note, and
   the 0 lines are one finding (no separate "Action 2 with cancelled
   quantity 0"), in both modes.
+- `desadv/eudr-references.sup.edi` / `.bol.edi` — RFF+DDR and RFF+DDV
+  (EUDR due diligence references) on two lines; bol's output drops one
+  line's pair. One Transformation difference listing only the dropped
+  values, plus a Good to know note (shown once when both sides match),
+  and the same note in Quick check.

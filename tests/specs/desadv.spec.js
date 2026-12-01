@@ -1539,3 +1539,31 @@ test('header fields missing from bol\'s output are one Transformation difference
   const same = await findingsByCategory(page);
   expect(same.diff.some(t => t.includes('not in bol'))).toBe(false);
 });
+
+// EUDR due diligence references (RFF+DDR / RFF+DDV) under each LIN: shown
+// as Good to know in both modes; one Transformation difference listing the
+// ones bol's output doesn't carry.
+test('EUDR references are shown, and the ones bol\'s output drops are one difference', async ({ page }) => {
+  await openApp(page);
+  await runCompareFixtures(page, path.join(FIX, 'eudr-references.sup.edi'), path.join(FIX, 'eudr-references.bol.edi'));
+  const buckets = await findingsByCategory(page);
+  const lost = buckets.diff.filter(t => t.includes("EUDR references not in bol's output"));
+  expect(lost).toHaveLength(1);
+  expect(lost[0]).toContain('EUDRREF00002EU');
+  expect(lost[0]).toContain('VERIF-0000000002');
+  expect(lost[0]).not.toContain('EUDRREF00001EU');
+  expect(buckets.info.some(t => t.includes('EUDR references on 2 lines'))).toBe(true);
+
+  // Same file on both sides: nothing lost, shown once.
+  await openApp(page);
+  const f = path.join(FIX, 'eudr-references.sup.edi');
+  await runCompareFixtures(page, f, f);
+  const same = await findingsByCategory(page);
+  expect(same.diff.some(t => t.includes('EUDR'))).toBe(false);
+  expect(same.info.filter(t => t.includes('EUDR references on 2 lines'))).toHaveLength(1);
+
+  await openApp(page);
+  await runQuickFixture(page, f);
+  await expect(page.locator('#quickOverview')).toContainText('EUDR references on 2 lines');
+  await expect(page.locator('#quickOverview')).toContainText('VERIF-0000000001');
+});

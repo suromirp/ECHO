@@ -1725,6 +1725,9 @@ function parseFactsEdifact(raw){
       if(c[0]==='ON'&&c[1]){if(cur)cur.orders.add(c[1]);else f.orderRefsHeader.add(c[1]);}
       else if((c[0]==='DQ'||c[0]==='AAS')&&c[1]&&!cur){if(!f.deliveryNoteRefs.includes(c[1])){f.deliveryNoteRefs.push(c[1]);if(!f.deliveryNoteQual)f.deliveryNoteQual=c[0];}}
       else if(c[0]==='VA'&&c[1]&&lastParty&&f.parties[lastParty])f.parties[lastParty].vat=c[1];
+      // EUDR due diligence references (RFF+DDR / RFF+DDV), per LIN in
+      // bol's DESADV; kept per line, a header one on the message.
+      else if((c[0]==='DDR'||c[0]==='DDV')&&c[1]){const o=cur?(cur.eudr=cur.eudr||{}):(f.eudrHeader=f.eudrHeader||{});const a=o[c[0]]=o[c[0]]||[];if(!a.includes(c[1]))a.push(c[1]);}
       // Bill of lading number — per bol's own implementation guide (not
       // generic EDIFACT semantics), this is the number that must be unique
       // per shipment and appear on the physical package. Header-level only,
@@ -4571,6 +4574,32 @@ function checkInvoiceAgainstOrder(inv,orderRef,label,add,jumpCall){
   const over=[...msg.keys()].filter(g=>idx.has(g)&&msg.get(g).qty>idx.get(g).qty+1e-9);
   if(over.length)add('warn',fkey('inv-more-than-ordered')+`${pre}<strong>Invoiced more than ordered</strong> on ${over.length} item${over.length===1?'':'s'}. `+list(over.map(g=>tag(msg.get(g).gtin,`${msg.get(g).gtin} · ${fmtQty(msg.get(g).qty)} invoiced, ${fmtQty(idx.get(g).qty)} ordered`)))+moreInfo(`The invoiced quantity is higher than the quantity in the order you added. Sometimes a unit difference (boxes vs pieces), sometimes an over-delivery. Worth checking which quantity is meant.`),'message');
 }
+/* EUDR due diligence references on a despatch advice: RFF+DDR (due
+   diligence reference number) and RFF+DDV (due diligence verification
+   number), optional, under each LIN. Read from EDIFACT only: the XML
+   dialects' field for them hasn't been seen yet. */
+function eudrRefs(facts){
+  const out=[];
+  const take=(o,line)=>{if(o)['DDR','DDV'].forEach(q=>(o[q]||[]).forEach(v=>out.push({q,v,line})));};
+  take(facts.eudrHeader,null);
+  (facts.lines||[]).forEach(l=>take(l.eudr,l));
+  return out;
+}
+function checkEudrRefs(facts,label,add,jumpCall){
+  const refs=eudrRefs(facts);if(!refs.length)return;
+  const n=new Set(refs.filter(r=>r.line).map(r=>r.line)).size;
+  const vals=[...new Set(refs.map(r=>r.v))];
+  add('info',fkey('eudr-refs')+`${label?label+' — ':''}<strong>EUDR references</strong>${n?` on ${n} line${n===1?'':'s'}`:''} <span class="seg">(RFF+DDR / RFF+DDV)</span>`+valueTagsHtml(vals,jumpCall,'references')+moreInfo(`Due diligence reference numbers (RFF+DDR) and verification numbers (RFF+DDV) for the EU Deforestation Regulation (EUDR), per line. Optional in bol's despatch advice.`),'info');
+}
+/* EUDR references the supplier sends that bol's output doesn't carry. Only
+   when bol's output is EDIFACT, where they have their own segment. */
+function compareEudrLoss(sup,bol,add){
+  if(bol.format!=='EDIFACT')return;
+  const have=new Set(eudrRefs(bol).map(r=>r.q+'|'+r.v));
+  const lost=[...new Set(eudrRefs(sup).filter(r=>!have.has(r.q+'|'+r.v)).map(r=>r.v))];
+  if(!lost.length)return;
+  add('warn',fkey('eudr-lost')+`<strong>EUDR reference${lost.length===1?'':'s'} not in bol's output</strong> <span class="seg">(RFF+DDR / RFF+DDV)</span>`+valueTagsHtml(lost,factsJump('sup'),'references')+moreInfo(`The supplier message states ${lost.length===1?'this due diligence reference':'these due diligence references'} for the EU Deforestation Regulation; bol's output doesn't carry ${lost.length===1?'it':'them'} on any line. Worth asking Transus whether the data source passes RFF+DDR / RFF+DDV on.`),'diff',lost.length);
+}
 function perSideOnce(add,sup,bol,run,jumpFor){
   const cap=(facts,label,side)=>{const out=[];run(facts,label,(...a)=>out.push(a),jumpFor(side));return out;};
   const s=cap(sup,'Supplier','sup'),b=cap(bol,'Bol','bol');
@@ -4844,6 +4873,8 @@ function compare(bol,sup){
     perSideOnce(add,sup,bol,checkArrivalFarAhead,factsJump);
     perSideOnce(add,sup,bol,checkArrivalIsDespatchDay,factsJump);
     compareDesadvDates(sup,bol,add);
+    compareEudrLoss(sup,bol,add);
+    perSideOnce(add,sup,bol,checkEudrRefs,factsJump);
     perSideOnce(add,sup,bol,checkPackingRefNearMatch,factsJump);
     perSideOnce(add,sup,bol,checkRepeatedDeliveryItem,factsJump);
     // The SSCC-length observation on SSCCs the PAC finding already lists
@@ -8173,6 +8204,7 @@ function factsOverviewHtml(facts){
     checkArrivalIsDespatchDay(facts,'',qcAdd);
     checkPackingRefNearMatch(facts,'',qcAdd,jumpCall);
     checkRepeatedDeliveryItem(facts,'',qcAdd,jumpCall);
+    checkEudrRefs(facts,'',qcAdd,jumpCall);
     const pacCovered=checkMissingPacWithSscc(facts,'This message',qcAdd,jumpCall);
     checkSsccLength(facts,'This message',qcAdd,jumpCall,pacCovered);
   }else if(type==='ORDRSP'){

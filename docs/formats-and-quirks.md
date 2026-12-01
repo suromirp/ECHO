@@ -546,6 +546,19 @@ Files are decoded from their raw bytes (`decodeFileBytes`), never with
   re-save) decodes as UTF-8, and `DOMParser` ignores the declaration once
   the text is a string.
 
+## EUDR references in DESADV (RFF+DDR / RFF+DDV)
+
+Transus added two optional RFF qualifiers under each LIN to bol's DESADV
+data sources: `RFF+DDR` (EUDR due diligence reference number) and
+`RFF+DDV` (due diligence verification number). Known so far only from
+Transus's announcement with a made-up example, not from a real message.
+ECHO reads them per line from EDIFACT only (`eudrRefs`), shows them as a
+Good to know note in both modes (`checkEudrRefs`), and in Compare lists
+values the supplier sends that bol's EDIFACT output doesn't carry on any
+line (`compareEudrLoss`, a Transformation difference: it needs both
+messages). The XML dialects' field for them isn't known yet; check the
+raw XML when a real one arrives.
+
 ## Confirmed EDIFACT / qualifier-code quirks (real production data)
 
 - **An all-zeros EAN (`LIN+1++0000000000000:EN`) in bol's DESADV output**
