@@ -559,6 +559,16 @@ line (`compareEudrLoss`, a Transformation difference: it needs both
 messages). The XML dialects' field for them isn't known yet; check the
 raw XML when a real one arrives.
 
+## EANs with an unusual number of digits
+
+A real DESADV carried 11-digit EANs (a leading digit lost) and Transus
+refused it: "is not a valid GTIN. The value must have a length of 8, 12,
+13 of 14 digits." The GS1 check-digit check skips such lengths, so ECHO
+said nothing. `eanLengthFinding` now flags numeric codes of 6 or more
+digits that aren't 8, 12, 13 or 14 long (all zeros skipped), as one
+grouped Message check in both modes, worded as observed ("N digits"),
+never as invalid.
+
 ## Confirmed EDIFACT / qualifier-code quirks (real production data)
 
 - **An all-zeros EAN (`LIN+1++0000000000000:EN`) in bol's DESADV output**

@@ -2759,6 +2759,18 @@ function gs1CheckDigitFinding(bad,jumpCall){
   const keys=[...new Set(bad.map(b=>b.kind==='SSCC'?'sscc-check-digit':'ean-check-digit'))];
   return fkey(...keys)+`<strong>Check digit doesn't match</strong> on ${n} code${n===1?'':'s'}. <ul class="wc-affected" style="margin-top:7px;">${tags}</ul>`+moreInfo(`Under the GS1 standard the last digit of an EAN/GTIN and of an SSCC is a check digit calculated from the other digits. For ${n===1?'this code':'these codes'} it doesn't match, which usually means a typo or a digit dropped or swapped somewhere upstream. A scanner or receiving system can reject such a code or match it to nothing.`);
 }
+/* An EAN that is all digits but not of a GS1 length (8, 12, 13 or 14).
+   The check-digit test skips those, so a real DESADV with an 11-digit EAN
+   on a line read as "Nothing unusual found" while Transus's validation
+   refused it ("is not a valid GTIN. The value must have a length of 8,
+   12, 13 or 14 digits"). Both modes, every message type (parity rule). */
+function eanLengthFinding(gtins,jumpCall){
+  const bad=[...new Set((gtins||[]).filter(g=>g&&/^\d+$/.test(g)&&g.length>=6&&![8,12,13,14].includes(g.length)&&!/^0+$/.test(g)))];
+  if(!bad.length)return null;
+  const n=bad.length;
+  return fkey('ean-length')+`<strong>EAN with an unusual number of digits</strong> on ${n} code${n===1?'':'s'}`+valueTagsHtml(bad.map(b=>b),jumpCall,'EANs').replace(/(<span class="clickable-val"[^>]*>)([^<]+)/g,(m,a,v)=>`${a}${v} <span class="dim">(${v.length} digits)</span>`)+moreInfo(`A GS1 EAN/GTIN has 8, 12, 13 or 14 digits. ${n===1?'This one has':'These have'} a different number, which often means a leading digit was dropped. Transus's validation refuses such a value ("is not a valid GTIN"), and the message then doesn't reach bol.`);
+}
+function factsEanLengthFinding(facts,jumpCall){return eanLengthFinding(facts.lines.map(l=>l.gtin),jumpCall);}
 function factsGs1Finding(facts,jumpCall){
   return gs1CheckDigitFinding(gs1CheckDigitIssues(facts.lines.map(l=>l.gtin),(facts.pallets||[]).map(p=>p.sscc).concat(facts.ssccs||[])),jumpCall);
 }
@@ -4966,6 +4978,7 @@ function compare(bol,sup){
     perSideOnce(add,sup,bol,checkGlnNotNumeric,factsJump);
     perSideOnce(add,sup,bol,checkTestValues,factsJump);
     perSideOnce(add,sup,bol,(f,label,a,j)=>{const t=factsGs1Finding(f,j);if(t)a('warn',`${label} — ${t}`,'message');},factsJump);
+    perSideOnce(add,sup,bol,(f,label,a,j)=>{const t=factsEanLengthFinding(f,j);if(t)a('warn',`${label} — ${t}`,'message');},factsJump);
     const bolZeroExplained=compareZeroGtin(sup,bol,add);
     if(!bolZeroExplained.size)perSideOnce(add,sup,bol,checkZeroGtin,factsJump);
     else{checkZeroGtin(sup,'Supplier',add,factsJump('sup'));checkZeroGtin(bol,'Bol',add,factsJump('bol'),bolZeroExplained);}
@@ -5061,6 +5074,7 @@ function compare(bol,sup){
     perSideOnce(add,sup,bol,checkDtmDuplicateQualifier,factsJump);
     perSideOnce(add,sup,bol,checkZeroGtin,factsJump);
     perSideOnce(add,sup,bol,(f,label,a,j)=>{const t=factsGs1Finding(f,j);if(t)a('warn',`${label} — ${t}`,'message');},factsJump);
+    perSideOnce(add,sup,bol,(f,label,a,j)=>{const t=factsEanLengthFinding(f,j);if(t)a('warn',`${label} — ${t}`,'message');},factsJump);
     const tagList=(items,what)=>{
       const lis=items.map(d=>`<li><span class="clickable-val" onclick="jumpToFactsSource('both',${jsQuote(d.jump)})">${esc(d.label)}: ${esc(d.bol)} → ${esc(d.sup)}</span></li>`).join('');
       const ul=`<ul class="wc-affected" style="margin-top:7px;">${lis}</ul>`;
@@ -6926,6 +6940,7 @@ function compareInvoice(sup,bol){
     }
   }
   perSideOnce(add,sup,bol,(f,label,a,j)=>{const t=gs1CheckDigitFinding(gs1CheckDigitIssues(f.lines.map(l=>l.gtin),[]),j);if(t)a('warn',`${label} — ${t}`,'message');},invJump);
+  perSideOnce(add,sup,bol,(f,label,a,j)=>{const t=eanLengthFinding(f.lines.map(l=>l.gtin),j);if(t)a('warn',`${label} — ${t}`,'message');},invJump);
   // Credit note without a reference to the original invoice: per side
   // only when the supplier didn't send one either.
   {
@@ -7615,11 +7630,11 @@ const ERROR_CATALOGUE=[
     keys:['blank-lin','no-identifier','format-unknown'],
     elsewhere:'check the delivered file: an empty or cut-off message gives the same error.'},
   {id:'invalid-ean',label:'EAN code not accepted',
-    match:[/invalid (?:ean|gtin)(?: code)?/,/(?:ean|gtin) code not accepted/],
+    match:[/invalid (?:ean|gtin)(?: code)?/,/(?:ean|gtin) code not accepted/,/is not a valid gtin/],
     types:['DESADV'],
     meaning:"An EAN in the despatch advice isn't a usable EAN: empty, all zeros, a digit too many or too few, or a check digit that doesn't match.",
     where:'The item EAN per line: <span class="seg">LIN</span> (XML: GTIN).',
-    keys:['ean-zeroed','ean-zeroed-in-output','ean-check-digit','no-identifier','blank-lin'],
+    keys:['ean-zeroed','ean-zeroed-in-output','ean-check-digit','ean-length','no-identifier','blank-lin'],
     elsewhere:'check the EANs in the delivered file against the order.'},
   {id:'invalid-quantity',label:'Quantity not accepted or negative',
     match:[/invalid quantity/,/quantity not accepted/,/quantity is (?:negative|missing|invalid)/],
@@ -7724,13 +7739,20 @@ function errPickMount(mode,slot,opts){
   setTimeout(()=>{
     if(errPick[mode]!==st)return;
     errMayTag(mode);
-    if(!pm.reason||!matchErrorText(pm.reason))return;
-    const box=document.getElementById('errPick-'+mode),inp=document.getElementById('errPickTxt-'+mode);
-    if(!box||!inp||inp.value)return;
-    st.open=true;box.classList.add('open');
-    inp.value=pm.reason;
-    errPickTyped(mode,true);
+    errAutoPick(mode,pm);
   },0);
+}
+/* The error Transus gave goes into the error bar by itself when ECHO knows
+   it: the reason next to the status, else the first validation error. */
+function errAutoPick(mode,pm){
+  const st=errPick[mode];if(!st)return;
+  const text=[pm.reason,...(pm.validation||[]).map(e=>e.message)].find(t=>t&&matchErrorText(t));
+  if(!text)return;
+  const box=document.getElementById('errPick-'+mode),inp=document.getElementById('errPickTxt-'+mode);
+  if(!box||!inp||inp.value)return;
+  st.open=true;box.classList.add('open');
+  inp.value=text;
+  errPickTyped(mode,true);
 }
 /* Transus's own validation report (the PDF behind "Download validation
    report" on a message page): the errors Transus found when it read the
@@ -7758,7 +7780,7 @@ function txValidationHtml(pm,st){
 function txValidationRefresh(name){
   ['compare','quick'].forEach(mode=>{
     const box=document.querySelector(`.tx-val-box[data-mode="${mode}"]`);
-    if(box&&pkgOnScreen(mode)===name)box.innerHTML=txValidationHtml(pkgMeta[name]||{},errPick[mode]);
+    if(box&&pkgOnScreen(mode)===name){box.innerHTML=txValidationHtml(pkgMeta[name]||{},errPick[mode]);errAutoPick(mode,pkgMeta[name]||{});}
   });
 }
 /* Reads the text out of the validation report PDF. Transus makes it with
@@ -8165,6 +8187,7 @@ function invoiceOverviewHtml(inv,opts={}){
   if(inv.taxRateEncodingMismatch)qcAdd('warn',taxRateEncodingMismatchText());
   illegalTextCharFindings(inv.illegalTextChars,jumpCall).forEach(t=>qcAdd('warn',t));
   {const f=gs1CheckDigitFinding(gs1CheckDigitIssues(inv.lines.map(l=>l.gtin),[]),jumpCall);if(f)qcAdd('warn',f);}
+  {const f=eanLengthFinding(inv.lines.map(l=>l.gtin),jumpCall);if(f)qcAdd('warn',f);}
   // Same all-zeros-EAN and incomplete-order-number checks as ORDRSP/DESADV
   // Quick check and INVOIC Compare (parity rule).
   {
@@ -8361,6 +8384,7 @@ function factsOverviewHtml(facts){
   if(orderState.quick)checkAgainstOrder(facts,orderState.quick,'',qcAdd,jumpCall);
   if(orderState.quick){checkAgainstResponse(facts,orderState.quick,'',qcAdd,jumpCall);responseOrderHint(facts,orderState.quick,'',qcAdd);}
   if(lineChecks){const f=factsGs1Finding(facts,jumpCall);if(f)qcAdd('warn',f);}
+  if(lineChecks){const f=factsEanLengthFinding(facts,jumpCall);if(f)qcAdd('warn',f);}
   // Worth checking first (it goes into the Findings panel as its own group).
   let wcNotices=[];
   if(type==='ORDRSP'||type==='DESADV'){

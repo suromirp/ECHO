@@ -702,3 +702,7 @@ answer page names itself (redirect, frame, window.open; portal only), and
 when that doesn't work either it passes a short note of what came back
 (status, type, size, which download signs the page holds; no message
 data). ECHO shows it as "Fetching it didn't work: …".
+
+The first validation error (or Transus reason) that the error catalogue
+knows goes into the "Got an error message?" bar by itself (`errAutoPick`),
+so the matching finding is tagged without pasting anything.

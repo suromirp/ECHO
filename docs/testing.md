@@ -607,6 +607,8 @@ the actual test suite in the same commit as the fix.
   line's pair. One Transformation difference listing only the dropped
   values, plus a Good to know note (shown once when both sides match),
   and the same note in Quick check.
+- `desadv/ean-eleven-digits.edi` — an 11-digit EAN on a line. One
+  "EAN with an unusual number of digits" finding in Quick check.
 - `transus/validation-report.pdf` (made by `make-validation-report.py`
   next to it, all values invented) — a validation report built like the
   real one: two errors, one wrapped over two lines, header fields last in

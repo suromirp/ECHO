@@ -1567,3 +1567,18 @@ test('EUDR references are shown, and the ones bol\'s output drops are one differ
   await expect(page.locator('#quickOverview')).toContainText('EUDR references on 2 lines');
   await expect(page.locator('#quickOverview')).toContainText('VERIF-0000000001');
 });
+
+// An all-digit EAN that isn't 8, 12, 13 or 14 digits long: Transus's
+// validation refuses it ("is not a valid GTIN"), and the check-digit test
+// skipped it, so a real one read as "Nothing unusual found". Both modes.
+test('an EAN with an unusual number of digits is a message check in both modes', async ({ page }) => {
+  const f = path.join(FIX, 'ean-eleven-digits.edi');
+  await openApp(page);
+  await runQuickFixture(page, f);
+  await expect(page.locator('#quickOverview')).toContainText('EAN with an unusual number of digits');
+  await expect(page.locator('#quickOverview')).toContainText('87123456101 (11 digits)');
+  await openApp(page);
+  await runCompareFixtures(page, f, f);
+  const b = await findingsByCategory(page);
+  expect(b.message.filter(t => t.includes('EAN with an unusual number of digits'))).toHaveLength(1);
+});

@@ -207,6 +207,8 @@ test('helper: a message stopped at validation opens in Quick check with its erro
   await expect(echo.locator('#txNoteQuick .tx-note-status')).toHaveText('Delivery error');
   await expect(echo.locator('#txNoteQuick .tx-val li')).toHaveCount(2);
   await expect(echo.locator('#txNoteQuick .tx-val li').nth(1).locator('.clickable-val')).toHaveText('9600001');
+  // The first validation error ECHO knows goes into the error bar by itself.
+  await expect(echo.locator('#errPickTxt-quick')).toHaveValue(/is not a valid GTIN/);
 });
 
 // Transus names validation errors but no report came along (an older
