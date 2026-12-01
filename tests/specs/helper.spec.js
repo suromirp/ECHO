@@ -200,3 +200,19 @@ test('helper: a message stopped at validation opens in Quick check with its erro
   await expect(echo.locator('#txNoteQuick .tx-val li')).toHaveCount(2);
   await expect(echo.locator('#txNoteQuick .tx-val li').nth(1).locator('.clickable-val')).toHaveText('9600001');
 });
+
+// Transus names validation errors but no report came along (an older
+// helper): ECHO says where the errors are instead of staying silent.
+test('without the report ECHO says where the validation errors are', async ({ page }) => {
+  await openApp(page);
+  await page.evaluate(() => {
+    document.documentElement.dataset.pkgBridgeVersion = '3.9';
+    pkgMeta['Message_ID_100000002.zip'] = { status: 'Delivery error', reason: 'The message could not be delivered due to validation errors. For more information, view the process.' };
+  });
+  await page.locator('#zipInput').setInputFiles(path.join(__dirname, '..', 'fixtures', 'zip', 'Message_ID_100000002.zip'));
+  const val = page.locator('#txNoteQuick .tx-val');
+  await expect(val).toContainText("didn't come with this package");
+  await expect(val).toContainText('Your helper is version 3.9');
+  await page.locator('#quickFileInput').setInputFiles(REPORT);
+  await expect(val.locator('li')).toHaveCount(2);
+});

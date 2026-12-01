@@ -830,7 +830,7 @@
       <div class="zip-drop" id="quickDrop">
         <svg class="ic drop-ic" aria-hidden="true"><use href="#i-doc"/></svg><div class="t">Drop a message here</div>
         <div class="h">One EDIFACT or XML file. Click to browse.</div>
-        <input type="file" id="quickFileInput" accept=".txt,.edi,.dat,.edifact,.xml" class="hidden">
+        <input type="file" id="quickFileInput" accept=".txt,.edi,.dat,.edifact,.xml,.pdf" class="hidden">
       </div>
       <div class="sep-or">or paste the text</div>
       <textarea id="quickInput" aria-label="Paste an EDIFACT or XML message" placeholder="UNB+UNOC:3+... or &lt;?xml ..."></textarea>
@@ -7739,7 +7739,16 @@ function errPickMount(mode,slot,opts){
 function txValidationHtml(pm,st){
   const jump=st&&st.jump,inMsg=v=>(st.raws||[]).some(r=>r&&r.includes(v));
   if(pm.validationPending)return `<div class="tx-val"><span class="tx-note-label">Transus validation</span> <span class="dim">reading the report…</span></div>`;
-  const errs=pm.validation;if(!errs)return '';
+  const errs=pm.validation;
+  if(!errs){
+    // Transus names validation errors but no report came along: say where
+    // to get it instead of staying silent.
+    if(!/validation error/i.test(pm.reason||''))return '';
+    const ver=document.documentElement.dataset.pkgBridgeVersion||'';
+    const old=ver&&ver.split('.').map(Number).reduce((a,n,i)=>a||(i===0?n<3:i===1&&ver.split('.')[0]==='3'&&n<11),false);
+    return `<div class="tx-val"><span class="tx-note-label">Transus validation</span> <span class="dim">The errors are in Transus's validation report, which didn't come with this package.</span>
+      <div class="dim" style="margin-top:4px">${old?`Your helper is version ${esc(ver)}; from 3.11 it brings the report along by itself. <a class="pkg-link" href="https://suromirp.github.io/ECHO/echo-transus.user.js" target="_blank" rel="noopener">Update the helper</a>, then send the message again. `:''}Or click "Download validation report" on the message in Transus and drop the PDF here.</div></div>`;
+  }
   if(!errs.length)return `<div class="tx-val"><span class="tx-note-label">Transus validation</span> <span class="dim">the report lists no errors.</span></div>`;
   const val=t=>String(t).split(/('[^']{1,60}')/).map((p,i)=>i%2&&jump&&inMsg(p.slice(1,-1))?`'<span class="clickable-val" onclick="${jump(p.slice(1,-1))}">${esc(p.slice(1,-1))}</span>'`:esc(p)).join('');
   return `<div class="tx-val"><span class="tx-note-label">Transus validation</span> <span class="dim">${errs.length} error${errs.length===1?'':'s'} in the validation report</span>

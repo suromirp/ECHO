@@ -689,3 +689,9 @@ validation"), with the Transus status and validation errors there too
 (`quickPkg`: the package stays linked while the text in the box is
 unchanged). A report dropped in Quick check goes with that package. Report
 all adds the validation errors under such a package.
+
+When Transus's reason names validation errors but no report came along
+(a helper older than 3.11, or a package downloaded by hand), the Transus
+validation block says so: where the report is in Transus, that it can be
+dropped here, and, for an older helper, that updating it brings the
+report along by itself.
