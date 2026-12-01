@@ -90,6 +90,16 @@ test('Side by side uses the whole width, and a wide screen takes more columns', 
   expect(await page.locator('.app').evaluate(e => e.getBoundingClientRect().width)).toBeLessThanOrEqual(1440);
 });
 
+// A mouse drag in small steps, to a spot just inside the target's left edge.
+async function drag(page, src, dst) {
+  await src.scrollIntoViewIfNeeded();
+  const a = await src.boundingBox(), b = await dst.boundingBox();
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(b.x + 4, b.y + b.height / 2, { steps: 12 });
+  await page.mouse.up();
+}
+
 test('columns and tabs can be dragged into another order; the tab order is kept', async ({ page }) => {
   await openApp(page);
   await page.locator('#tabSideBtn').click();
@@ -101,11 +111,13 @@ test('columns and tabs can be dragged into another order; the tab order is kept'
   await page.locator('#sxPasteAdd').click();
   const kinds = page.locator('#sxCols .sx-kind');
   await expect(kinds).toHaveText(['ORDRSP', 'DESADV']);
-  await page.locator('#sxCols .sx-col').nth(1).locator('.sx-head .sx-kind').dragTo(page.locator('#sxCols .sx-col').nth(0).locator('.sx-head'), { targetPosition: { x: 5, y: 5 } });
+  await drag(page, page.locator('#sxCols .sx-col').nth(1).locator('.sx-head .sx-kind'), page.locator('#sxCols .sx-col').nth(0).locator('.sx-head'));
   await expect(kinds).toHaveText(['DESADV', 'ORDRSP']);
 
   // Side by side dragged before Compare: kept after a reload.
-  await page.locator('#tabSideBtn').dragTo(page.locator('#tabCompareBtn'), { targetPosition: { x: 5, y: 5 } });
+  await drag(page, page.locator('#tabSideBtn'), page.locator('#tabCompareBtn'));
+  // The drag doesn't count as a click on the tab.
+  await expect(page.locator('#tabSideBtn')).toHaveClass(/active/);
   const ids = () => page.locator('.tabs > .tab').evaluateAll(els => els.map(e => e.id));
   expect(await ids()).toEqual(['tabSideBtn', 'tabCompareBtn', 'tabQuickBtn']);
   await page.reload();

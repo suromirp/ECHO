@@ -621,7 +621,8 @@ part of the work, so the ZIP drop zone takes more than one package.
 ## Tab order
 
 The three tabs (Compare, Quick check, Side by side) can be dragged into
-another order with the mouse, or moved with Alt+Shift+arrow on a focused
+another order with the mouse (the same sliding drag as the Side by side
+columns), or moved with Alt+Shift+arrow on a focused
 tab. The order is kept in this browser (`localStorage`, `echo.tabOrder`),
 the same kind of convenience as the Transus language; the swipe when
 switching follows the order on screen.
@@ -633,7 +634,11 @@ messages themselves in columns, nothing checked and nothing concluded
 (so the parity rule does not apply; there is no check here to mirror).
 
 - **Dragging columns**: a column's head can be dragged left or right with
-  the mouse to change the order (`dragSort`); a line marks where it lands.
+  the mouse to change the order (`dragSort`, pointer events). The column
+  follows the mouse and the others slide aside as it passes their middle;
+  it settles into its place when let go. Each column keeps its scroll
+  position (the list follows the page, nothing is redrawn). A drag is not
+  a click, so a dragged tab doesn't also open.
 - **The whole screen.** On this tab the page drops its 1440px limit and
   uses the full width (`.app.wide`).
 - **Up to four columns, more on a wide screen** (`sxMax`: about 380px a

@@ -255,10 +255,11 @@
   .sx-col.bol{border-top-color:var(--tag);}
   .sx-col.plain{border-top-color:var(--border-strong);}
   .sx-head{padding:9px 12px;border-bottom:1px solid var(--border);cursor:grab;}
-  /* Dragging to reorder (columns, tabs): the spot it would land on. */
-  .drag-src{opacity:.45;}
-  .drag-before{box-shadow:inset 3px 0 0 var(--accent);}
-  .drag-after{box-shadow:inset -3px 0 0 var(--accent);}
+  /* Dragging to reorder (columns, tabs): the item follows the mouse, the
+     others slide aside. */
+  .drag-lift{position:relative;z-index:20;transition:none!important;box-shadow:0 10px 28px rgba(0,0,0,.35);cursor:grabbing;}
+  body.dragging,body.dragging *{user-select:none!important;cursor:grabbing!important;}
+  @media (prefers-reduced-motion:reduce){.drag-slide{transition:none!important;}}
   .sx-title{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;min-width:0;}
   .sx-title .sx-name{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
   .sx-kind{flex:none;font-family:var(--mono);font-size:11px;padding:2px 7px;border-radius:999px;border:1px solid var(--border-strong);color:var(--text-dim);}
@@ -1546,43 +1547,65 @@ document.getElementById('quickCopyBtn').addEventListener('click',async()=>{
 });
 
 /* ================= tab switching (Compare = default) ================= */
-/* Reorder by dragging with the mouse: items under container that match
-   sel; onMove(from,to) moves item "from" to index "to" (both in the
-   current order). A drop on the left half of an item goes before it, on
-   the right half after it. */
+/* Reorder by dragging with the mouse: the item under the pointer follows
+   it, and the others slide out of the way as it passes their middle (they
+   are moved in the page right away, then animated from where they were).
+   handleSel is where a drag can start; buttons inside a handle keep their
+   own click. onMove(from,to) is told the result once the item is let go;
+   the page is already in that order by then. */
 function dragSort(container,sel,handleSel,onMove){
-  let from=-1;
-  const items=()=>[...container.querySelectorAll(sel)];
-  const clear=()=>items().forEach(el=>el.classList.remove('drag-before','drag-after','drag-src'));
-  const spot=(e,el)=>{const b=el.getBoundingClientRect();return e.clientX<b.left+b.width/2?'before':'after';};
-  container.addEventListener('dragstart',e=>{
-    const h=e.target.closest&&e.target.closest(handleSel),el=h&&h.closest(sel);
-    if(!el||!container.contains(el)){return;}
-    from=items().indexOf(el);
-    el.classList.add('drag-src');
-    e.dataTransfer.effectAllowed='move';
-    try{e.dataTransfer.setData('text/plain','');}catch(err){/* some browsers want data */}
+  const items=()=>[...container.children].filter(x=>x.matches(sel));
+  let justDragged=false;
+  container.addEventListener('click',ev=>{if(justDragged){ev.stopPropagation();ev.preventDefault();}},true);
+  container.addEventListener('pointerdown',e=>{
+    if(e.button!==0)return;
+    const h=e.target.closest(handleSel),el=h&&h.closest(sel);
+    if(!el||el.parentElement!==container)return;
+    const ctl=e.target.closest('button,input,a,select,label');
+    if(ctl&&ctl!==h&&h.contains(ctl))return;
+    const list=items();if(list.length<2)return;
+    // Side by side on a phone stacks the columns: then the drag goes down.
+    const y=list.some(x=>x.offsetTop!==list[0].offsetTop);
+    const pos=x=>y?x.offsetTop:x.offsetLeft,size=x=>y?x.offsetHeight:x.offsetWidth,pt=ev=>y?ev.clientY:ev.clientX;
+    const from=list.indexOf(el),p0=pt(e),o0=pos(el);
+    let on=false;
+    const slide=(others,before)=>others.forEach(x=>{
+      const d=before.get(x)-pos(x);if(!d)return;
+      x.classList.remove('drag-slide');x.style.transition='none';
+      x.style.transform=y?`translateY(${d}px)`:`translateX(${d}px)`;
+      void x.offsetWidth;
+      x.classList.add('drag-slide');x.style.transition='transform .22s cubic-bezier(.2,.7,.2,1)';x.style.transform='';
+    });
+    const follow=()=>{const d=lastP-p0-(pos(el)-o0);el.style.transform=y?`translateY(${d}px)`:`translateX(${d}px)`;};
+    let lastP=p0;
+    const moveEv=ev=>{
+      lastP=pt(ev);
+      if(!on){if(Math.abs(lastP-p0)<6)return;on=true;el.classList.add('drag-lift');document.body.classList.add('dragging');try{el.setPointerCapture(e.pointerId);}catch(err){}}
+      ev.preventDefault();
+      const others=items().filter(x=>x!==el);
+      const mid=o0+size(el)/2+(lastP-p0);
+      const at=others.filter(x=>pos(x)+size(x)/2<mid).length;
+      if(at!==items().indexOf(el)){
+        const before=new Map(others.map(x=>[x,pos(x)]));
+        container.insertBefore(el,others[at]||null);
+        slide(others,before);
+      }
+      follow();
+    };
+    const upEv=()=>{
+      window.removeEventListener('pointermove',moveEv);window.removeEventListener('pointerup',upEv);window.removeEventListener('pointercancel',upEv);
+      if(!on)return;
+      document.body.classList.remove('dragging');
+      // A click right after a drag is not a click on the item.
+      justDragged=true;setTimeout(()=>{justDragged=false;},0);
+      el.classList.remove('drag-lift');
+      el.style.transition='transform .2s cubic-bezier(.2,.7,.2,1)';el.style.transform='';
+      setTimeout(()=>{el.style.transition='';items().forEach(x=>{x.style.transition='';x.style.transform='';x.classList.remove('drag-slide');});},240);
+      const to=items().indexOf(el);
+      if(to!==from)onMove(from,to);
+    };
+    window.addEventListener('pointermove',moveEv,{passive:false});window.addEventListener('pointerup',upEv);window.addEventListener('pointercancel',upEv);
   });
-  container.addEventListener('dragover',e=>{
-    if(from<0)return;
-    const el=e.target.closest&&e.target.closest(sel);if(!el)return;
-    e.preventDefault();
-    items().forEach(x=>{if(x!==el)x.classList.remove('drag-before','drag-after');});
-    const sp=spot(e,el);
-    el.classList.toggle('drag-before',sp==='before');el.classList.toggle('drag-after',sp==='after');
-  });
-  container.addEventListener('drop',e=>{
-    if(from<0)return;
-    const el=e.target.closest&&e.target.closest(sel);
-    e.preventDefault();
-    if(el){
-      let to=items().indexOf(el)+(spot(e,el)==='after'?1:0);
-      if(to>from)to--;
-      const f=from;from=-1;clear();
-      if(to!==f)onMove(f,to);
-    }
-  });
-  container.addEventListener('dragend',()=>{from=-1;clear();});
 }
 /* The three tabs can be dragged into another order; it is kept in this
    browser only (a convenience, not shared). */
@@ -1590,16 +1613,19 @@ const TAB_IDS={compare:'tabCompareBtn',quick:'tabQuickBtn',side:'tabSideBtn'};
 function tabOrder(){return [...document.querySelectorAll('.tabs > .tab')].map(b=>Object.keys(TAB_IDS).find(k=>TAB_IDS[k]===b.id));}
 (function(){
   const bar=document.querySelector('.tabs');
-  bar.querySelectorAll('.tab').forEach(b=>{b.draggable=true;b.title='Drag to change the order of the tabs';});
+  bar.querySelectorAll('.tab').forEach(b=>{b.title='Drag to change the order of the tabs';});
   let saved=null;try{saved=JSON.parse(localStorage.getItem('echo.tabOrder')||'null');}catch(err){saved=null;}
   if(Array.isArray(saved)&&saved.length===3&&Object.keys(TAB_IDS).every(k=>saved.includes(k)))saved.forEach(k=>bar.appendChild(document.getElementById(TAB_IDS[k])));
-  const move=(f,t)=>{
-    const tabs=[...bar.querySelectorAll('.tab')],el=tabs[f];
-    tabs.splice(f,1);tabs.splice(t,0,el);tabs.forEach(x=>bar.appendChild(x));
+  const keep=()=>{
     showTab.at=tabOrder().indexOf(Object.keys(TAB_IDS).find(k=>document.getElementById(TAB_IDS[k]).classList.contains('active')));
     try{localStorage.setItem('echo.tabOrder',JSON.stringify(tabOrder()));}catch(err){/* not kept */}
   };
-  dragSort(bar,'.tab','.tab',move);
+  const move=(f,t)=>{
+    const tabs=[...bar.querySelectorAll('.tab')],el=tabs[f];
+    tabs.splice(f,1);tabs.splice(t,0,el);tabs.forEach(x=>bar.appendChild(x));
+    keep();
+  };
+  dragSort(bar,'.tab','.tab',keep);
   // Without a mouse: Alt+Shift+arrow moves the focused tab.
   bar.addEventListener('keydown',e=>{
     if(!e.altKey||!e.shiftKey||(e.key!=='ArrowLeft'&&e.key!=='ArrowRight'))return;
@@ -10792,7 +10818,7 @@ function sxRender(){
     const flip=both?`<span class="lang-switch sx-seg" role="group" aria-label="Which message of this package"><button type="button" class="sx-seg-btn${c.side==='sup'?' active':''}" data-side="sup">Original</button><button type="button" class="sx-seg-btn${c.side==='bol'?' active':''}" data-side="bol">bol output</button></span>`
       :(role?`<span class="sx-role">${role}</span>`:'');
     return `<div class="sx-col ${c.plain?'plain':c.side}" data-id="${c.id}">
-      <div class="sx-head" draggable="true" title="Drag to move this column">
+      <div class="sx-head" title="Drag to move this column">
         <div class="sx-title">${kind?`<span class="sx-kind">${esc(kind)}</span>`:''}<span class="sx-name" title="${esc(c.label)}">${esc(c.label)}</span><button type="button" class="sx-x" title="Remove this message" aria-label="Remove this message">×</button></div>
         <div class="sx-tools">${flip}<span class="sx-count" id="sxCount-${c.id}"></span></div>
       </div>
@@ -10815,8 +10841,10 @@ function sxRender(){
 }
 /* A value typed in the find box, or selected in one message, is marked in
    every column; each column scrolls itself to its first hit. */
+// The columns are already in their new place on screen; only the list
+// follows, so each keeps its scroll position.
 dragSort(document.getElementById('sxCols'),'.sx-col','.sx-head',(f,t)=>{
-  const [c]=sx.splice(f,1);sx.splice(t,0,c);sxRender();
+  const [c]=sx.splice(f,1);sx.splice(t,0,c);
 });
 function sxFindRun(){
   const v=document.getElementById('sxFind').value.trim();
