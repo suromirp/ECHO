@@ -610,6 +610,8 @@ the actual test suite in the same commit as the fix.
 - `ordrsp/order-some-lines.edi` — no header RFF+ON, two of three lines
   carry one. One "No order number on some lines" (1 of 3) in both modes;
   `normal-accepted.edi` (header order number) stays quiet.
+- `side.spec.js`: dragging a column head before another swaps them;
+  dragging a tab changes the tab order and a reload keeps it.
 - `helper.spec.js`: a Transus reason repeated per item reads as one line
   with its EANs as tags, and the auto-filled error bar doesn't list them
   again. `ordrsp.spec.js`: `cancelled-line-quantity.edi` against itself

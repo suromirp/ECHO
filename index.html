@@ -254,7 +254,11 @@
   .sx-col{background:var(--panel-2);border:1px solid var(--border);border-top:3px solid var(--elem);border-radius:9px;overflow:hidden;min-width:0;}
   .sx-col.bol{border-top-color:var(--tag);}
   .sx-col.plain{border-top-color:var(--border-strong);}
-  .sx-head{padding:9px 12px;border-bottom:1px solid var(--border);}
+  .sx-head{padding:9px 12px;border-bottom:1px solid var(--border);cursor:grab;}
+  /* Dragging to reorder (columns, tabs): the spot it would land on. */
+  .drag-src{opacity:.45;}
+  .drag-before{box-shadow:inset 3px 0 0 var(--accent);}
+  .drag-after{box-shadow:inset -3px 0 0 var(--accent);}
   .sx-title{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;min-width:0;}
   .sx-title .sx-name{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
   .sx-kind{flex:none;font-family:var(--mono);font-size:11px;padding:2px 7px;border-radius:999px;border:1px solid var(--border-strong);color:var(--text-dim);}
@@ -1542,6 +1546,68 @@ document.getElementById('quickCopyBtn').addEventListener('click',async()=>{
 });
 
 /* ================= tab switching (Compare = default) ================= */
+/* Reorder by dragging with the mouse: items under container that match
+   sel; onMove(from,to) moves item "from" to index "to" (both in the
+   current order). A drop on the left half of an item goes before it, on
+   the right half after it. */
+function dragSort(container,sel,handleSel,onMove){
+  let from=-1;
+  const items=()=>[...container.querySelectorAll(sel)];
+  const clear=()=>items().forEach(el=>el.classList.remove('drag-before','drag-after','drag-src'));
+  const spot=(e,el)=>{const b=el.getBoundingClientRect();return e.clientX<b.left+b.width/2?'before':'after';};
+  container.addEventListener('dragstart',e=>{
+    const h=e.target.closest&&e.target.closest(handleSel),el=h&&h.closest(sel);
+    if(!el||!container.contains(el)){return;}
+    from=items().indexOf(el);
+    el.classList.add('drag-src');
+    e.dataTransfer.effectAllowed='move';
+    try{e.dataTransfer.setData('text/plain','');}catch(err){/* some browsers want data */}
+  });
+  container.addEventListener('dragover',e=>{
+    if(from<0)return;
+    const el=e.target.closest&&e.target.closest(sel);if(!el)return;
+    e.preventDefault();
+    items().forEach(x=>{if(x!==el)x.classList.remove('drag-before','drag-after');});
+    const sp=spot(e,el);
+    el.classList.toggle('drag-before',sp==='before');el.classList.toggle('drag-after',sp==='after');
+  });
+  container.addEventListener('drop',e=>{
+    if(from<0)return;
+    const el=e.target.closest&&e.target.closest(sel);
+    e.preventDefault();
+    if(el){
+      let to=items().indexOf(el)+(spot(e,el)==='after'?1:0);
+      if(to>from)to--;
+      const f=from;from=-1;clear();
+      if(to!==f)onMove(f,to);
+    }
+  });
+  container.addEventListener('dragend',()=>{from=-1;clear();});
+}
+/* The three tabs can be dragged into another order; it is kept in this
+   browser only (a convenience, not shared). */
+const TAB_IDS={compare:'tabCompareBtn',quick:'tabQuickBtn',side:'tabSideBtn'};
+function tabOrder(){return [...document.querySelectorAll('.tabs > .tab')].map(b=>Object.keys(TAB_IDS).find(k=>TAB_IDS[k]===b.id));}
+(function(){
+  const bar=document.querySelector('.tabs');
+  bar.querySelectorAll('.tab').forEach(b=>{b.draggable=true;b.title='Drag to change the order of the tabs';});
+  let saved=null;try{saved=JSON.parse(localStorage.getItem('echo.tabOrder')||'null');}catch(err){saved=null;}
+  if(Array.isArray(saved)&&saved.length===3&&Object.keys(TAB_IDS).every(k=>saved.includes(k)))saved.forEach(k=>bar.appendChild(document.getElementById(TAB_IDS[k])));
+  const move=(f,t)=>{
+    const tabs=[...bar.querySelectorAll('.tab')],el=tabs[f];
+    tabs.splice(f,1);tabs.splice(t,0,el);tabs.forEach(x=>bar.appendChild(x));
+    showTab.at=tabOrder().indexOf(Object.keys(TAB_IDS).find(k=>document.getElementById(TAB_IDS[k]).classList.contains('active')));
+    try{localStorage.setItem('echo.tabOrder',JSON.stringify(tabOrder()));}catch(err){/* not kept */}
+  };
+  dragSort(bar,'.tab','.tab',move);
+  // Without a mouse: Alt+Shift+arrow moves the focused tab.
+  bar.addEventListener('keydown',e=>{
+    if(!e.altKey||!e.shiftKey||(e.key!=='ArrowLeft'&&e.key!=='ArrowRight'))return;
+    const tabs=[...bar.querySelectorAll('.tab')],i=tabs.indexOf(document.activeElement);if(i<0)return;
+    const t=i+(e.key==='ArrowLeft'?-1:1);if(t<0||t>=tabs.length)return;
+    e.preventDefault();move(i,t);tabs[i].focus();
+  });
+})();
 function showTab(which){
   const v=which==='quick'||which==='side'?which:'compare';
   [['quick','tabQuickBtn','viewQuick'],['compare','tabCompareBtn','viewCompare'],['side','tabSideBtn','viewSide']].forEach(([k,b,sec])=>{
@@ -1552,7 +1618,7 @@ function showTab(which){
   document.querySelector('.app').classList.toggle('wide',v==='side');
   // A short swipe in the direction of the tab that was picked, in the
   // order the tabs stand on screen.
-  const order=['compare','quick','side'],to=order.indexOf(v);
+  const order=tabOrder(),to=order.indexOf(v);
   if(showTab.at!==undefined&&showTab.at!==to){
     const el=document.getElementById({quick:'viewQuick',compare:'viewCompare',side:'viewSide'}[v]);
     el.classList.remove('swipe-l','swipe-r');void el.offsetWidth;
@@ -10726,7 +10792,7 @@ function sxRender(){
     const flip=both?`<span class="lang-switch sx-seg" role="group" aria-label="Which message of this package"><button type="button" class="sx-seg-btn${c.side==='sup'?' active':''}" data-side="sup">Original</button><button type="button" class="sx-seg-btn${c.side==='bol'?' active':''}" data-side="bol">bol output</button></span>`
       :(role?`<span class="sx-role">${role}</span>`:'');
     return `<div class="sx-col ${c.plain?'plain':c.side}" data-id="${c.id}">
-      <div class="sx-head">
+      <div class="sx-head" draggable="true" title="Drag to move this column">
         <div class="sx-title">${kind?`<span class="sx-kind">${esc(kind)}</span>`:''}<span class="sx-name" title="${esc(c.label)}">${esc(c.label)}</span><button type="button" class="sx-x" title="Remove this message" aria-label="Remove this message">×</button></div>
         <div class="sx-tools">${flip}<span class="sx-count" id="sxCount-${c.id}"></span></div>
       </div>
@@ -10749,6 +10815,9 @@ function sxRender(){
 }
 /* A value typed in the find box, or selected in one message, is marked in
    every column; each column scrolls itself to its first hit. */
+dragSort(document.getElementById('sxCols'),'.sx-col','.sx-head',(f,t)=>{
+  const [c]=sx.splice(f,1);sx.splice(t,0,c);sxRender();
+});
 function sxFindRun(){
   const v=document.getElementById('sxFind').value.trim();
   sx.forEach(c=>{

@@ -618,12 +618,22 @@ part of the work, so the ZIP drop zone takes more than one package.
   right brings the verdict back.
 - The selected tab carries `aria-selected`.
 
+## Tab order
+
+The three tabs (Compare, Quick check, Side by side) can be dragged into
+another order with the mouse, or moved with Alt+Shift+arrow on a focused
+tab. The order is kept in this browser (`localStorage`, `echo.tabOrder`),
+the same kind of convenience as the Transus language; the swipe when
+switching follows the order on screen.
+
 ## Side by side
 
 A third tab next to Compare and Quick check, for looking only: the
 messages themselves in columns, nothing checked and nothing concluded
 (so the parity rule does not apply; there is no check here to mirror).
 
+- **Dragging columns**: a column's head can be dragged left or right with
+  the mouse to change the order (`dragSort`); a line marks where it lands.
 - **The whole screen.** On this tab the page drops its 1440px limit and
   uses the full width (`.app.wide`).
 - **Up to four columns, more on a wide screen** (`sxMax`: about 380px a

@@ -89,3 +89,26 @@ test('Side by side uses the whole width, and a wide screen takes more columns', 
   await page.locator('#tabCompareBtn').click();
   expect(await page.locator('.app').evaluate(e => e.getBoundingClientRect().width)).toBeLessThanOrEqual(1440);
 });
+
+test('columns and tabs can be dragged into another order; the tab order is kept', async ({ page }) => {
+  await openApp(page);
+  await page.locator('#tabSideBtn').click();
+  await page.locator('#sxPasteBtn').click();
+  await page.locator('#sxPasteTxt').fill("UNH+1+ORDRSP:D:96A:UN:EAN005'BGM+231+ORSP0001+29'UNT+3+1'");
+  await page.locator('#sxPasteAdd').click();
+  await page.locator('#sxPasteBtn').click();
+  await page.locator('#sxPasteTxt').fill("UNH+1+DESADV:D:96A:UN:EAN005'BGM+351+DES0002+9'UNT+3+1'");
+  await page.locator('#sxPasteAdd').click();
+  const kinds = page.locator('#sxCols .sx-kind');
+  await expect(kinds).toHaveText(['ORDRSP', 'DESADV']);
+  await page.locator('#sxCols .sx-col').nth(1).locator('.sx-head .sx-kind').dragTo(page.locator('#sxCols .sx-col').nth(0).locator('.sx-head'), { targetPosition: { x: 5, y: 5 } });
+  await expect(kinds).toHaveText(['DESADV', 'ORDRSP']);
+
+  // Side by side dragged before Compare: kept after a reload.
+  await page.locator('#tabSideBtn').dragTo(page.locator('#tabCompareBtn'), { targetPosition: { x: 5, y: 5 } });
+  const ids = () => page.locator('.tabs > .tab').evaluateAll(els => els.map(e => e.id));
+  expect(await ids()).toEqual(['tabSideBtn', 'tabCompareBtn', 'tabQuickBtn']);
+  await page.reload();
+  expect(await ids()).toEqual(['tabSideBtn', 'tabCompareBtn', 'tabQuickBtn']);
+  await page.evaluate(() => localStorage.removeItem('echo.tabOrder'));
+});
