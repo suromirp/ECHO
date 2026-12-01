@@ -7,8 +7,8 @@
     <CurrencyCode>EUR</CurrencyCode>
     <DeliveryDate>20260110</DeliveryDate>
     <OrderNumberBuyer>PO1001</OrderNumberBuyer>
-    <SupplierGLN>0000000000001</SupplierGLN>
-    <BuyerGLN>0000000000002</BuyerGLN>
+    <SupplierGLN>0000000000017</SupplierGLN>
+    <BuyerGLN>0000000000024</BuyerGLN>
     <InvoiceTotals>
       <InvoiceAmount>209.00</InvoiceAmount>
       <NetLineAmount>200.00</NetLineAmount>

@@ -1031,3 +1031,27 @@ test('Worth checking: the same observation on both sides (passed on unchanged) i
   expect(titles.filter(t => t.includes('from the rest'))).toHaveLength(1);
   expect(titles[0]).toContain('Supplier (passed on unchanged to bol)');
 });
+
+// A GLN whose GS1 check digit doesn't match, one digit away from the UNB
+// sender (which does match): a Message check in both modes that names the
+// likely intended GLN, and no separate "sent from a different GLN" note.
+test('a GLN with a check digit that does not match is a Message check in both modes', async ({ page }) => {
+  const f = path.join(FIX, 'gln-check-digit.edi');
+  await openApp(page);
+  await runQuickFixture(page, f);
+  const ov = page.locator('#quickOverview');
+  await expect(ov).toContainText("GLN check digit doesn't match");
+  await expect(ov).toContainText('Supplier 8709000001237');
+  await expect(ov).toContainText('one digit different from 8700000001237');
+  await expect(ov).not.toContainText('Sent from a different GLN');
+
+  await openApp(page);
+  await runCompareFixtures(page, f, f);
+  const buckets = await findingsByCategory(page);
+  expect(buckets.message.filter(t => t.includes("GLN check digit doesn't match"))).toHaveLength(1);
+  expect(buckets.diff.some(t => t.includes('GLN check digit'))).toBe(false);
+
+  await openApp(page);
+  await runQuickFixture(page, path.join(FIX, 'normal-accepted.edi'));
+  await expect(page.locator('#quickOverview')).not.toContainText('GLN check digit');
+});

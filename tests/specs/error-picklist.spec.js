@@ -191,7 +191,7 @@ test('rejection texts for order responses and despatch advices pick their own en
     'PO does not match supplier',
     'Supplier GLN: 8700000000001 unknown',
     'Unknown Supplier;',
-    'Bol GLN: 8700000000002 unknown',
+    'Bol GLN: 8700000000070 unknown',
     'Wrong Buyer GLN',
     'Message type: 230 unknown',
     'Invalid BGM type',

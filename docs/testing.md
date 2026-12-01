@@ -458,6 +458,14 @@ actual test fixtures, don't just keep this list as prose:
 - **All types**: a party GLN that isn't a number
   (`tests/fixtures/ordrsp/gln-not-numeric.edi`, `NAD+DP+UNKNOWN`) is one
   Message check in both modes; a normal message stays quiet.
+- **All types**: a GLN with a check digit that doesn't match
+  (`tests/fixtures/ordrsp/gln-check-digit.edi`, `NAD+SU` one digit off a
+  passing UNB sender) is one Message check in both modes that names the
+  UNB value, without the "Sent from a different GLN" note. Every other
+  fixture's GLNs carry a matching check digit, so they stay quiet.
+- **Transus "Unknown"**: `tests/fixtures/zip/unknown-type.zip`
+  (`Unknown/attachment.txt`) with the reason "does not have the expected
+  format" shows the note that ECHO could read it, as an ORDRSP.
 - **INVOIC**: EDIFACT as segment-per-element XML is read like EDIFACT;
   `MOA+176` per summary TAX group, an exempt summary TAX without rate (bol
   0%) and `MOA+131:0.00` with only line charges give no difference

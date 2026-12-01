@@ -14,7 +14,7 @@ test('Copy for Transus names message ID, supplier and document, and lists what d
   await expect(page.locator('#results')).toBeVisible();
   const en = await page.evaluate(() => lastTransusTextEn);
   expect(en).toContain('Message ID: 100000001');
-  expect(en).toContain('Supplier: Supplier A (GLN 8700000000007)');
+  expect(en).toContain('Supplier: Supplier A (GLN 8700000000063)');
   expect(en).toMatch(/Document: DESADV \S+/);
   expect(en).toMatch(/- Pallet mapping differs for SSCC 387000000000000019 \(1 difference\)\n  - item \d+ missing on the (bol|supplier) side of this pallet/);
   expect(en).not.toContain('…\n');

@@ -7,8 +7,8 @@
   <cbc:IssueDate>2026-01-15</cbc:IssueDate>
   <cbc:DocumentCurrencyCode>EUR</cbc:DocumentCurrencyCode>
   <cac:OrderReference><cbc:ID>PO1001</cbc:ID></cac:OrderReference>
-  <cac:AccountingSupplierParty><cac:Party><cac:PartyIdentification><cbc:ID>0000000000001</cbc:ID></cac:PartyIdentification></cac:Party></cac:AccountingSupplierParty>
-  <cac:AccountingCustomerParty><cac:Party><cac:PartyIdentification><cbc:ID>0000000000002</cbc:ID></cac:PartyIdentification></cac:Party></cac:AccountingCustomerParty>
+  <cac:AccountingSupplierParty><cac:Party><cac:PartyIdentification><cbc:ID>0000000000017</cbc:ID></cac:PartyIdentification></cac:Party></cac:AccountingSupplierParty>
+  <cac:AccountingCustomerParty><cac:Party><cac:PartyIdentification><cbc:ID>0000000000024</cbc:ID></cac:PartyIdentification></cac:Party></cac:AccountingCustomerParty>
   <cac:TaxTotal>
     <cbc:TaxAmount>9.00</cbc:TaxAmount>
     <cac:TaxSubtotal>

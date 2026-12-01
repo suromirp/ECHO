@@ -1307,7 +1307,7 @@ test('a UNB sender other than NAD+SU is an info Message check on the supplier si
   expect(hits).toHaveLength(1);
   expect(hits[0]).toMatch(/^\W*Supplier — /);
   expect(hits[0]).toContain('8700000000902');
-  expect(hits[0]).toContain('8700000000007');
+  expect(hits[0]).toContain('8700000000063');
   expect(buckets.diff.some(t => /Sent from/.test(t))).toBe(false);
   const row = page.locator('#hdrFields tr', { hasText: 'Sent by' });
   await expect(row).toContainText('8700000000902');
@@ -1323,13 +1323,13 @@ test('a UNB sender other than NAD+SU is an info Message check on the supplier si
   // UNB sender = NAD+SU: nothing to report; the field still shows.
   await openApp(page);
   await runQuickFixture(page, path.join(FIX, 'date-shift.sup.edi'));
-  await expect(page.locator('#quickOverview .field', { hasText: 'Sent by' })).toContainText('8700000000007');
+  await expect(page.locator('#quickOverview .field', { hasText: 'Sent by' })).toContainText('8700000000063');
   await expect(page.locator('#quickOverview')).not.toContainText('Sent from a different GLN');
 
   // A multi-message interchange gives the UNB to every message in it.
   await openApp(page);
   await runQuickFixture(page, path.join(FIX, 'two-messages.edi'));
-  await expect(page.locator('#quickOverview .field', { hasText: 'Sent by' })).toContainText('8700000000007');
+  await expect(page.locator('#quickOverview .field', { hasText: 'Sent by' })).toContainText('8700000000063');
 });
 
 // SAP DeliveryRequest XML (root DeliveryRequest, namespace
@@ -1529,7 +1529,7 @@ test('header fields missing from bol\'s output are one Transformation difference
   expect(hit[0]).toContain('(3 header fields)');
   expect(hit[0]).toContain('Packing reference: PACK7303');
   expect(hit[0]).toContain('Expected delivery: 23-11-2026');
-  expect(hit[0]).toContain('Delivery address GLN: 8700000000002');
+  expect(hit[0]).toContain('Delivery address GLN: 8700000000070');
   expect(buckets.diff.some(t => t.includes('All compared values match'))).toBe(false);
 
   // Same file on both sides: nothing lost.

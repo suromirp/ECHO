@@ -3,13 +3,13 @@
   <Message>
     <MessageFormat>TRANSUSXML</MessageFormat>
     <MessageType>5</MessageType>
-    <SenderGLN>4000000000001</SenderGLN>
+    <SenderGLN>4000000000006</SenderGLN>
     <RecipientGLN>8712423020597</RecipientGLN>
     <OrderResponseNumber>9001</OrderResponseNumber>
     <OrderDate>20260101</OrderDate>
     <Action>CHA</Action>
     <BuyerGLN>8712423020597</BuyerGLN>
-    <SupplierGLN>4000000000001</SupplierGLN>
+    <SupplierGLN>4000000000006</SupplierGLN>
     <CurrencyCode>EUR</CurrencyCode>
     <OrderResponseDate>20260101</OrderResponseDate>
     <OrderNumberBuyer>PO9001</OrderNumberBuyer>

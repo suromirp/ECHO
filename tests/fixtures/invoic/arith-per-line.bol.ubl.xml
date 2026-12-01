@@ -7,10 +7,10 @@
   <cbc:DocumentCurrencyCode>EUR</cbc:DocumentCurrencyCode>
   <cac:OrderReference><cbc:ID>5530001</cbc:ID></cac:OrderReference>
   <cac:AccountingSupplierParty>
-    <cac:Party><cac:PartyIdentification><cbc:ID>0000000000001</cbc:ID></cac:PartyIdentification></cac:Party>
+    <cac:Party><cac:PartyIdentification><cbc:ID>0000000000017</cbc:ID></cac:PartyIdentification></cac:Party>
   </cac:AccountingSupplierParty>
   <cac:AccountingCustomerParty>
-    <cac:Party><cac:PartyIdentification><cbc:ID>0000000000002</cbc:ID></cac:PartyIdentification></cac:Party>
+    <cac:Party><cac:PartyIdentification><cbc:ID>0000000000024</cbc:ID></cac:PartyIdentification></cac:Party>
   </cac:AccountingCustomerParty>
   <cac:TaxTotal>
     <cbc:TaxAmount currencyID="EUR">356.77</cbc:TaxAmount>

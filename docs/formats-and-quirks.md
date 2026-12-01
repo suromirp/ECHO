@@ -699,6 +699,22 @@ never as invalid.
   as `UNKNOWN`). Message check in ORDRSP, DESADV and INVOIC, both modes
   (`checkGlnNotNumeric`, key `gln-not-numeric`). Only a value with a
   non-digit counts; a number of another length is left alone (rule 7).
+- **GLN check digit that doesn't match** (real ORDRSP that Transus listed
+  as type "Unknown", "does not have the expected format"): a complete,
+  ordinary message whose `NAD+SU` GLN was one digit off from its UNB
+  sender, and only the `NAD+SU` one failed the GS1 check digit. Message
+  check in ORDRSP, DESADV and INVOIC, both modes (`checkGlnCheckDigit`,
+  key `gln-check-digit`). Covers 13-digit party GLNs and the UNB sender
+  and recipient under qualifier 14 (or none); a ZZ/ZZZ id is not a GS1
+  number. A failing GLN one digit away from a passing one names that one
+  as the likely intended value, and the "Sent from a different GLN" note
+  stays away for that pair. Whether this was Transus's reason is not
+  something ECHO can see (rule 6).
+- **Transus type "Unknown"**: the package holds `Unknown/attachment.txt`,
+  the file as it came. With the reason "does not have the expected format"
+  the Transus status block adds that ECHO could read the message (as which
+  type) and that GLN and envelope findings are worth a look first
+  (`txUnreadableHtml`). It never states Transus's reason.
 - **No action code in LIN** (real ORDRSP, `LIN+1++<EAN>` on every line):
   Transus wrote 5 (accepted) on every line of bol's output. The line rule
   now reads "No action code on the line" with that explanation, in place

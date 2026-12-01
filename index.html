@@ -314,6 +314,7 @@
   .tx-val{margin-top:10px;padding-top:8px;border-top:1px solid var(--border);font-size:13.5px;}
   .tx-val-list{margin:6px 0 0;padding-left:20px;line-height:1.5;} .tx-val-list li{margin-bottom:6px;overflow-wrap:anywhere;}
   .tx-note-reason{margin-top:6px;font-size:14px;line-height:1.5;color:var(--text);overflow-wrap:anywhere;}
+  .tx-note-help{margin-top:8px;font-size:13.5px;line-height:1.5;color:var(--text-dim);}
   .zq-lv{color:var(--text-dim);}
   .zq-lv.ok{color:var(--ok);}.zq-lv.warn{color:var(--warn);}.zq-lv.err{color:var(--err);}
   @media(max-width:620px){.zq-item{grid-template-columns:18px minmax(0,1fr);}.zq-kind,.zq-note{display:none;}}
@@ -3495,6 +3496,9 @@ function unbSenderMismatch(m){
   const gln=p&&p.gln?String(p.gln).trim():'';
   if(!/^\d{13}$/.test(gln)||gln===unb.sender)return null;
   if(Object.entries(m.parties||{}).some(([r,q])=>r!==role&&q&&q.gln&&String(q.gln).trim()===unb.sender))return null;
+  // One digit apart and one of them fails the check digit: a typo, which
+  // checkGlnCheckDigit reports. Not a different sender.
+  if(gln.split('').filter((d,i)=>d!==unb.sender[i]).length===1&&(!gs1CheckDigitOk(gln)||!gs1CheckDigitOk(unb.sender)))return null;
   return {sender:unb.sender,gln,role};
 }
 function checkUnbSender(m,label,add,jumpCall){
@@ -3599,6 +3603,42 @@ function checkGlnNotNumeric(m,label,add,jumpCall){
   const v=g=>jumpCall?`<span class="clickable-val" onclick="${jumpCall(g)}">${esc(g)}</span>`:`<code>${esc(g)}</code>`;
   const list=hits.map(([role,g])=>`${esc(NAD_ROLE[role]||role)} ${v(g)}`).join(', ');
   add('warn',fkey('gln-not-numeric')+`${label?label+' — ':''}<strong>GLN is not a number</strong>: ${list}.`+moreInfo(`A GLN is a 13-digit number that identifies a party or location. Here the field holds something else, often a placeholder left in the sender's system. bol looks a party up by its GLN, so the party can't be recognised from this value. Worth asking the sender which GLN belongs here.`),'message');
+}
+/* A 13-digit party GLN (NAD) or UNB sender/recipient whose GS1 check
+   digit doesn't match. A real ORDRSP that Transus listed as "Unknown"
+   ("does not have the expected format") had a NAD+SU GLN one digit off
+   from its UNB sender, and only the NAD+SU one failed the check digit.
+   When a failing GLN is one digit away from another GLN in the same
+   message that passes, that one is named: likely the intended value.
+   Only 13-digit numbers count (other values: checkGlnNotNumeric).
+   facts and invoices alike, both modes (parity rule). */
+function glnCheckDigitIssues(m){
+  if(!m)return [];
+  const all=[];
+  Object.entries(m.parties||{}).forEach(([role,q])=>{const g=String((q&&q.gln)||'').trim();if(g)all.push({where:'NAD+'+role,label:NAD_ROLE[role]||role,gln:g});});
+  if(m.unb){
+    // UNB ids count only under qualifier 14 (GLN) or with no qualifier:
+    // a ZZ/ZZZ id is a mutually agreed code, not a GS1 number.
+    const gs1=q=>!q||q==='14';
+    if(m.unb.sender&&gs1(m.unb.senderQual))all.push({where:'UNB',label:'Sender',gln:String(m.unb.sender).trim()});
+    if(m.unb.recipient&&gs1(m.unb.recipientQual))all.push({where:'UNB',label:'Recipient',gln:String(m.unb.recipient).trim()});
+  }
+  const ok=all.filter(x=>/^\d{13}$/.test(x.gln)&&gs1CheckDigitOk(x.gln));
+  const seen=new Set(),bad=[];
+  all.forEach(x=>{
+    if(!/^\d{13}$/.test(x.gln)||gs1CheckDigitOk(x.gln))return;
+    const k=x.where+'|'+x.gln;if(seen.has(k))return;seen.add(k);
+    const near=ok.find(o=>o.gln.split('').filter((d,i)=>d!==x.gln[i]).length===1);
+    bad.push(Object.assign({},x,{near:near||null}));
+  });
+  return bad;
+}
+function checkGlnCheckDigit(m,label,add,jumpCall){
+  const bad=glnCheckDigitIssues(m);
+  if(!bad.length)return;
+  const v=g=>jumpCall?`<span class="clickable-val" onclick="${jumpCall(g)}">${esc(g)}</span>`:`<code>${esc(g)}</code>`;
+  const items=bad.map(b=>`${esc(b.label)} ${v(b.gln)} <span class="seg">(${esc(b.where)})</span>${b.near?`, one digit different from ${v(b.near.gln)} <span class="seg">(${esc(b.near.where)})</span>, whose check digit does match`:''}`).join('; ');
+  add('warn',fkey('gln-check-digit')+`${label?label+' — ':''}<strong>GLN check digit doesn't match</strong>: ${items}.`+moreInfo(`A GLN is a 13-digit GS1 number. Its last digit is a check digit calculated from the other twelve. Here it doesn't match, which usually means a typo or a swapped digit. A receiving system that looks the party up by this GLN finds nothing.${bad.some(b=>b.near)?' Where another GLN in the message differs in just one digit and does pass the check, that is likely the value that was meant.':''}`),'message');
 }
 /* Envelope control references left empty: UNB/UNZ carry the interchange
    reference, UNH/UNT the message reference. A real test ORDRSP had all
@@ -5103,6 +5143,7 @@ function compare(bol,sup){
     perSideOnce(add,sup,bol,checkDeliveryPartyIsBuyer,factsJump);
     perSideOnce(add,sup,bol,checkSupplierIsBuyer,factsJump);
     perSideOnce(add,sup,bol,checkGlnNotNumeric,factsJump);
+    perSideOnce(add,sup,bol,checkGlnCheckDigit,factsJump);
     perSideOnce(add,sup,bol,checkTestValues,factsJump);
     perSideOnce(add,sup,bol,(f,label,a,j)=>{const t=factsGs1Finding(f,j);if(t)a('warn',`${label} — ${t}`,'message');},factsJump);
     perSideOnce(add,sup,bol,(f,label,a,j)=>{const t=factsEanLengthFinding(f,j);if(t)a('warn',`${label} — ${t}`,'message');},factsJump);
@@ -7124,6 +7165,7 @@ function compareInvoice(sup,bol){
     perSideOnce(add,sup,bol,checkDeliveryPartyIsBuyer,invJump);
     perSideOnce(add,sup,bol,checkSupplierIsBuyer,invJump);
     perSideOnce(add,sup,bol,checkGlnNotNumeric,invJump);
+    perSideOnce(add,sup,bol,checkGlnCheckDigit,invJump);
     perSideOnce(add,sup,bol,checkTestValues,invJump);
     checkLineAllowances(bol,'Bol',add,v=>`jumpToInvSource(${jsQuote('bol')},${jsQuote(v)})`);
     // Deposit: the supplier's own block, with whether bol's output carries it.
@@ -7860,6 +7902,7 @@ function errPickMount(mode,slot,opts){
     slot.insertAdjacentHTML('afterbegin',`<div class="tx-note tx-${pm.status?txKind:'wait'}" id="${mode==='compare'?'txNote':'txNoteQuick'}">
       <div class="tx-note-head"><span class="tx-note-label">Transus status</span>${pm.status?`<span class="tx-note-pill"><span class="tx-note-mark" aria-hidden="true">${txKind==='wait'&&/^\s*(received|ontvangen)\s*$/i.test(pm.status)?'\u2713':{ok:'\u2713',err:'\u2715',wait:'\u25cf'}[txKind]}</span><span class="tx-note-status">${esc(pm.status)}</span></span>`:''}${pm.url?`<a class="pkg-link" href="${esc(pm.url)}" target="_blank" rel="noopener noreferrer" title="Opens this message in the Transus portal">Open in Transus \u2197</a>`:''}</div>
       ${pm.reason?`<div class="tx-note-reason" title="The text Transus shows with this status, as it came">${txReasonHtml(pm.reason,st)}</div>`:''}
+      ${txUnreadableHtml(pm,st)}
       <div class="tx-val-box" data-mode="${mode}">${txValidationHtml(pm,st)}</div>
     </div>`);
   }
@@ -7868,6 +7911,15 @@ function errPickMount(mode,slot,opts){
     errMayTag(mode);
     errAutoPick(mode,pm);
   },0);
+}
+/* "The message does not have the expected format": Transus couldn't
+   place the message and lists it as type "Unknown". A real case was a
+   complete, ordinary ORDRSP whose NAD+SU GLN had a check digit that didn't
+   match. ECHO can't see Transus's reason (rule 6), so this only says that
+   ECHO could read the message and where to look first. */
+function txUnreadableHtml(pm,st){
+  if(!/does not have the expected format/i.test(pm.reason||'')||!st||!st.msgType)return '';
+  return `<div class="tx-note-help">Transus couldn't place this message and lists it as type "Unknown". ECHO could read it, as ${/^[AEIOU]/.test(st.msgType)?'an':'a'} ${esc(st.msgType)}. ECHO can't see Transus's own reason. Findings about a GLN or the envelope (UNB, UNH) are worth a look first: that is where a receiving system reads who sent the message and what kind it is.</div>`;
 }
 /* Transus repeats its reason per item ("Unit price is unknown; item EAN:
    1,Unit price is unknown; item EAN: 2,…", cut off at 400 characters).
@@ -8367,6 +8419,7 @@ function invoiceOverviewHtml(inv,opts={}){
   checkTestFlag(inv,'',qcAdd);
   checkSupplierIsBuyer(inv,'',qcAdd);
   checkGlnNotNumeric(inv,'',qcAdd);
+  checkGlnCheckDigit(inv,'',qcAdd);
   checkTestValues(inv,'',qcAdd);
   // qty × net price vs. line amount — a message-own arithmetic check, run
   // independently of any comparison, so it's just as useful when
@@ -8531,6 +8584,7 @@ function factsOverviewHtml(facts){
   checkTestFlag(facts,'',qcAdd);
   if(type==='ORDRSP'||type==='DESADV')checkSupplierIsBuyer(facts,'',qcAdd);
   if(type==='ORDRSP'||type==='DESADV')checkGlnNotNumeric(facts,'',qcAdd);
+  if(type==='ORDRSP'||type==='DESADV')checkGlnCheckDigit(facts,'',qcAdd);
   if(type==='ORDRSP'||type==='DESADV')checkTestValues(facts,'',qcAdd,jumpCall);
   if(type==='ORDRSP')checkConfirmedDateBeforeDocDate(facts,'',qcAdd,jumpCall);
   if(type==='ORDRSP')checkConfirmedDateFarAhead(facts,'',qcAdd,jumpCall);

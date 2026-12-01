@@ -388,7 +388,7 @@ test('Report all takes only the packages of the same supplier', async ({ page })
   await expect(page.locator('#zipQueue .zq-report')).toHaveText('Copy report again');
   const txt = await page.evaluate(() => zqReportText);
   expect(txt).toContain('ECHO — report of 2 packages');
-  expect(txt).toContain('Supplier: GLN 8700000000007');
+  expect(txt).toContain('Supplier: GLN 8700000000063');
   expect(txt).toContain('== 1/2');
   expect(txt).toContain('Message ID 100000001');
   expect(txt).toContain('== 2/2');
@@ -419,4 +419,21 @@ test('after installing the helper ECHO reloads itself when nothing is loaded', a
   await expect(page.locator('#pkgHelpNote')).toContainText('Reload ECHO');
   await expect(page.locator('#pkgReload')).toHaveClass(/primary/);
   expect(await page.evaluate(() => window.__stay)).toBe(1);
+});
+
+// Transus lists a message it couldn't place as type "Unknown" ("does not
+// have the expected format"); its package holds Unknown/attachment.txt.
+// ECHO says it could read it and where to look first.
+test('a package Transus could not place says ECHO could read it', async ({ page }) => {
+  await openApp(page);
+  await page.evaluate(() => {
+    document.getElementById('zipInput').dataset.pkgMeta = JSON.stringify({
+      'unknown-type.zip': { status: 'Delivery error', reason: 'The message does not have the expected format and therefore could not be processed.' },
+    });
+  });
+  await page.locator('#zipInput').setInputFiles(path.join(__dirname, '..', 'fixtures', 'zip', 'unknown-type.zip'));
+  const help = page.locator('#txNoteQuick .tx-note-help');
+  await expect(help).toContainText('ECHO could read it, as an ORDRSP');
+  await expect(help).toContainText("can't see Transus's own reason");
+  await expect(page.locator('#quickOverview')).toContainText("GLN check digit doesn't match");
 });
