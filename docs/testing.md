@@ -607,3 +607,10 @@ the actual test suite in the same commit as the fix.
   line's pair. One Transformation difference listing only the dropped
   values, plus a Good to know note (shown once when both sides match),
   and the same note in Quick check.
+- `transus/validation-report.pdf` (made by `make-validation-report.py`
+  next to it, all values invented) — a validation report built like the
+  real one: two errors, one wrapped over two lines, header fields last in
+  the stream. `helper.spec.js`: a "validation errors" message page sends
+  the report along with the package and ECHO lists both errors under the
+  Transus status; the only requests are the two download buttons. Also
+  dropping the PDF next to an open package.

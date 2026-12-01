@@ -668,3 +668,16 @@ soon as it is reachable, the cached copy only when offline, so there is
 no "reload for the new version" step. It caches ECHO's own files only,
 never a message. Opened as a local file, none of this runs.
 
+
+## Transus validation report
+
+A message Transus could not deliver "due to validation errors" has its
+errors only in the portal's validation report (a PDF behind "Download
+validation report" on the message page) or behind View process and the
+data source's Test tab. The helper fetches that PDF with the package, only
+for such a message, through the same kind of request as "Download message";
+it clicks nothing else (never View process, Test, Reprocess). A report can
+also be dropped or picked next to an open package. ECHO reads the PDF itself
+(`parseValidationReportPdf`) and lists the errors under the Transus status,
+labelled "Transus validation", in Transus's own words, apart from what bol
+reports. A quoted value jumps to the message only when it is in it.

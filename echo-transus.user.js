@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ECHO: send a Transus message straight to ECHO
 // @namespace    echo-edi-inspector
-// @version      3.10
+// @version      3.11
 // @description  "To ECHO" button on a Transus message page, and tick boxes in the Inbox and Outbox to send several at once. If ECHO is not open the package is downloaded, into your own folder if you set one. Its settings are in ECHO, under Settings. Shortcuts in Transus: Alt+E sends, Alt+Shift+F picks the folder.
 // @match        https://online.transus.com/Messages/MessageDetails.aspx*
 // @match        https://online.transus.com/Messages/Inbox.aspx*
@@ -149,14 +149,18 @@
 
   // Makes the same request as the portal's "Download message" button, but
   // catches the file instead of letting it go to the Downloads folder.
-  async function fetchPackage() {
+  // The request a portal download button makes, answered to this script.
+  function postBack(target) {
     var form = document.forms[0];
     var body = new URLSearchParams();
     new FormData(form).forEach(function (v, k) { if (typeof v === 'string') body.append(k, v); });
-    body.set('__EVENTTARGET', EVENT_TARGET);
+    body.set('__EVENTTARGET', target);
     body.set('__EVENTARGUMENT', '');
     body.delete('__ASYNCPOST');
-    var res = await fetch(form.action, { method: 'POST', body: body, credentials: 'same-origin' });
+    return fetch(form.action, { method: 'POST', body: body, credentials: 'same-origin' });
+  }
+  async function fetchPackage() {
+    var res = await postBack(EVENT_TARGET);
     if (!res.ok) throw new Error('HTTP ' + res.status);
     var blob = await res.blob();
     var head = new Uint8Array(await blob.slice(0, 2).arrayBuffer());
@@ -254,8 +258,27 @@
       post(id);
     });
   }
-  function offerToEcho(pkg, data, role) {
+  // A delivery error "due to validation errors": the portal's own
+  // "Download validation report" (a PDF) goes along, so ECHO can show the
+  // errors without View process. Only that download; nothing else is clicked.
+  var REPORT_BTN = 'cphSubMenu_btnValidationReport';
+  var REPORT_TARGET = 'ctl00$cphSubMenu$btnValidationReport';
+  async function validationReport(meta) {
+    if (!meta || !/validation error/i.test(meta.reason || '') || !document.getElementById(REPORT_BTN)) return null;
+    try {
+      var res = await postBack(REPORT_TARGET);
+      if (!res.ok) return null;
+      var blob = await res.blob();
+      if (!blob.size || blob.size > 3000000) return null;
+      var head = new Uint8Array(await blob.slice(0, 4).arrayBuffer());
+      if (String.fromCharCode(head[0], head[1], head[2], head[3]) !== '%PDF') return null;
+      return await toBase64(blob);
+    } catch (err) { return null; }
+  }
+  async function offerToEcho(pkg, data, role) {
     var meta = role === 'order' ? null : pageMeta();
+    var pdf = await validationReport(meta);
+    if (pdf) meta.validationPdf = pdf;
     return ask(2500, function (id) { GM_setValue(KEY_PKG, { id: id, name: pkg.name, data: data, meta: meta, role: role || '' }); });
   }
   // What this page says about the message: status, the link back, and (when

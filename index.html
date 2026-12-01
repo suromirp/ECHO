@@ -304,6 +304,8 @@
   .tx-note-pill{display:inline-flex;align-items:center;gap:8px;padding:4px 12px 4px 5px;border-radius:999px;background:var(--tx-bg);border:1px solid color-mix(in srgb,var(--tx) 45%,transparent);}
   .tx-note-mark{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:var(--tx);color:var(--bg,#0b0d1a);font-size:12px;font-weight:800;line-height:1;}
   .tx-note-status{font-size:13.5px;font-weight:650;color:var(--text);}
+  .tx-val{margin-top:10px;padding-top:8px;border-top:1px solid var(--border);font-size:13.5px;}
+  .tx-val-list{margin:6px 0 0;padding-left:20px;line-height:1.5;} .tx-val-list li{margin-bottom:6px;overflow-wrap:anywhere;}
   .tx-note-reason{margin-top:6px;font-size:14px;line-height:1.5;color:var(--text);overflow-wrap:anywhere;}
   .zq-lv{color:var(--text-dim);}
   .zq-lv.ok{color:var(--ok);}.zq-lv.warn{color:var(--warn);}.zq-lv.err{color:var(--err);}
@@ -878,7 +880,7 @@
       <div class="zip-drop" id="zipDrop">
         <svg class="ic drop-ic" aria-hidden="true"><use href="#i-box"/></svg><div class="t">Drop the package here</div>
         <div class="h" title="The package holds two folders: one with bol or bolcom in the name and one for the supplier. ECHO matches them automatically.">A Transus ZIP with both messages, or several at once. ECHO sorts out supplier and bol.</div>
-        <input type="file" id="zipInput" accept=".zip" class="hidden" multiple>
+        <input type="file" id="zipInput" accept=".zip,.pdf" class="hidden" multiple>
       </div>
       <div class="zip-queue hidden" id="zipQueue"></div>
       <div class="import-sum hidden" id="importSum"><span id="importSumText"></span><button class="btn ghost" id="importChangeBtn" type="button" title="Show the import block again to load other files"><svg class="ic" aria-hidden="true"><use href="#i-edit"/></svg>Change files</button></div>
@@ -7708,12 +7710,13 @@ function errPickMount(mode,slot,opts){
   // The mark goes by Transus's own words: confirmed, an error, or anything
   // else (on its way, waiting). It repeats Transus, it is not ECHO's view.
   const txKind=/error|fail|reject|fout|mislukt|geweigerd|afgekeurd/i.test(pm.status||'')?'err':/confirmed|bevestigd/i.test(pm.status||'')&&!pm.reason?'ok':'wait';
-  if(pm.status||pm.reason||pm.url){
+  if(pm.status||pm.reason||pm.url||pm.validation||pm.validationPending){
     // Confirmed by Transus and no text with it: there is no error to paste.
     if(pm.status&&txKind==='ok')slot.firstElementChild.classList.add('tx-ok');
     slot.insertAdjacentHTML('afterbegin',`<div class="tx-note tx-${pm.status?txKind:'wait'}" id="txNote">
       <div class="tx-note-head"><span class="tx-note-label">Transus status</span>${pm.status?`<span class="tx-note-pill"><span class="tx-note-mark" aria-hidden="true">${txKind==='wait'&&/^\s*(received|ontvangen)\s*$/i.test(pm.status)?'\u2713':{ok:'\u2713',err:'\u2715',wait:'\u25cf'}[txKind]}</span><span class="tx-note-status">${esc(pm.status)}</span></span>`:''}${pm.url?`<a class="pkg-link" href="${esc(pm.url)}" target="_blank" rel="noopener noreferrer" title="Opens this message in the Transus portal">Open in Transus \u2197</a>`:''}</div>
       ${pm.reason?`<div class="tx-note-reason" title="The text Transus shows with this status, as it came">${esc(pm.reason)}</div>`:''}
+      <div id="txValidation">${txValidationHtml(pm,st)}</div>
     </div>`);
   }
   setTimeout(()=>{
@@ -7726,6 +7729,103 @@ function errPickMount(mode,slot,opts){
     inp.value=pm.reason;
     errPickTyped(mode,true);
   },0);
+}
+/* Transus's own validation report (the PDF behind "Download validation
+   report" on a message page): the errors Transus found when it read the
+   supplier's file, before anything reached bol. Shown under the status,
+   in Transus's words; a value between quotes jumps to it in the message. */
+function txValidationHtml(pm,st){
+  const jump=st&&st.jump,inMsg=v=>(st.raws||[]).some(r=>r&&r.includes(v));
+  if(pm.validationPending)return `<div class="tx-val"><span class="tx-note-label">Transus validation</span> <span class="dim">reading the report…</span></div>`;
+  const errs=pm.validation;if(!errs)return '';
+  if(!errs.length)return `<div class="tx-val"><span class="tx-note-label">Transus validation</span> <span class="dim">the report lists no errors.</span></div>`;
+  const val=t=>String(t).split(/('[^']{1,60}')/).map((p,i)=>i%2&&jump&&inMsg(p.slice(1,-1))?`'<span class="clickable-val" onclick="${jump(p.slice(1,-1))}">${esc(p.slice(1,-1))}</span>'`:esc(p)).join('');
+  return `<div class="tx-val"><span class="tx-note-label">Transus validation</span> <span class="dim">${errs.length} error${errs.length===1?'':'s'} in the validation report</span>
+    <ol class="tx-val-list">${errs.map(e=>`<li><div>${val(e.message)}</div>${e.details?`<div class="dim">${val(e.details)}</div>`:''}</li>`).join('')}</ol></div>`;
+}
+function txValidationRefresh(name){
+  const box=document.getElementById('txValidation');
+  if(!box||(cstate.source||{}).zip!==name)return;
+  const st=errPick.compare;
+  box.innerHTML=txValidationHtml(pkgMeta[name]||{},st);
+}
+/* Reads the text out of the validation report PDF. Transus makes it with
+   Microsoft Reporting Services: Flate-compressed content streams, plain
+   WinAnsi strings drawn with Tj, each field in its own clipped cell
+   ("q x y w h re W n … Q"). A label cell ("Error message:") and its value
+   cell share a line, so they pair by height. Anything else gives null. */
+async function inflatePdfStream(bytes){
+  const ds=new DecompressionStream('deflate');
+  const out=new Response(new Blob([bytes]).stream().pipeThrough(ds));
+  return new Uint8Array(await out.arrayBuffer());
+}
+function pdfStrings(src){
+  // (text) Tj with \( \) \\ and octal escapes; returns the strings in order.
+  const out=[];let i=0;
+  while(i<src.length){
+    const o=src.indexOf('(',i);if(o<0)break;
+    let depth=1,j=o+1,t='';
+    while(j<src.length&&depth){
+      const ch=src[j];
+      if(ch==='\\'){const n=src[j+1];
+        if(/[0-7]/.test(n)){const m=/^[0-7]{1,3}/.exec(src.slice(j+1,j+4))[0];t+=String.fromCharCode(parseInt(m,8));j+=1+m.length;continue;}
+        t+=({n:'\n',r:'\r',t:'\t',b:'\b',f:'\f'})[n]||n;j+=2;continue;}
+      if(ch==='(')depth++;else if(ch===')'){depth--;if(!depth)break;}
+      t+=ch;j++;
+    }
+    out.push({text:t,end:j+1});i=j+1;
+  }
+  return out;
+}
+function pdfCells(content){
+  const cells=[];
+  content.split(/\nQ\b|\sQ\s/).forEach(block=>{
+    const td=/([\d.]+)\s+([\d.]+)\s+Td\s*\(/.exec(block);if(!td)return;
+    const parts=pdfStrings(block).filter(p=>/^\s*T[jJ]/.test(block.slice(p.end,p.end+4))).map(p=>p.text);
+    if(!parts.length)return;
+    let text='';parts.forEach(p=>{text+=(text&&!/\s$/.test(text)?' ':'')+p;});
+    cells.push({x:+td[1],y:+td[2],text:text.replace(/\s+/g,' ').trim()});
+  });
+  return cells;
+}
+async function parseValidationReportPdf(buf){
+  const bytes=buf instanceof Uint8Array?buf:new Uint8Array(buf);
+  const latin=b=>{let s='';for(let i=0;i<b.length;i+=8192)s+=String.fromCharCode.apply(null,b.subarray(i,i+8192));return s;};
+  const all=latin(bytes);
+  if(!all.startsWith('%PDF')||!/Validation report/.test(all)&&!/FlateDecode/.test(all))return null;
+  const cellsAll=[];
+  const re=/\bstream ?\r?\n/g;let m,page=0;
+  while((m=re.exec(all))){
+    const dict=all.slice(Math.max(0,all.lastIndexOf(' obj',m.index)),m.index);if(/\/Subtype\s*\/Image|\/FontFile|\/Length1/.test(dict))continue;
+    const len=/\/Length\s+(\d+)(?!\s+\d+\s+R)/.exec(dict);if(!len)continue;
+    const start=m.index+m[0].length,raw=bytes.subarray(start,start+(+len[1]));
+    let text;
+    try{text=/FlateDecode/.test(dict)?latin(await inflatePdfStream(raw)):latin(raw);}catch(err){continue;}
+    if(!/\bT[jJ]\b/.test(text))continue;
+    page++;pdfCells(text).forEach(c=>cellsAll.push(Object.assign(c,{page})));
+  }
+  if(!cellsAll.some(c=>c.text==='Validation report'))return null;
+  const labels=cellsAll.filter(c=>/:$/.test(c.text));
+  const valueOf=l=>{const v=cellsAll.filter(c=>c.page===l.page&&c!==l&&!/:$/.test(c.text)&&c.x>l.x&&Math.abs(c.y-l.y)<3).sort((a,b)=>a.x-b.x)[0];return v?v.text:'';};
+  const rows=labels.map(l=>({page:l.page,y:l.y,label:l.text.replace(/:$/,''),value:valueOf(l)}))
+    .sort((a,b)=>a.page-b.page||b.y-a.y);
+  const errs=[];let cur=null;
+  rows.forEach(r=>{
+    if(/^Error number$/i.test(r.label)){cur={no:r.value,message:'',details:''};errs.push(cur);}
+    else if(cur&&/^Error message$/i.test(r.label))cur.message=r.value;
+    else if(cur&&/^Error details$/i.test(r.label))cur.details=r.value;
+  });
+  return errs.filter(e=>e.message).map(e=>({no:e.no,message:e.message.slice(0,600),details:e.details.slice(0,600)})).slice(0,200);
+}
+function pkgValidationRead(name,bytes){
+  const pm=pkgMeta[name]=pkgMeta[name]||{};
+  pm.validationPending=true;
+  return parseValidationReportPdf(bytes).catch(()=>null).then(errs=>{
+    delete pm.validationPending;
+    if(errs)pm.validation=errs;
+    txValidationRefresh(name);
+    return errs;
+  });
 }
 function errPickOpen(mode,on){
   const st=errPick[mode],box=document.getElementById('errPick-'+mode);if(!st||!box)return;
@@ -9782,7 +9882,7 @@ document.getElementById('importChangeBtn').addEventListener('click',()=>{importO
 document.addEventListener('dragover',e=>{if(e.dataTransfer&&[...e.dataTransfer.types].includes('Files'))e.preventDefault();});
 document.addEventListener('drop',e=>{
   if(e.defaultPrevented||!e.dataTransfer)return;
-  const zips=[...e.dataTransfer.files].filter(f=>/\.zip$/i.test(f.name));
+  const zips=[...e.dataTransfer.files].filter(f=>/\.(zip|pdf)$/i.test(f.name));
   e.preventDefault();
   if(zips.length&&document.getElementById('viewCompare').classList.contains('active'))zipTake(zips);
 });
@@ -9811,6 +9911,10 @@ function pkgMetaTake(){
     if(typeof v.reason==='string'&&v.reason.trim())o.reason=v.reason.trim().replace(/\s+/g,' ').slice(0,400);
     if(typeof v.url==='string'&&PKG_LINK.test(v.url)&&v.url.length<600)o.url=v.url;
     if(Object.keys(o).length)pkgMeta[name]=Object.assign(pkgMeta[name]||{},o);
+    // The validation report PDF, as base64, when the helper fetched it.
+    if(typeof v.validationPdf==='string'&&v.validationPdf.length<5e6&&/^[A-Za-z0-9+/=]+$/.test(v.validationPdf)){
+      try{const bin=atob(v.validationPdf),b=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)b[i]=bin.charCodeAt(i);pkgValidationRead(name,b);}catch(err){/* not base64 */}
+    }
   });
 }
 // The order number of the message on screen, for a helper that can fetch
@@ -10172,6 +10276,22 @@ if('launchQueue' in window)window.launchQueue.setConsumer(async p=>{
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))
   window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 function zipTake(files){
+  // A Transus validation report dropped next to an open package goes with it.
+  const pdfs=files.filter(f=>/\.pdf$/i.test(f.name));
+  if(pdfs.length){
+    files=files.filter(f=>!pdfs.includes(f));
+    const zipName=(cstate.source||{}).zip;
+    pdfs.slice(0,1).forEach(f=>f.arrayBuffer().then(b=>{
+      if(!zipName){cSetStatus('Open the message package first, then add its validation report.',true);return;}
+      return pkgValidationRead(zipName,new Uint8Array(b)).then(errs=>{
+        if(!errs){cSetStatus(`${f.name} doesn't read as a Transus validation report.`,true);return;}
+        const st=errPick.compare;
+        if(!document.getElementById('txValidation')&&st)errPickMount('compare',st.slot,{scope:st.scope,msgType:st.msgType,raws:st.raws,jump:st.jump});
+        cSetStatus(`Validation report added: ${errs.length} error${errs.length===1?'':'s'}.`);
+      });
+    }));
+    if(!files.length)return;
+  }
   const zips=files.filter(f=>/\.zip$/i.test(f.name));
   // One ZIP on its own just opens. A second, different one arriving later
   // (dropped separately, or sent one by one from the portal) starts the

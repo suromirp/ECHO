@@ -45,15 +45,22 @@ function gmShim() {
   window.__gmRemote = (k, json) => put(k, json, true);
 }
 
-async function setup(context) {
+const REPORT = path.join(__dirname, '..', 'fixtures', 'transus', 'validation-report.pdf');
+const VALIDATION_PAGE = MESSAGE_PAGE
+  .replace("Not delivered: 'Unit price is unknown'", 'The message could not be delivered due to validation errors. For more information, view the process.')
+  .replace('<td id="cphSubMenu_colMenu"></td>', '<td id="cphSubMenu_colMenu"></td><td><input type="button" id="cphSubMenu_btnValidationReport" value="Download validation report"><input type="button" id="cphSubMenu_btnReprocessMessage" value="Reprocess"></td>');
+
+async function setup(context, opts = {}) {
   await context.addInitScript(gmShim);
   await context.exposeBinding('__gmPush', async ({ page }, k, json) => {
     for (const p of context.pages()) if (p !== page) await p.evaluate(([a, b]) => window.__gmRemote && window.__gmRemote(a, b), [k, json]).catch(() => {});
   });
   await context.route(PORTAL + '**', route => {
     const req = route.request();
+    if (req.method() === 'POST' && opts.posts) opts.posts.push(new URLSearchParams(req.postData() || '').get('__EVENTTARGET'));
+    if (req.method() === 'POST' && /btnValidationReport/.test(req.postData() || '')) return route.fulfill({ status: 200, contentType: 'application/pdf', body: fs.readFileSync(REPORT) });
     if (req.method() === 'POST') return route.fulfill({ status: 200, contentType: 'application/zip', headers: { 'content-disposition': 'attachment; filename="Message_ID_100000001.zip"' }, body: fs.readFileSync(ZIP) });
-    return route.fulfill({ status: 200, contentType: 'text/html', body: /Inbox\.aspx/.test(req.url()) ? LIST_PAGE : MESSAGE_PAGE });
+    return route.fulfill({ status: 200, contentType: 'text/html', body: /Inbox\.aspx/.test(req.url()) ? LIST_PAGE : opts.page || MESSAGE_PAGE });
   });
 }
 const withHelper = page => page.addScriptTag({ path: HELPER });
@@ -140,3 +147,37 @@ test('the helper file carries its version and update address, and no way out', a
   expect(src).toContain("fetch(form.action, { method: 'POST', body: body, credentials: 'same-origin' })");
 });
 
+
+// A delivery error "due to validation errors": the helper fetches the
+// portal's validation report (a PDF) with the package, and ECHO shows its
+// errors under the Transus status. Only the two download buttons are used.
+test('helper: a validation-error message brings its validation report along', async ({ context }) => {
+  const posts = [];
+  await setup(context, { page: VALIDATION_PAGE, posts });
+  const echo = await context.newPage();
+  await openApp(echo);
+  await withHelper(echo);
+  const portal = await context.newPage();
+  await portal.goto(PORTAL + 'MessageDetails.aspx?mid=1');
+  await withHelper(portal);
+  await portal.locator('#echoDownloadCell .echo-send').click();
+  await expect(echo.locator('#compareStatus')).toContainText('Comparison ready');
+  const val = echo.locator('#txNote .tx-val');
+  await expect(val).toContainText('2 errors in the validation report');
+  await expect(val.locator('li')).toHaveCount(2);
+  await expect(val.locator('li').first()).toContainText("is not a valid GTIN. The value must have a length of 8, 12, 13 of 14 digits.");
+  await expect(val.locator('li').first()).toContainText('line number 41 of the file');
+  // Only a value that is in the message jumps to it (not 'GTIN', not the bad value here).
+  await expect(val.locator('li').first().locator('.clickable-val')).toHaveCount(0);
+  await expect(val.locator('li').nth(1).locator('.clickable-val')).toHaveText('9600001');
+  expect(posts.sort()).toEqual(['ctl00$cphSubMenu$btnDownloadMessage', 'ctl00$cphSubMenu$btnValidationReport']);
+});
+
+test('a validation report dropped next to an open package is shown with it', async ({ page }) => {
+  await openApp(page);
+  await page.locator('#zipInput').setInputFiles(ZIP);
+  await expect(page.locator('#compareStatus')).toContainText('Comparison ready');
+  await page.locator('#zipInput').setInputFiles(REPORT);
+  await expect(page.locator('#compareStatus')).toContainText('Validation report added: 2 errors');
+  await expect(page.locator('.tx-val li')).toHaveCount(2);
+});

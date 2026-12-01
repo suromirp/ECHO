@@ -1568,3 +1568,17 @@ raw XML when a real one arrives.
   the document type, but only once the supplier's BGM has already said
   "credit note," never as the sole trigger — otherwise a normal invoice
   with one negative/return line would be misread as a credit note.
+
+## Transus validation report (PDF)
+
+Made by Microsoft Reporting Services. Each page's content is one
+Flate-compressed stream; text is plain WinAnsi strings drawn with `Tj`,
+every field in its own clipped cell (`q x y w h re W n … Q`), and a long
+value wraps over several `Tj` lines in one cell. Labels ("Error number:",
+"Error message:", "Error details:", "Status:") sit in a left cell, their
+value in a cell to the right at the same height, so ECHO pairs them by
+height and reads errors top to bottom. The header values come last in the
+stream, after the errors, so stream order alone would mix them in. The
+report's "Message ID" read 0 in the one real example; the details name the
+record and the line number in the supplier's file. Transus writes "8, 12,
+13 of 14 digits" (Dutch "of"); shown as it came.
