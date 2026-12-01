@@ -3814,6 +3814,24 @@ function checkOrderNotNumeric(facts,label,add,jumpCall){
   const what=textOnly?'Here the order number field holds text instead of a bol order number, for example a description of the shipment.':'Here the order number has extra text next to it, for example the supplier\'s own reference.';
   add('warn',fkey('order-not-numeric')+`${label?label+' — ':''}<strong>${head}</strong> <span class="seg">(RFF+ON)</span>${n?` <span class="dim">(${n} line${n===1?'':'s'})</span>`:''}`+valueTagsHtml(vals,jumpCall,'values')+moreInfo(`bol order numbers are digits only. ${what} bol's intake can reject that, with "Cannot parse purchase order number … is not numeric" or, on a despatch advice, "… non-numeric poNumber". Only the bol order number goes in RFF+ON, exactly as in the order.`),'message');
 }
+/* No header RFF+ON, and only some lines carry one: the other lines can't
+   be linked to an order. A fact about one side's own message, so both
+   modes (parity rule). Blank lines (no EAN, article code or number) are
+   left out; they carry nothing to link. */
+function checkOrderSomeLines(facts,label,add,jumpCall){
+  if(facts.orderRefsHeader&&facts.orderRefsHeader.size)return;
+  const lines=(facts.lines||[]).filter(l=>l.gtin||l.art||l.lineNo);
+  const withOrder=lines.filter(l=>l.orders&&l.orders.size);
+  if(!withOrder.length||withOrder.length===lines.length)return;
+  const missing=lines.filter(l=>!(l.orders&&l.orders.size)),n=missing.length;
+  const tags=missing.map(l=>{
+    const lbl=l.art||l.gtin||('Line '+(l.lineNo||'?'));
+    const jump=jumpCall?` onclick="${jumpCall(l.gtin||l.art||l.lineNo||'')}"`:'';
+    return `<li><span class="clickable-val"${jump}>${esc(lbl)}</span></li>`;
+  }).join('');
+  const ul=`<ul class="wc-affected" style="margin-top:7px;">${tags}</ul>`;
+  add('warn',fkey('order-some-lines')+`${label?label+' — ':''}<strong>No order number on some lines</strong> <span class="seg">(RFF+ON)</span> <span class="dim">(${n} of ${lines.length})</span>${n>20?`<details><summary>Show ${n} lines</summary>${ul}</details>`:ul}`+moreInfo(`The header has no order number, and the other lines in this message carry one per line; these lines don't. bol links each line to its purchase order through this number. Worth checking which order these lines belong to.`),'message');
+}
 /* No order number (RFF+ON) in the header or on any line: a fact about one
    side's own message, so it runs in Quick check and per side in Compare
    whenever that side lacks it (parity rule). Compare reports "Neither
@@ -4973,6 +4991,7 @@ function compare(bol,sup){
     checkTestFlag(sup,'Supplier',add);
     perSideOnce(add,sup,bol,checkOrderNearMiss,factsJump);
     perSideOnce(add,sup,bol,checkOrderNotNumeric,factsJump);
+    perSideOnce(add,sup,bol,checkOrderSomeLines,factsJump);
     perSideOnce(add,sup,bol,checkDeliveryPartyIsBuyer,factsJump);
     perSideOnce(add,sup,bol,checkSupplierIsBuyer,factsJump);
     perSideOnce(add,sup,bol,checkGlnNotNumeric,factsJump);
@@ -7564,7 +7583,7 @@ const ERROR_CATALOGUE=[
     types:['ORDRSP','DESADV','INVOIC'],
     meaning:"bol couldn't link the message to one of its purchase orders using the order number in it. Usually the number differs from bol's order (a digit missing, another order's number) or there is no order number where bol reads it.",
     where:'The order number: <span class="seg">RFF+ON</span> in the header or per line (XML: OrderNumberBuyer / OrderReference). On invoices also <span class="seg">RFF+CO</span>, a buyer\'s order number that is not RFF+ON.',
-    keys:['order-near-miss','order-missing','order-diff','order-co-only','order-ambiguous'],
+    keys:['order-near-miss','order-missing','order-some-lines','order-diff','order-co-only','order-ambiguous'],
     elsewhere:"check in bol's system that the order number in this message is an existing purchase order for this supplier."},
   {id:'ean-not-known',label:'Ean not known',
     match:[/\b(?:ean|gtin)\b:? (?:\S+ ){0,2}(?:not known|unknown|not found|is invalid)/,/unknown (?:ean|gtin)\b/],
@@ -8371,6 +8390,7 @@ function factsOverviewHtml(facts){
   if(lineChecks)checkZeroGtin(facts,'This message',qcAdd,jumpCall);
   if(type==='ORDRSP'||type==='DESADV')checkOrderNearMiss(facts,'',qcAdd,jumpCall);
   if(type==='ORDRSP'||type==='DESADV')checkOrderNotNumeric(facts,'',qcAdd,jumpCall);
+  if(type==='ORDRSP'||type==='DESADV')checkOrderSomeLines(facts,'',qcAdd,jumpCall);
   if(type==='ORDRSP'||type==='DESADV')checkDeliveryPartyIsBuyer(facts,'',qcAdd);
   checkUnbSender(facts,'',qcAdd,jumpCall);
   checkEnvelopeRefs(facts,'',qcAdd);
@@ -9945,6 +9965,7 @@ let quickPkg=null;
 function quickPkgName(){const q=quickPkg,inp=document.getElementById('quickInput');return q&&inp&&inp.value===q.text?q.name:null;}
 function pkgOnScreen(mode){return mode==='compare'?(cstate.source||{}).zip:quickPkgName();}
 const PKG_LINK=/^https:\/\/online\.transus\.com\//;
+const pkgWantSide=new Set();
 function pkgMetaTake(){
   let m=null;
   try{m=JSON.parse(zipInput.dataset.pkgMeta||'null');}catch(err){m=null;}
@@ -9955,6 +9976,8 @@ function pkgMetaTake(){
     ['supplier','status'].forEach(k=>{if(typeof v[k]==='string'&&v[k].trim())o[k]=v[k].trim().slice(0,120);});
     if(typeof v.reason==='string'&&v.reason.trim())o.reason=v.reason.trim().replace(/\s+/g,' ').slice(0,400);
     if(typeof v.url==='string'&&PKG_LINK.test(v.url)&&v.url.length<600)o.url=v.url;
+    // Sent with the helper's "Side by side" button: open it there.
+    if(v.view==='side')pkgWantSide.add(name);
     if(Object.keys(o).length)pkgMeta[name]=Object.assign(pkgMeta[name]||{},o);
     // The validation report PDF, as base64, when the helper fetched it.
     if(typeof v.validationNote==='string'&&v.validationNote.trim())pkgMeta[name]=Object.assign(pkgMeta[name]||{},{validationNote:v.validationNote.trim().slice(0,300)});
@@ -10342,7 +10365,22 @@ function zipTake(files){
     }));
     if(!files.length)return;
   }
-  const zips=files.filter(f=>/\.zip$/i.test(f.name));
+  let zips=files.filter(f=>/\.zip$/i.test(f.name));
+  // Packages the helper sent with "Side by side": into the list, and their
+  // messages straight into columns, without opening Compare.
+  const side=zips.filter(f=>pkgWantSide.has(f.name));
+  if(side.length){
+    side.forEach(f=>pkgWantSide.delete(f.name));
+    if(!zipQ.length&&zipSolo&&!side.some(f=>f.name===zipSolo.name))zipQAdd([{key:zipSolo.name,name:zipSolo.name,file:zipSolo,opened:true,order:orderState.compare||null}],false);
+    zipQAdd(side.map(f=>({key:f.name,name:f.name,file:f})),false);
+    (async()=>{
+      for(const f of side){const q=zipQ.find(x=>x.key===f.name);if(q)await sxAddPkgPair(q);}
+      showTab('side');
+    })();
+    files=files.filter(f=>!side.includes(f));
+    zips=zips.filter(f=>!side.includes(f));
+    if(!files.length)return;
+  }
   // One ZIP on its own just opens. A second, different one arriving later
   // (dropped separately, or sent one by one from the portal) starts the
   // list, with the first one in it, so neither gets lost.
@@ -10598,6 +10636,17 @@ async function sxAddPkg(q){
   const want=[sxDefaultSide(),'sup','bol'].find(sd=>t[sd]&&!have.includes(sd));
   if(!want){sxStatus('Both messages of this package are already shown.');return;}
   if(sxAdd({label:zqPairLabel(q),texts:t,side:want,key:q.key})){sxStatus('');sxRender();}
+}
+/* Both messages of a package as columns (one when Transus made no bol
+   version), each only once. */
+async function sxAddPkgPair(q){
+  let t;
+  try{t=await zipQTexts(q);}catch(err){sxStatus(`Couldn’t open "${q.name}": ${err.message}`,true);return;}
+  for(const sd of ['sup','bol']){
+    if(!t[sd]||sx.some(c=>c.key===q.key&&c.side===sd))continue;
+    if(!sxAdd({label:zqPairLabel(q),texts:t,side:sd,key:q.key}))break;
+  }
+  sxRender();
 }
 /* New package columns start on the side the "every package" switch was
    last put on; the supplier's original until someone chooses. */

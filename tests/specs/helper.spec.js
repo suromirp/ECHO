@@ -18,10 +18,10 @@ const MESSAGE_PAGE = `<!doctype html><html><body><form action="MessageDetails.as
 <div id="cphContent"><input id="cphContent_DataObjectLayer1_fldStatus_txtValue2" value="Delivery error">
 <span id="cphContent_tipStatus_lblText1">Not delivered: 'Unit price is unknown'</span></div></form></body></html>`;
 
-const row = (i, type, nr, who) => `<tr><td onclick="javascript:__doPostBack('ctl00$cphContent$GridView1','${i}')">${i}</td><td>${type}</td><td>${nr}</td><td>${who}</td></tr>`;
+const row = (i, type, nr, who, icon = 'Check_green_20.png') => `<tr><td onclick="javascript:__doPostBack('ctl00$cphContent$GridView1','${i}')">${i}</td><td>${type}</td><td>${nr}</td><td>${who}</td><td><img src="${icon}"></td></tr>`;
 const LIST_PAGE = `<!doctype html><html><body><form action="Inbox.aspx" method="post"><div id="cphContent">
 <table id="cphContent_GridView1"><tr><th></th><th>Message type</th><th>Document number</th><th>Sender</th></tr>
-${row(0, 'Invoice', 'INV7001', 'Supplier Alfa')}${row(1, 'Despatch advice', 'DES7002', 'Supplier Bravo')}${row(2, 'Order response', 'ORS7003', 'Supplier Alfa')}
+${row(0, 'Invoice', 'INV7001', 'Supplier Alfa')}${row(1, 'Despatch advice', 'DES7002', 'Supplier Bravo', 'Cross_red_20.png')}${row(2, 'Order response', 'ORS7003', 'Supplier Alfa')}
 </table></div></form></body></html>`;
 
 // Tampermonkey's value store, per tab, with the change listeners the
@@ -120,6 +120,15 @@ test('helper: the Inbox gets tick boxes and a send bar; a BigQuery button only w
   await expect(portal.locator('.echo-pick')).toHaveCount(3);
   // No query set in ECHO: no BigQuery button anywhere.
   await expect(portal.locator('.echo-bq')).toHaveCount(0);
+  // Nothing ticked yet: only the button for the rows Transus marks with an error.
+  await expect(portal.locator('#echoBulkBar button').first()).toBeHidden();
+  await expect(portal.locator('#echoBulkBar .echo-bulk-failed')).toHaveText('☑ Tick the 1 with an error');
+  await portal.locator('#echoBulkBar .echo-bulk-failed').click();
+  await expect(portal.locator('.echo-pick').nth(1)).toBeChecked();
+  await expect(portal.locator('#echoBulkBar .echo-bulk-failed')).toBeHidden();
+  await expect(portal.locator('#echoBulkBar button').first()).toHaveText('➜ Send 1 to ECHO');
+  await expect(portal.locator('#echoBulkBar .echo-bulk-side')).toHaveText('⇉ Side by side');
+  await portal.locator('.echo-pick').nth(1).click();
   await portal.locator('.echo-pick').nth(0).click();
   await portal.locator('.echo-pick').nth(2).click();
   await expect(portal.locator('#echoBulkBar button').first()).toHaveText('➜ Send 2 to ECHO');
@@ -243,3 +252,24 @@ for (const [mode, expectText] of [['page', '2 errors in the validation report'],
     await expect(echo.locator('#txNote .tx-val')).toContainText(expectText);
   });
 }
+
+test('helper: "Side by side" on a message page opens both messages as columns in ECHO', async ({ context }) => {
+  await setup(context);
+  const echo = await context.newPage();
+  await openApp(echo);
+  await withHelper(echo);
+  const portal = await context.newPage();
+  await portal.goto(PORTAL + 'MessageDetails.aspx?mid=1');
+  await withHelper(portal);
+  await portal.locator('#echoDownloadCell .echo-side').click();
+  await expect(portal.locator('#echoDownloadCell .echo-send')).toHaveText('✓ In ECHO');
+  await expect(echo.locator('#tabSideBtn')).toHaveClass(/active/);
+  await expect(echo.locator('#sxCols .sx-col.sup')).toHaveCount(1);
+  await expect(echo.locator('#sxCols .sx-col.bol')).toHaveCount(1);
+  // The package is in the list too, but Compare didn't run.
+  await expect(echo.locator('#compareStatus')).not.toContainText('Comparison ready');
+  // Sent again: no second pair.
+  await portal.locator('#echoDownloadCell .echo-side').click();
+  await expect(portal.locator('#echoDownloadCell .echo-send')).toHaveText('✓ In ECHO');
+  await expect(echo.locator('#sxCols .sx-col')).toHaveCount(2);
+});

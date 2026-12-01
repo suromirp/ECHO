@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         ECHO: send a Transus message straight to ECHO
 // @namespace    echo-edi-inspector
-// @version      3.12
-// @description  "To ECHO" button on a Transus message page, and tick boxes in the Inbox and Outbox to send several at once. If ECHO is not open the package is downloaded, into your own folder if you set one. Its settings are in ECHO, under Settings. Shortcuts in Transus: Alt+E sends, Alt+Shift+F picks the folder.
+// @version      3.13
+// @description  "To ECHO" and "Side by side" buttons on a Transus message page, and tick boxes in the Inbox and Outbox to send several at once (one click ticks all with an error). If ECHO is not open the package is downloaded, into your own folder if you set one. Its settings are in ECHO, under Settings. Shortcuts in Transus: Alt+E sends, Alt+Shift+F picks the folder.
 // @match        https://online.transus.com/Messages/MessageDetails.aspx*
 // @match        https://online.transus.com/Messages/Inbox.aspx*
 // @match        https://online.transus.com/Messages/Outbox.aspx*
@@ -310,8 +310,9 @@
       return { note: describe(res, got.blob, signs.length ? 'holds ' + signs.join(', ') : 'no download link found') };
     } catch (err) { return { note: 'request failed: ' + String(err && err.message || err).slice(0, 80) }; }
   }
-  async function offerToEcho(pkg, data, role) {
+  async function offerToEcho(pkg, data, role, view) {
     var meta = role === 'order' ? null : pageMeta();
+    if (meta && view === 'side') meta.view = 'side';
     var rep = await validationReport(meta);
     if (rep && rep.pdf) meta.validationPdf = rep.pdf;
     if (rep && rep.note) meta.validationNote = rep.note;
@@ -390,7 +391,7 @@
         window.parent.postMessage({ echoBulk: 'done', ok: true, name: pkg.name, bytes: await pkg.blob.arrayBuffer() }, location.origin);
         return;
       }
-      ok = await offerToEcho(pkg, await toBase64(pkg.blob));
+      ok = await offerToEcho(pkg, await toBase64(pkg.blob), '', row && row.mode === 'side' ? 'side' : '');
     } catch (e) { /* reported as not ok */ }
     GM_deleteValue(KEY_PKG);
     window.parent.postMessage({ echoBulk: 'done', ok: ok }, location.origin);
@@ -489,8 +490,9 @@
     });
   }
 
-  async function send() {
+  async function send(view) {
     if (busy) return;
+    view = view === 'side' ? 'side' : '';
     busy = true;
     setLabel('Working…');
     try {
@@ -499,7 +501,7 @@
       // closed the file is saved straight away, without a wait for an answer.
       var open = echoOpen();
       var pkg = await fetchPackage();
-      var ok = (await open) && await offerToEcho(pkg, await toBase64(pkg.blob));
+      var ok = (await open) && await offerToEcho(pkg, await toBase64(pkg.blob), '', view);
       GM_deleteValue(KEY_PKG);
       if (ok) {
         setLabel('✓ In ECHO');
@@ -587,9 +589,18 @@
     b.title = 'Opens this message in the open ECHO tab. If ECHO is not open, it is downloaded. (Alt+E). Alt+Shift+F: choose the folder for those downloads. More settings: in ECHO, under Settings.';
     b.style.cssText = 'font-family:Calibri;font-size:11pt;line-height:20px;padding:5px 10px;' +
       'color:#fff;background:#0668AF;border:1px solid #0668AF;border-radius:4px;cursor:pointer;';
-    b.addEventListener('click', send);
+    b.addEventListener('click', function () { send(); });
 
     cell.appendChild(b);
+    // The same message, opened in ECHO's Side by side tab instead of Compare.
+    var sb = b.cloneNode(false);
+    sb.className = 'echo-side';
+    sb.textContent = '⇉ Side by side';
+    sb.title = 'Opens this message in ECHO\'s Side by side tab: the original and bol\'s output next to each other.';
+    sb.style.marginLeft = '5px';
+    sb.style.color = '#0668AF'; sb.style.background = '#fff';
+    sb.addEventListener('click', function () { send('side'); });
+    cell.appendChild(sb);
     menuCell.parentNode.insertBefore(cell, menuCell);
     if (!inBulkFrame && !inOrderFrame) addBqButton(cell);
     if (inBulkFrame) bulkSend(); else if (!inOrderFrame) autoSend();
@@ -608,6 +619,24 @@
     var td = tr.querySelector('td[onclick*="GridView1"]');
     var m = td && /GridView1','(\d+)'\)/.exec(td.getAttribute('onclick') || '');
     return m ? m[1] : null;
+  }
+  // A row Transus marks as failed: its red cross icon (as in the portal's
+  // other message lists) or an error status written out.
+  function rowFailed(tr) {
+    var imgs = tr.querySelectorAll('img');
+    for (var i = 0; i < imgs.length; i++) {
+      var t = (imgs[i].getAttribute('src') || '') + ' ' + (imgs[i].getAttribute('title') || '') + ' ' + (imgs[i].getAttribute('alt') || '');
+      if (/cross|_red|error|fail/i.test(t)) return true;
+    }
+    for (var j = 0; j < tr.cells.length; j++) {
+      if (/^(delivery error|error|failed|not delivered|afleverfout|fout|niet afgeleverd)$/i.test(tr.cells[j].textContent.trim())) return true;
+    }
+    return false;
+  }
+  function failedBoxes() {
+    return Array.prototype.slice.call(document.querySelectorAll('#' + GRID + ' .echo-pick')).filter(function (b) {
+      return !b.checked && rowFailed(b.closest('tr'));
+    });
   }
   function picked() {
     return Array.prototype.slice.call(document.querySelectorAll('#' + GRID + ' .echo-pick:checked'));
@@ -630,10 +659,27 @@
       d.style.color = '#0668AF'; d.style.background = '#fff';
       d.addEventListener('click', function () { bulkRun('download'); });
       bar.appendChild(d);
+      var fb = d.cloneNode(false);
+      fb.className = 'echo-bulk-failed';
+      fb.title = 'Ticks every message on this page that Transus marks with an error. Search for a supplier first to get all of theirs.';
+      fb.addEventListener('click', function () { failedBoxes().forEach(function (x) { x.checked = true; }); showBar(); });
+      bar.appendChild(fb);
+      var sd = d.cloneNode(false);
+      sd.className = 'echo-bulk-side';
+      sd.title = 'Opens the ticked messages next to each other in ECHO\'s Side by side tab (four columns at most).';
+      sd.addEventListener('click', function () { bulkRun('side'); });
+      bar.appendChild(sd);
       document.body.appendChild(bar);
     }
-    var n = picked().length;
-    bar.style.display = (n || text) && !GM_getValue('echoHideTicks', false) ? '' : 'none';
+    var n = picked().length, nf = text ? 0 : failedBoxes().length;
+    bar.style.display = (n || nf || text) && !GM_getValue('echoHideTicks', false) ? '' : 'none';
+    var fb = bar.querySelector('.echo-bulk-failed'), fbLabel = '☑ Tick the ' + nf + ' with an error';
+    if (fb.textContent !== fbLabel) fb.textContent = fbLabel;
+    var fbShow = nf ? '' : 'none';
+    if (fb.style.display !== fbShow) fb.style.display = fbShow;
+    // The send button only once something is ticked.
+    var sendShow = n || text ? '' : 'none';
+    if (bar.firstChild.style.display !== sendShow) bar.firstChild.style.display = sendShow;
     var label = text || ('➜ Send ' + n + ' to ECHO');
     // Only touch the page when the text changes: every change wakes the watcher below.
     if (bar.firstChild.textContent !== label) bar.firstChild.textContent = label;
@@ -641,6 +687,9 @@
     if (dl.textContent !== dlLabel) dl.textContent = dlLabel;
     var dlShow = text || !n ? 'none' : '';
     if (dl.style.display !== dlShow) dl.style.display = dlShow;
+    var sd = bar.querySelector('.echo-bulk-side'), sdLabel = '⇉ Side by side';
+    if (sd.textContent !== sdLabel) sd.textContent = sdLabel;
+    if (sd.style.display !== dlShow) sd.style.display = dlShow;
   }
   function decorateList() {
     var hidden = GM_getValue('echoHideTicks', false);
@@ -734,7 +783,7 @@
       var rows = boxes.map(function (b) { var tr = b.closest('tr'); return { box: b, index: rowIndex(tr), supplier: cellText(tr, iSupplier) }; });
       for (var i = 0; i < rows.length; i++) {
         showBar((dl ? 'Downloading ' : 'Sending ') + (i + 1) + ' of ' + rows.length + '…');
-        GM_setValue(KEY_ROW, { supplier: rows[i].supplier, mode: dl ? 'download' : 'echo' });
+        GM_setValue(KEY_ROW, { supplier: rows[i].supplier, mode: dl ? 'download' : mode === 'side' ? 'side' : 'echo' });
         if (await fetchRowInFrame(rows[i].index)) { sent++; rows[i].box.checked = false; } else failed++;
       }
       GM_deleteValue(KEY_ROW);

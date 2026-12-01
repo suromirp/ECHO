@@ -559,6 +559,14 @@ line (`compareEudrLoss`, a Transformation difference: it needs both
 messages). The XML dialects' field for them isn't known yet; check the
 raw XML when a real one arrives.
 
+## Order number on only some lines
+
+With no `RFF+ON` in the header, a line without its own `RFF+ON` can't be
+linked to an order. When some lines carry one and others don't,
+`checkOrderSomeLines` lists the lines without, as one Message check
+(ORDRSP and DESADV, both modes). Built from a synthetic case; no real
+message has shown it yet.
+
 ## EANs with an unusual number of digits
 
 A real DESADV carried 11-digit EANs (a leading digit lost) and Transus

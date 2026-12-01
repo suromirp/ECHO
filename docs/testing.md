@@ -607,6 +607,11 @@ the actual test suite in the same commit as the fix.
   line's pair. One Transformation difference listing only the dropped
   values, plus a Good to know note (shown once when both sides match),
   and the same note in Quick check.
+- `ordrsp/order-some-lines.edi` — no header RFF+ON, two of three lines
+  carry one. One "No order number on some lines" (1 of 3) in both modes;
+  `normal-accepted.edi` (header order number) stays quiet.
+- `helper.spec.js` also covers "⇉ Side by side" (both messages as columns,
+  sent twice still one pair) and "Tick the N with an error" in the Inbox.
 - `desadv/ean-eleven-digits.edi` — an 11-digit EAN on a line. One
   "EAN with an unusual number of digits" finding in Quick check.
 - `transus/validation-report.pdf` (made by `make-validation-report.py`

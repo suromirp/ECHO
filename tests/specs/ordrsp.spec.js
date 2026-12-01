@@ -1003,3 +1003,21 @@ test('a test message reads calmer: test tag, placeholder as a note, one finding 
   await expect(page.locator('#quickOverview li.f-warn', { hasText: 'Looks like a placeholder or test value' })).toHaveCount(1);
   await expect(page.locator('#quickOverview .test-tag')).toHaveCount(0);
 });
+
+test('ORDRSP: no header order number and one line without RFF+ON is one Message check, in both modes', async ({ page }) => {
+  const f = path.join(FIX, 'order-some-lines.edi');
+  await openApp(page);
+  await runQuickFixture(page, f);
+  const ov = page.locator('#quickOverview');
+  await expect(ov).toContainText('No order number on some lines');
+  await expect(ov).toContainText('(1 of 3)');
+  await expect(ov.locator('li', { hasText: 'No order number on some lines' }).locator('.clickable-val')).toHaveText(['8712345610128']);
+  await openApp(page);
+  await runCompareFixtures(page, f, f);
+  const b = await findingsByCategory(page);
+  expect(b.message.filter(t => t.includes('No order number on some lines'))).toHaveLength(1);
+  // A header order number covers every line: nothing to say.
+  await openApp(page);
+  await runQuickFixture(page, path.join(FIX, 'normal-accepted.edi'));
+  await expect(page.locator('#quickOverview')).not.toContainText('No order number on some lines');
+});

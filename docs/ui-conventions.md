@@ -444,6 +444,16 @@ at the "Reload ECHO" button in step 4 instead.
 The Settings gear turns 90° on hover/open, not 60°: the icon has eight
 spokes 45° apart, so 60° left it crooked.
 
+## Ticking the messages with an error (helper)
+
+In the Transus Inbox and Outbox the helper's bar offers "☑ Tick the N with
+an error" when rows on the page carry the portal's red cross icon (or an
+error status written out). Search a supplier first, tick, and send: each
+message brings its Transus status and validation report, and Report all
+lists them together. The icon names come from the portal's "Select
+message" list; that list itself is not used, because clicking a row there
+selects the message for a Test.
+
 ## Package list and watched download folder
 
 Downloading each message package and importing it by hand is the slow
@@ -630,6 +640,11 @@ messages themselves in columns, nothing checked and nothing concluded
   Compare" brings it back later.
 - **Colour says which side**: the supplier colour on top of an original,
   the bol colour on a bol output, grey for a pasted or opened message.
+- **From Transus**: the helper's "⇉ Side by side" button (on a message
+  page, and in the Inbox/Outbox bar for ticked rows, helper 3.13) sends
+  the package with `view: 'side'`. ECHO puts it in the package list and
+  its messages straight into columns (`sxAddPkgPair`, each side once),
+  without running Compare.
 - **Finding a value**: typed in the find box, or selected in one
   message, it is marked in every column, each scrolls to its first hit
   and says how many lines have it, or "not in this message". That is a
