@@ -721,3 +721,19 @@ data). ECHO shows it as "Fetching it didn't work: …".
 The first validation error (or Transus reason) that the error catalogue
 knows goes into the "Got an error message?" bar by itself (`errAutoPick`),
 so the matching finding is tagged without pasting anything.
+The bar then says "from the Transus status" and doesn't list the values
+again ("From your error text" is for pasted text only).
+
+Transus repeats its reason per item ("Unit price is unknown; item EAN:
+…,Unit price is unknown; item EAN: …", cut off at 400 characters). Two or
+more of those read as one line per reason, "Unit price is unknown (5
+EANs)", with the items as tags, clickable when they are in the message
+(`txReasonHtml`). The same text no longer shows three times on one
+screen.
+
+Worth checking in Compare follows the same rule as Message checks: an
+observation that reads the same on both sides is shown once, labelled
+"Supplier (passed on unchanged to bol)" (`worthCheckingBothHtml`). The
+"Order reference missing on N lines" observation is gone: with a header
+order number it is structural, without one `checkOrderSomeLines` reports
+it as a Message check.

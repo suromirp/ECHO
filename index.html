@@ -4412,8 +4412,9 @@ function wcConfigOrdrspDesadv(type){
       // Any of confirmed (12), backorder (83) or cancelled (182) counts: a
       // cancelled ORDRSP line (action 2) only carries QTY+182, and showed
       // as "Quantity missing" when only QTY+12 was looked at.
-      {label:'Quantity',get:l=>{const v=l.qty&&['12','83','182'].map(q=>l.qty[q]).find(x=>x!==undefined&&x!=='');return v===undefined?undefined:v;},rowLabel,rowJump},
-      {label:'Order reference',get:l=>(l.orders&&l.orders.size)?'x':undefined,rowLabel,rowJump}
+      {label:'Quantity',get:l=>{const v=l.qty&&['12','83','182'].map(q=>l.qty[q]).find(x=>x!==undefined&&x!=='');return v===undefined?undefined:v;},rowLabel,rowJump}
+      // No "Order reference" here: with a header RFF+ON a line without its
+      // own is structural, and without one checkOrderSomeLines says it.
     ],
     categorical:[],
     // Keyed on EAN + order: the same EAN legitimately appears once per
@@ -4459,6 +4460,18 @@ function worthCheckingHtml(sideLabel,notices,jumpCall){
   }).join('');
 }
 
+/* Worth checking in Compare: an observation that reads the same on both
+   sides (bol passed the lines on unchanged) is shown once, as with
+   perSideOnce, instead of a Supplier and a Bol copy. */
+function worthCheckingBothHtml(wcSup,wcBol,jumpFor){
+  const sig=n=>n.title+'|'+n.detail+'|'+n.affected.map(a=>a.label).join(',');
+  const bolSigs=new Map(wcBol.map(n=>[sig(n),n]));
+  const both=wcSup.filter(n=>bolSigs.has(sig(n)));
+  const same=new Set(both.map(sig));
+  return worthCheckingHtml(PASSED_ON_LABEL,both,jumpFor('both'))
+    +worthCheckingHtml('Supplier',wcSup.filter(n=>!same.has(sig(n))),jumpFor('sup'))
+    +worthCheckingHtml('Bol',wcBol.filter(n=>!same.has(sig(n))),jumpFor('bol'));
+}
 /* One check, both sides: when bol's output carries exactly the supplier's
    finding (same text apart from the side label and jump targets), it was
    passed on unchanged and is reported once, as "Supplier (passed on
@@ -7751,7 +7764,7 @@ function errPickMount(mode,slot,opts){
     if(pm.status&&txKind==='ok')slot.firstElementChild.classList.add('tx-ok');
     slot.insertAdjacentHTML('afterbegin',`<div class="tx-note tx-${pm.status?txKind:'wait'}" id="${mode==='compare'?'txNote':'txNoteQuick'}">
       <div class="tx-note-head"><span class="tx-note-label">Transus status</span>${pm.status?`<span class="tx-note-pill"><span class="tx-note-mark" aria-hidden="true">${txKind==='wait'&&/^\s*(received|ontvangen)\s*$/i.test(pm.status)?'\u2713':{ok:'\u2713',err:'\u2715',wait:'\u25cf'}[txKind]}</span><span class="tx-note-status">${esc(pm.status)}</span></span>`:''}${pm.url?`<a class="pkg-link" href="${esc(pm.url)}" target="_blank" rel="noopener noreferrer" title="Opens this message in the Transus portal">Open in Transus \u2197</a>`:''}</div>
-      ${pm.reason?`<div class="tx-note-reason" title="The text Transus shows with this status, as it came">${esc(pm.reason)}</div>`:''}
+      ${pm.reason?`<div class="tx-note-reason" title="The text Transus shows with this status, as it came">${txReasonHtml(pm.reason,st)}</div>`:''}
       <div class="tx-val-box" data-mode="${mode}">${txValidationHtml(pm,st)}</div>
     </div>`);
   }
@@ -7760,6 +7773,28 @@ function errPickMount(mode,slot,opts){
     errMayTag(mode);
     errAutoPick(mode,pm);
   },0);
+}
+/* Transus repeats its reason per item ("Unit price is unknown; item EAN:
+   1,Unit price is unknown; item EAN: 2,…", cut off at 400 characters).
+   Two or more of those read as one line per reason with the items as
+   tags; anything else is shown as it came. */
+function txReasonHtml(reason,st){
+  const re=/([^;,]+?);\s*item (EAN|GTIN|SSCC|article)\s*:?\s*([0-9A-Za-z-]+)(?=\s*(?:,|$))/gi;
+  const groups=new Map();let m,n=0;
+  while((m=re.exec(reason))){
+    const k=m[1].trim()+'|'+m[2].toUpperCase();
+    if(!groups.has(k))groups.set(k,[]);
+    if(!groups.get(k).includes(m[3]))groups.get(k).push(m[3]);
+    n++;
+  }
+  if(n<2)return esc(reason);
+  const inMsg=v=>st&&(st.raws||[]).some(r=>r&&r.includes(v));
+  const cut=reason.length>=400?' <span class="dim">(Transus\u2019s text was cut off, so there may be more)</span>':'';
+  return [...groups.entries()].map(([k,vals])=>{
+    const [msg,what]=k.split('|');
+    const tags=vals.map(v=>inMsg(v)&&st.jump?`<span class="clickable-val" onclick="${st.jump(v)}">${esc(v)}</span>`:`<code>${esc(v)}</code>`).join(' ');
+    return `<div><strong>${esc(msg)}</strong> <span class="dim">(${vals.length} ${what}${vals.length===1?'':'s'})</span> ${tags}</div>`;
+  }).join('')+cut;
 }
 /* The error Transus gave goes into the error bar by itself when ECHO knows
    it: the reason next to the status, else the first validation error. */
@@ -7771,6 +7806,7 @@ function errAutoPick(mode,pm){
   if(!box||!inp||inp.value)return;
   st.open=true;box.classList.add('open');
   inp.value=text;
+  st.autoText=text;
   errPickTyped(mode,true);
 }
 /* Transus's own validation report (the PDF behind "Download validation
@@ -7940,6 +7976,8 @@ function errPickTyped(mode,now){
   const run=()=>{
     const inp=document.getElementById('errPickTxt-'+mode);
     st.text=inp?inp.value.trim():'';
+    // Filled in by ECHO from the Transus status: true until someone edits it.
+    st.auto=!!(st.autoText&&st.text===st.autoText);
     if(!st.text){if(st.fromText){st.id='';st.fromText=false;}}
     else{const e=matchErrorText(st.text);st.id=e?e.id:'';st.fromText=true;}
     errPickRender(mode);
@@ -8001,16 +8039,17 @@ function findingHostSummary(el){
   return {icon,level,text:t,section};
 }
 function errorValuesHtml(st){
+  // Filled in from the Transus status: its items are shown there already.
+  if(st.auto)return '';
   const vals=st.text?errorTextValues(st.text):[];
   if(!vals.length)return '';
   const raw=(st.raws||[]).join('\n');
   const reEsc=s=>s.replace(/[.*+?^${}()|[\]\\\/]/g,'\\$&');
-  const parts=vals.map(v=>{
-    const found=new RegExp('(^|[^A-Za-z0-9])0*'+reEsc(v)+'(?![A-Za-z0-9])').test(raw);
-    return found
-      ?`<span class="clickable-val"${st.jump?` onclick="${st.jump(v)}"`:''}>${esc(v)}</span> <span class="dim">is in this message</span>`
-      :`<code>${esc(v)}</code> <span class="dim">doesn't appear in this message</span>`;
-  });
+  const isIn=v=>new RegExp('(^|[^A-Za-z0-9])0*'+reEsc(v)+'(?![A-Za-z0-9])').test(raw);
+  const yes=vals.filter(isIn),no=vals.filter(v=>!isIn(v));
+  const parts=[];
+  if(yes.length)parts.push(yes.map(v=>`<span class="clickable-val"${st.jump?` onclick="${st.jump(v)}"`:''}>${esc(v)}</span>`).join(' ')+` <span class="dim">${yes.length===1?'is':vals.length===yes.length&&yes.length>2?'all '+yes.length+' are':'are'} in this message</span>`);
+  if(no.length)parts.push(no.map(v=>`<code>${esc(v)}</code>`).join(' ')+` <span class="dim">${no.length===1?'doesn\'t':'don\'t'} appear in this message</span>`);
   return `<div class="err-row"><span class="err-k">From your error text:</span> ${parts.join('; ')}</div>`;
 }
 /* The known errors as buttons; with typed words, the ones holding all of
@@ -8032,7 +8071,7 @@ function errorCardHtml(mode){
   const hosts=scope?relatedFindingHosts(scope,e.keys):[];
   st.targets=hosts;
   const art=t=>/^[AEIOU]/.test(t)?'an':'a';
-  let h=`<div class="err-title">"${esc(e.label)}"${st.fromText?' <span class="dim">matched from your text</span>':''}</div>`;
+  let h=`<div class="err-title">"${esc(e.label)}"${st.auto?' <span class="dim">from the Transus status</span>':st.fromText?' <span class="dim">matched from your text</span>':''}</div>`;
   const about=`<details class="err-about"${hosts.length?'':' open'}><summary>What it means and where to look</summary><div class="err-row"><span class="err-k">What it usually means:</span> ${e.meaning}</div><div class="err-row"><span class="err-k">Where to look:</span> ${e.where}</div></details>`;
   if(e.types&&st.msgType&&!e.types.includes(st.msgType)){
     const ts=e.types.length>1?e.types.slice(0,-1).join(', ')+' or '+e.types[e.types.length-1]:e.types[0];
@@ -8922,8 +8961,7 @@ function render(result,bol,sup,notes){
   // Shown as its own small group at the bottom of the Findings panel.
   const wcPanel=document.getElementById('wcPanel');
   if(result.type==='ORDRSP'||result.type==='DESADV'){
-    const wcHtml=worthCheckingHtml('Supplier',wcSup,v=>`jumpToFactsSource('sup',${jsQuote(v)})`)
-      +worthCheckingHtml('Bol',wcBol,v=>`jumpToFactsSource('bol',${jsQuote(v)})`);
+    const wcHtml=worthCheckingBothHtml(wcSup,wcBol,factsJump);
     document.getElementById('wcBody').innerHTML=wcHtml;
     wcPanel.classList.toggle('hidden',!wcHtml);
   }else{wcPanel.classList.add('hidden');document.getElementById('wcBody').innerHTML='';}
@@ -9644,8 +9682,7 @@ function renderInvoiceCompare(res,notes){
 
   /* then the findings (same three sections as ORDRSP/DESADV), Worth checking
      as its own small group inside the same panel */
-  const wcHtml=worthCheckingHtml('Supplier',wcSup,v=>`jumpToInvSource('sup',${jsQuote(v)})`)
-    +worthCheckingHtml('Bol',wcBol,v=>`jumpToInvSource('bol',${jsQuote(v)})`);
+  const wcHtml=worthCheckingBothHtml(wcSup,wcBol,invJump);
   h+=`<div class="panel"><h2>Findings</h2><ul class="findings">${findingsListHtml(res.findings,'ifc')}</ul>${worthCheckingGroupHtml(wcHtml,'ifc-wc')}`;
   h+=`<div class="actions"><button class="btn" id="invCopyReport">Copy report</button>${bqButtonHtml(cstate.sup&&cstate.sup.text)}<button class="btn" id="invCopyTransus" title="A short, non-technical summary of the mapping differences — ready to paste into the Transus portal">Copy for Transus</button><span class="lang-switch" role="group" aria-label="Report language"><button type="button" class="lang-btn" data-lang="en" onclick="setTransusLang('en')">EN</button><button type="button" class="lang-btn" data-lang="nl" onclick="setTransusLang('nl')">NL</button></span></div><div id="invEanBlockArea">${eanBlockHtml(eanText)}</div></div>`;
 

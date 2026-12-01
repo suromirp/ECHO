@@ -1021,3 +1021,13 @@ test('ORDRSP: no header order number and one line without RFF+ON is one Message 
   await runQuickFixture(page, path.join(FIX, 'normal-accepted.edi'));
   await expect(page.locator('#quickOverview')).not.toContainText('No order number on some lines');
 });
+
+test('Worth checking: the same observation on both sides (passed on unchanged) is shown once', async ({ page }) => {
+  const f = path.join(FIX, 'cancelled-line-quantity.edi');
+  await openApp(page);
+  await runCompareFixtures(page, f, f);
+  const wc = page.locator('#wcBody');
+  const titles = await wc.locator('.wc-title').allTextContents();
+  expect(titles.filter(t => t.includes('from the rest'))).toHaveLength(1);
+  expect(titles[0]).toContain('Supplier (passed on unchanged to bol)');
+});

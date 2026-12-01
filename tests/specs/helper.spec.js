@@ -273,3 +273,23 @@ test('helper: "Side by side" on a message page opens both messages as columns in
   await expect(portal.locator('#echoDownloadCell .echo-send')).toHaveText('✓ In ECHO');
   await expect(echo.locator('#sxCols .sx-col')).toHaveCount(2);
 });
+
+test('a Transus reason repeated per item reads as one line with the items, and is not repeated in the error bar', async ({ context }) => {
+  const reason = 'Unit price is unknown; item EAN: 8700000000018,Unit price is unknown; item EAN: 8700000000025,Unit price is unknown; item EAN: 8700000000099';
+  await setup(context, { page: MESSAGE_PAGE.replace("Not delivered: 'Unit price is unknown'", `Not delivered: '${reason}'`) });
+  const echo = await context.newPage();
+  await openApp(echo);
+  await withHelper(echo);
+  const portal = await context.newPage();
+  await portal.goto(PORTAL + 'MessageDetails.aspx?mid=1');
+  await withHelper(portal);
+  await portal.locator('#echoDownloadCell .echo-send').click();
+  const r = echo.locator('#txNote .tx-note-reason');
+  await expect(r).toContainText('Unit price is unknown (3 EANs)');
+  await expect(r.locator('.clickable-val')).toHaveText(['8700000000018', '8700000000025']);
+  await expect(r.locator('code')).toHaveText(['8700000000099']);
+  // The bar is filled in by ECHO: it says where from, without listing the items again.
+  const card = echo.locator('#errPickCard-compare');
+  await expect(card).toContainText('from the Transus status');
+  await expect(card).not.toContainText('From your error text');
+});
