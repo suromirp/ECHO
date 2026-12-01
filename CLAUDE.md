@@ -16,7 +16,7 @@ Two modes: **Compare** (supplier ↔ bol, did the transformation preserve
 the data?) and **Quick check** (one message, what does it say / is
 anything worth a second look?).
 A third tab, **Side by side**, only shows messages next to each other
-(up to four, either side of a package, or pasted); it checks nothing.
+(up to four, six on a wide screen; either side of a package, or pasted); it checks nothing.
 
 **Parity rule**: any check that's really about *one side's own message*
 (missing SSCC, missing order number, a blank segment, internal arithmetic

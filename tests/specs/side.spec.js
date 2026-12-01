@@ -74,3 +74,18 @@ test('side by side: the pair from Compare, more packages, either side, and a val
   await expect(page.locator('#viewCompare')).toHaveClass(/active/);
   await expect(page.locator('#results')).toBeVisible();
 });
+
+test('Side by side uses the whole width, and a wide screen takes more columns', async ({ page }) => {
+  await page.setViewportSize({ width: 2560, height: 1000 });
+  await openApp(page);
+  await page.locator('#tabSideBtn').click();
+  const w = await page.locator('.app').evaluate(e => e.getBoundingClientRect().width);
+  expect(w).toBeGreaterThan(2400);
+  const f = path.join(__dirname, '..', 'fixtures', 'zip', 'lonely-message.edi');
+  await page.locator('#sxFileInput').setInputFiles([f, f, f, f, f, f, f]);
+  await expect(page.locator('#sxCols .sx-col')).toHaveCount(6);
+  await expect(page.locator('#sxStatus')).toContainText('6 messages is the most');
+  // Back on Compare the page has its normal width again.
+  await page.locator('#tabCompareBtn').click();
+  expect(await page.locator('.app').evaluate(e => e.getBoundingClientRect().width)).toBeLessThanOrEqual(1440);
+});

@@ -624,7 +624,10 @@ A third tab next to Compare and Quick check, for looking only: the
 messages themselves in columns, nothing checked and nothing concluded
 (so the parity rule does not apply; there is no check here to mirror).
 
-- **Up to four columns.** A fifth is refused with a plain sentence, it
+- **The whole screen.** On this tab the page drops its 1440px limit and
+  uses the full width (`.app.wide`).
+- **Up to four columns, more on a wide screen** (`sxMax`: about 380px a
+  column, six at most). One more is refused with a plain sentence, it
   does not push another one out.
 - **Where a column comes from**: a package from the list (a chip per
   package; a helper that sends ticked messages from the portal fills

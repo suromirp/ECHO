@@ -32,6 +32,8 @@
   *{box-sizing:border-box;}
   body{margin:0;background:var(--bg);color:var(--text);font-family:var(--sans);padding:28px 18px 70px;}
   .app{width:92%;max-width:1440px;margin:0 auto;}
+  /* Side by side takes the whole screen: columns are what it is for. */
+  .app.wide{width:96%;max-width:none;}
 
   /* branded header */
   .site-header{margin-bottom:22px;}
@@ -1011,7 +1013,7 @@
   <section class="panel-view" id="viewSide">
     <div class="panel">
       <h2>Messages next to each other</h2>
-      <div class="sx-lead">Just the messages, nothing is checked here. Put up to four next to each other: from different suppliers or the same one.</div>
+      <div class="sx-lead">Just the messages, nothing is checked here. Put up to four next to each other (more on a wide screen): from different suppliers or the same one.</div>
       <div class="sx-src hidden" id="sxPkgWrap">
         <div class="sx-src-label">From your packages</div>
         <div class="sx-chips" id="sxChips"></div>
@@ -1547,6 +1549,7 @@ function showTab(which){
     document.getElementById(b).setAttribute('aria-selected',k===v?'true':'false');
     document.getElementById(sec).classList.toggle('active',k===v);
   });
+  document.querySelector('.app').classList.toggle('wide',v==='side');
   // A short swipe in the direction of the tab that was picked, in the
   // order the tabs stand on screen.
   const order=['compare','quick','side'],to=order.indexOf(v);
@@ -9913,7 +9916,7 @@ const HELP_STEPS={
   quick:[['Drop one message','One EDIFACT or XML file, or paste its text.'],
     ['Read the summary line','It says whether anything in the message is worth a second look.'],
     ['Open what stands out','Findings first, then the fields and lines. Click a value to jump to it in the original message.']],
-  side:[['Pick the messages','From your packages, pasted, or as files. Up to four.'],
+  side:[['Pick the messages','From your packages, pasted, or as files. Up to four, more on a wide screen.'],
     ['Choose the side','Per package: the supplier\u2019s original or the bol output.'],
     ['Find a value','Type it, or select it in one message, and it is marked in all of them.']]
 };
@@ -10633,7 +10636,9 @@ document.getElementById('compareBtn').addEventListener('click',runCompare);
    is one message. One that comes from a package knows both its sides
    (the supplier's original and the bol output) and can be flipped; a
    pasted or opened message is just itself. */
-const SX_MAX=4,sx=[];let sxSeq=0,sxPasted=0;
+/* Four columns, more on a wide screen (about 380px each), six at most. */
+const sxMax=()=>Math.min(6,Math.max(4,Math.floor(window.innerWidth*0.96/380)));
+const sx=[];let sxSeq=0,sxPasted=0;
 function sxStatus(m,e){const el=document.getElementById('sxStatus');el.textContent=m||'';el.className='status'+(e?' error':'');}
 async function zipQTexts(q){
   if(q.texts)return q.texts;
@@ -10658,7 +10663,7 @@ function sxLinesHtml(raw){
 }
 function sxText(c){return c.texts[c.side]||c.texts.sup||c.texts.bol||'';}
 function sxAdd(col){
-  if(sx.length>=SX_MAX){sxStatus(`${SX_MAX} messages is the most that fits next to each other. Remove one first.`,true);return false;}
+  if(sx.length>=sxMax()){sxStatus(`${sxMax()} messages is the most that fits next to each other on this screen. Remove one first.`,true);return false;}
   sx.push(Object.assign({id:++sxSeq},col));return true;
 }
 function sxAddText(text,label){
@@ -10787,7 +10792,7 @@ document.getElementById('sxPasteCancel').addEventListener('click',()=>sxPasteBox
 document.getElementById('sxPasteAdd').addEventListener('click',()=>{const t=document.getElementById('sxPasteTxt').value;if(!t.trim()){sxStatus('Paste the message text first.',true);return;}sxAddText(t);sxPasteBox(false);});
 document.getElementById('sxFileInput').addEventListener('change',async e=>{
   const files=[...e.target.files];e.target.value='';
-  for(const f of files){if(sx.length>=SX_MAX){sxAdd({});break;}sxAddText(await readFileText(f),f.name);}
+  for(const f of files){if(sx.length>=sxMax()){sxAdd({});break;}sxAddText(await readFileText(f),f.name);}
 });
 // Ctrl+V anywhere on this tab (not in a field) adds the message as a column.
 document.addEventListener('paste',ev=>{
