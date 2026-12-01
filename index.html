@@ -7747,6 +7747,7 @@ function txValidationHtml(pm,st){
     const ver=document.documentElement.dataset.pkgBridgeVersion||'';
     const old=ver&&ver.split('.').map(Number).reduce((a,n,i)=>a||(i===0?n<3:i===1&&ver.split('.')[0]==='3'&&n<11),false);
     return `<div class="tx-val"><span class="tx-note-label">Transus validation</span> <span class="dim">The errors are in Transus's validation report, which didn't come with this package.</span>
+      ${pm.validationNote?`<div class="dim" style="margin-top:4px" title="What the helper got back, without any message data">Fetching it didn't work: ${esc(pm.validationNote)}.</div>`:''}
       <div class="dim" style="margin-top:4px">${old?`Your helper is version ${esc(ver)}; from 3.11 it brings the report along by itself. <a class="pkg-link" href="https://suromirp.github.io/ECHO/echo-transus.user.js" target="_blank" rel="noopener">Update the helper</a>, then send the message again. `:''}Or click "Download validation report" on the message in Transus and drop the PDF here.</div></div>`;
   }
   if(!errs.length)return `<div class="tx-val"><span class="tx-note-label">Transus validation</span> <span class="dim">the report lists no errors.</span></div>`;
@@ -7833,7 +7834,7 @@ function pkgValidationRead(name,bytes){
   pm.validationPending=true;
   return parseValidationReportPdf(bytes).catch(()=>null).then(errs=>{
     delete pm.validationPending;
-    if(errs)pm.validation=errs;
+    if(errs)pm.validation=errs;else pm.validationNote='the report came along, but ECHO couldn\u2019t read it';
     txValidationRefresh(name);
     return errs;
   });
@@ -9932,6 +9933,7 @@ function pkgMetaTake(){
     if(typeof v.url==='string'&&PKG_LINK.test(v.url)&&v.url.length<600)o.url=v.url;
     if(Object.keys(o).length)pkgMeta[name]=Object.assign(pkgMeta[name]||{},o);
     // The validation report PDF, as base64, when the helper fetched it.
+    if(typeof v.validationNote==='string'&&v.validationNote.trim())pkgMeta[name]=Object.assign(pkgMeta[name]||{},{validationNote:v.validationNote.trim().slice(0,300)});
     if(typeof v.validationPdf==='string'&&v.validationPdf.length<5e6&&/^[A-Za-z0-9+/=]+$/.test(v.validationPdf)){
       try{const bin=atob(v.validationPdf),b=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)b[i]=bin.charCodeAt(i);pkgValidationRead(name,b);}catch(err){/* not base64 */}
     }

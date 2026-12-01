@@ -695,3 +695,10 @@ When Transus's reason names validation errors but no report came along
 validation block says so: where the report is in Transus, that it can be
 dropped here, and, for an older helper, that updating it brings the
 report along by itself.
+
+The report button didn't hand the PDF to helper 3.11 in the real portal
+(cause not seen yet). From 3.12 the helper follows a download link the
+answer page names itself (redirect, frame, window.open; portal only), and
+when that doesn't work either it passes a short note of what came back
+(status, type, size, which download signs the page holds; no message
+data). ECHO shows it as "Fetching it didn't work: …".

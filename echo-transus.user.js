@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ECHO: send a Transus message straight to ECHO
 // @namespace    echo-edi-inspector
-// @version      3.11
+// @version      3.12
 // @description  "To ECHO" button on a Transus message page, and tick boxes in the Inbox and Outbox to send several at once. If ECHO is not open the package is downloaded, into your own folder if you set one. Its settings are in ECHO, under Settings. Shortcuts in Transus: Alt+E sends, Alt+Shift+F picks the folder.
 // @match        https://online.transus.com/Messages/MessageDetails.aspx*
 // @match        https://online.transus.com/Messages/Inbox.aspx*
@@ -263,22 +263,58 @@
   // errors without View process. Only that download; nothing else is clicked.
   var REPORT_BTN = 'cphSubMenu_btnValidationReport';
   var REPORT_TARGET = 'ctl00$cphSubMenu$btnValidationReport';
+  async function asPdf(res) {
+    var blob = await res.blob();
+    if (!blob.size || blob.size > 3000000) return { blob: blob, ok: false };
+    var head = new Uint8Array(await blob.slice(0, 1024).arrayBuffer());
+    var txt = String.fromCharCode.apply(null, head);
+    return { blob: blob, ok: txt.indexOf('%PDF') >= 0 && txt.indexOf('%PDF') < 1024, text: txt };
+  }
+  // What came back instead of a PDF, in a few words: its type, its size and
+  // which known download signs it holds. Nothing of the message itself.
+  function describe(res, blob, extra) {
+    var t = (res.headers.get('content-type') || 'no type').split(';')[0];
+    return 'answer ' + res.status + ', ' + t + ', ' + Math.round(blob.size / 1024) + ' KB' + (extra ? ', ' + extra : '');
+  }
+  // The answer was a page: a download that the page starts itself (a
+  // redirect, a frame, window.open) is followed, on the portal only.
+  function linkInPage(html) {
+    var pats = [/pageRedirect\|\|([^|]+)\|/, /window\.open\(\s*['"]([^'"]+)['"]/, /location(?:\.href)?\s*=\s*['"]([^'"]+)['"]/,
+      /<iframe[^>]+src=["']([^"']+)["']/i, /href=["']([^"']*(?:\.pdf|Download|Report|\.axd)[^"']*)["']/i];
+    for (var i = 0; i < pats.length; i++) {
+      var m = pats[i].exec(html);
+      if (!m) continue;
+      try {
+        var u = new URL(decodeURIComponent(m[1]).replace(/&amp;/g, '&'), location.href);
+        if (u.origin === location.origin) return u.href;
+      } catch (err) { /* not a link */ }
+    }
+    return null;
+  }
   async function validationReport(meta) {
-    if (!meta || !/validation error/i.test(meta.reason || '') || !document.getElementById(REPORT_BTN)) return null;
+    if (!meta || !/validation error/i.test(meta.reason || '')) return null;
+    if (!document.getElementById(REPORT_BTN)) return { note: 'no "Download validation report" button on this page' };
     try {
       var res = await postBack(REPORT_TARGET);
-      if (!res.ok) return null;
-      var blob = await res.blob();
-      if (!blob.size || blob.size > 3000000) return null;
-      var head = new Uint8Array(await blob.slice(0, 4).arrayBuffer());
-      if (String.fromCharCode(head[0], head[1], head[2], head[3]) !== '%PDF') return null;
-      return await toBase64(blob);
-    } catch (err) { return null; }
+      var got = await asPdf(res);
+      if (got.ok) return { pdf: await toBase64(got.blob) };
+      var html = await got.blob.text();
+      var signs = ['pageRedirect', 'window.open', '.axd', 'iframe', 'Report'].filter(function (k) { return html.indexOf(k) >= 0; });
+      var link = /html|text/i.test(res.headers.get('content-type') || '') ? linkInPage(html) : null;
+      if (link) {
+        var res2 = await fetch(link, { credentials: 'same-origin' });
+        var got2 = await asPdf(res2);
+        if (got2.ok) return { pdf: await toBase64(got2.blob) };
+        return { note: describe(res, got.blob, 'followed a link: ' + describe(res2, got2.blob)) };
+      }
+      return { note: describe(res, got.blob, signs.length ? 'holds ' + signs.join(', ') : 'no download link found') };
+    } catch (err) { return { note: 'request failed: ' + String(err && err.message || err).slice(0, 80) }; }
   }
   async function offerToEcho(pkg, data, role) {
     var meta = role === 'order' ? null : pageMeta();
-    var pdf = await validationReport(meta);
-    if (pdf) meta.validationPdf = pdf;
+    var rep = await validationReport(meta);
+    if (rep && rep.pdf) meta.validationPdf = rep.pdf;
+    if (rep && rep.note) meta.validationNote = rep.note;
     return ask(2500, function (id) { GM_setValue(KEY_PKG, { id: id, name: pkg.name, data: data, meta: meta, role: role || '' }); });
   }
   // What this page says about the message: status, the link back, and (when

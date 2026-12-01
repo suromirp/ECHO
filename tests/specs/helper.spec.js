@@ -58,7 +58,12 @@ async function setup(context, opts = {}) {
   await context.route(PORTAL + '**', route => {
     const req = route.request();
     if (req.method() === 'POST' && opts.posts) opts.posts.push(new URLSearchParams(req.postData() || '').get('__EVENTTARGET'));
-    if (req.method() === 'POST' && /btnValidationReport/.test(req.postData() || '')) return route.fulfill({ status: 200, contentType: 'application/pdf', body: fs.readFileSync(REPORT) });
+    if (/ReportFile\.axd/.test(req.url())) return route.fulfill({ status: 200, contentType: 'application/pdf', body: fs.readFileSync(REPORT) });
+    if (req.method() === 'POST' && /btnValidationReport/.test(req.postData() || '')) {
+      if (opts.report === 'page') return route.fulfill({ status: 200, contentType: 'text/html', body: `<html><script>window.open('/Messages/ReportFile.axd?id=1')</script></html>` });
+      if (opts.report === 'nothing') return route.fulfill({ status: 200, contentType: 'text/html', body: '<html><body>Nothing to see</body></html>' });
+      return route.fulfill({ status: 200, contentType: 'application/pdf', body: fs.readFileSync(REPORT) });
+    }
     if (req.method() === 'POST') { const z = opts.zip || ZIP; return route.fulfill({ status: 200, contentType: 'application/zip', headers: { 'content-disposition': `attachment; filename="${path.basename(z)}"` }, body: fs.readFileSync(z) }); }
     return route.fulfill({ status: 200, contentType: 'text/html', body: /Inbox\.aspx/.test(req.url()) ? LIST_PAGE : opts.page || MESSAGE_PAGE });
   });
@@ -142,9 +147,12 @@ test('the helper file carries its version and update address, and no way out', a
   expect(head).toMatch(/@downloadURL\s+https:\/\/suromirp\.github\.io\/ECHO\/echo-transus\.user\.js/);
   expect(head).not.toMatch(/@connect|GM_xmlhttpRequest|@require|@resource/);
   expect(src).not.toMatch(/GM_xmlhttpRequest|XMLHttpRequest|sendBeacon|WebSocket|EventSource/);
-  // One request only: the portal's own download, to the form's own address.
-  expect(src.match(/\bfetch\(/g)).toHaveLength(1);
+  // Two requests only: the portal's own download, to the form's own
+  // address, and a download link that page names, only on the portal itself.
+  expect(src.match(/\bfetch\(/g)).toHaveLength(2);
   expect(src).toContain("fetch(form.action, { method: 'POST', body: body, credentials: 'same-origin' })");
+  expect(src).toContain("fetch(link, { credentials: 'same-origin' })");
+  expect(src).toContain('if (u.origin === location.origin) return u.href;');
 });
 
 
@@ -216,3 +224,20 @@ test('without the report ECHO says where the validation errors are', async ({ pa
   await page.locator('#quickFileInput').setInputFiles(REPORT);
   await expect(val.locator('li')).toHaveCount(2);
 });
+
+// The report button may answer with a page that starts the download
+// itself: the helper follows that link (portal only). When nothing works,
+// ECHO says what came back, without message data.
+for (const [mode, expectText] of [['page', '2 errors in the validation report'], ['nothing', "Fetching it didn't work: answer 200, text/html"]]) {
+  test(`helper: validation report answered with ${mode === 'page' ? 'a page that links the file' : 'a page without it'}`, async ({ context }) => {
+    await setup(context, { page: VALIDATION_PAGE, report: mode });
+    const echo = await context.newPage();
+    await openApp(echo);
+    await withHelper(echo);
+    const portal = await context.newPage();
+    await portal.goto(PORTAL + 'MessageDetails.aspx?mid=1');
+    await withHelper(portal);
+    await portal.locator('#echoDownloadCell .echo-send').click();
+    await expect(echo.locator('#txNote .tx-val')).toContainText(expectText);
+  });
+}
