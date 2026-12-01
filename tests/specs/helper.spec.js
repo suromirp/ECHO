@@ -59,7 +59,7 @@ async function setup(context, opts = {}) {
     const req = route.request();
     if (req.method() === 'POST' && opts.posts) opts.posts.push(new URLSearchParams(req.postData() || '').get('__EVENTTARGET'));
     if (req.method() === 'POST' && /btnValidationReport/.test(req.postData() || '')) return route.fulfill({ status: 200, contentType: 'application/pdf', body: fs.readFileSync(REPORT) });
-    if (req.method() === 'POST') return route.fulfill({ status: 200, contentType: 'application/zip', headers: { 'content-disposition': 'attachment; filename="Message_ID_100000001.zip"' }, body: fs.readFileSync(ZIP) });
+    if (req.method() === 'POST') { const z = opts.zip || ZIP; return route.fulfill({ status: 200, contentType: 'application/zip', headers: { 'content-disposition': `attachment; filename="${path.basename(z)}"` }, body: fs.readFileSync(z) }); }
     return route.fulfill({ status: 200, contentType: 'text/html', body: /Inbox\.aspx/.test(req.url()) ? LIST_PAGE : opts.page || MESSAGE_PAGE });
   });
 }
@@ -180,4 +180,23 @@ test('a validation report dropped next to an open package is shown with it', asy
   await page.locator('#zipInput').setInputFiles(REPORT);
   await expect(page.locator('#compareStatus')).toContainText('Validation report added: 2 errors');
   await expect(page.locator('.tx-val li')).toHaveCount(2);
+});
+
+// A message stopped at Transus's validation has no bol version: the package
+// holds only the supplier's file. It opens in Quick check, which says why
+// and shows the validation errors there too.
+test('helper: a message stopped at validation opens in Quick check with its errors', async ({ context }) => {
+  const ONLY_SUP = path.join(__dirname, '..', 'fixtures', 'zip', 'Message_ID_100000002.zip');
+  await setup(context, { page: VALIDATION_PAGE, zip: ONLY_SUP });
+  const echo = await context.newPage();
+  await openApp(echo);
+  await withHelper(echo);
+  const portal = await context.newPage();
+  await portal.goto(PORTAL + 'MessageDetails.aspx?mid=1');
+  await withHelper(portal);
+  await portal.locator('#echoDownloadCell .echo-send').click();
+  await expect(echo.locator('#quickOverview')).toContainText("Stopped at Transus's validation");
+  await expect(echo.locator('#txNoteQuick .tx-note-status')).toHaveText('Delivery error');
+  await expect(echo.locator('#txNoteQuick .tx-val li')).toHaveCount(2);
+  await expect(echo.locator('#txNoteQuick .tx-val li').nth(1).locator('.clickable-val')).toHaveText('9600001');
 });

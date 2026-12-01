@@ -614,3 +614,7 @@ the actual test suite in the same commit as the fix.
   the report along with the package and ECHO lists both errors under the
   Transus status; the only requests are the two download buttons. Also
   dropping the PDF next to an open package.
+- `zip/Message_ID_100000002.zip` — the supplier file of
+  `Message_ID_100000001.zip` alone, as a package for a message stopped at
+  validation (no bol version). `helper.spec.js`: it opens in Quick check
+  with the "Stopped at Transus's validation" note and both errors.

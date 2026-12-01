@@ -681,3 +681,11 @@ also be dropped or picked next to an open package. ECHO reads the PDF itself
 (`parseValidationReportPdf`) and lists the errors under the Transus status,
 labelled "Transus validation", in Transus's own words, apart from what bol
 reports. A quoted value jumps to the message only when it is in it.
+
+A message stopped at validation gets no bol version from Transus, so its
+package holds only the supplier's file. ECHO opens it in Quick check (as
+any one-message package) and says why ("Stopped at Transus's
+validation"), with the Transus status and validation errors there too
+(`quickPkg`: the package stays linked while the text in the box is
+unchanged). A report dropped in Quick check goes with that package. Report
+all adds the validation errors under such a package.

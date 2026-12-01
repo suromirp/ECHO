@@ -1507,6 +1507,8 @@ document.getElementById('quickInput').addEventListener('keydown',e=>{if(e.ctrlKe
    or picked through the file dialog behind it. */
 function quickTakeFile(f){
   if(!f)return;
+  // A validation report goes with the package on screen, not into the box.
+  if(/\.pdf$/i.test(f.name)){zipTake([f]);return;}
   readFileText(f).then(t=>{
     document.getElementById('quickInput').value=t;
     quickFormat();
@@ -7706,17 +7708,17 @@ function errPickMount(mode,slot,opts){
   // A package that came with a Transus status: say so right here, with the
   // result, in Transus's own words. A text ECHO knows goes into the bar by
   // itself, so its meaning and the related findings show at once.
-  const pm=mode==='compare'?pkgMeta[(cstate.source||{}).zip]||{}:{};
+  const pm=pkgMeta[pkgOnScreen(mode)]||{};
   // The mark goes by Transus's own words: confirmed, an error, or anything
   // else (on its way, waiting). It repeats Transus, it is not ECHO's view.
   const txKind=/error|fail|reject|fout|mislukt|geweigerd|afgekeurd/i.test(pm.status||'')?'err':/confirmed|bevestigd/i.test(pm.status||'')&&!pm.reason?'ok':'wait';
   if(pm.status||pm.reason||pm.url||pm.validation||pm.validationPending){
     // Confirmed by Transus and no text with it: there is no error to paste.
     if(pm.status&&txKind==='ok')slot.firstElementChild.classList.add('tx-ok');
-    slot.insertAdjacentHTML('afterbegin',`<div class="tx-note tx-${pm.status?txKind:'wait'}" id="txNote">
+    slot.insertAdjacentHTML('afterbegin',`<div class="tx-note tx-${pm.status?txKind:'wait'}" id="${mode==='compare'?'txNote':'txNoteQuick'}">
       <div class="tx-note-head"><span class="tx-note-label">Transus status</span>${pm.status?`<span class="tx-note-pill"><span class="tx-note-mark" aria-hidden="true">${txKind==='wait'&&/^\s*(received|ontvangen)\s*$/i.test(pm.status)?'\u2713':{ok:'\u2713',err:'\u2715',wait:'\u25cf'}[txKind]}</span><span class="tx-note-status">${esc(pm.status)}</span></span>`:''}${pm.url?`<a class="pkg-link" href="${esc(pm.url)}" target="_blank" rel="noopener noreferrer" title="Opens this message in the Transus portal">Open in Transus \u2197</a>`:''}</div>
       ${pm.reason?`<div class="tx-note-reason" title="The text Transus shows with this status, as it came">${esc(pm.reason)}</div>`:''}
-      <div id="txValidation">${txValidationHtml(pm,st)}</div>
+      <div class="tx-val-box" data-mode="${mode}">${txValidationHtml(pm,st)}</div>
     </div>`);
   }
   setTimeout(()=>{
@@ -7744,10 +7746,10 @@ function txValidationHtml(pm,st){
     <ol class="tx-val-list">${errs.map(e=>`<li><div>${val(e.message)}</div>${e.details?`<div class="dim">${val(e.details)}</div>`:''}</li>`).join('')}</ol></div>`;
 }
 function txValidationRefresh(name){
-  const box=document.getElementById('txValidation');
-  if(!box||(cstate.source||{}).zip!==name)return;
-  const st=errPick.compare;
-  box.innerHTML=txValidationHtml(pkgMeta[name]||{},st);
+  ['compare','quick'].forEach(mode=>{
+    const box=document.querySelector(`.tx-val-box[data-mode="${mode}"]`);
+    if(box&&pkgOnScreen(mode)===name)box.innerHTML=txValidationHtml(pkgMeta[name]||{},errPick[mode]);
+  });
 }
 /* Reads the text out of the validation report PDF. Transus makes it with
    Microsoft Reporting Services: Flate-compressed content streams, plain
@@ -9779,11 +9781,15 @@ async function handleZip(file,quiet){
       await new Promise(r=>setTimeout(r,1100));
       showTab('quick');
       document.getElementById('quickInput').value=text;
+      quickPkg={name:file.name,text};
       quickFormat();
       const banner=document.createElement('div');
       banner.className='note-inline';
       banner.style.cssText='color:var(--warn);border:1px solid var(--warn);border-radius:8px;padding:10px 12px;margin-bottom:12px;';
-      banner.innerHTML=`! <strong>Switched here automatically.</strong> The ZIP you dropped only contained one message ("${esc(name)}"), not a supplier/bol pair — so there was nothing to compare. Shown here in Quick check instead.`;
+      const pmv=pkgMeta[file.name]||{};
+      banner.innerHTML=pmv.validation||pmv.validationPending||/validation error/i.test(pmv.reason||'')
+        ?`! <strong>Stopped at Transus's validation.</strong> Transus didn't make a bol version of this message, so the package only holds the supplier's ("${esc(name)}") and there is nothing to compare. Shown here in Quick check, with the validation errors.`
+        :`! <strong>Switched here automatically.</strong> The ZIP you dropped only contained one message ("${esc(name)}"), not a supplier/bol pair — so there was nothing to compare. Shown here in Quick check instead.`;
       const ov=document.getElementById('quickOverview');
       ov.insertBefore(banner,ov.firstChild);
       quickSetStatus('');
@@ -9885,6 +9891,7 @@ document.addEventListener('drop',e=>{
   const zips=[...e.dataTransfer.files].filter(f=>/\.(zip|pdf)$/i.test(f.name));
   e.preventDefault();
   if(zips.length&&document.getElementById('viewCompare').classList.contains('active'))zipTake(zips);
+  else if(zips.length&&zips.every(f=>/\.pdf$/i.test(f.name))&&quickPkgName())zipTake(zips);
 });
 const zipDrop=document.getElementById('zipDrop'),zipInput=document.getElementById('zipInput');
 zipDrop.addEventListener('click',()=>zipInput.click());
@@ -9899,6 +9906,10 @@ zipInput.addEventListener('change',e=>{pkgMetaTake();zipTake([...e.target.files]
    file. It is only shown, never used in a check, and a link is only kept
    when it points at the Transus portal. */
 const pkgMeta={};
+// The package a single message in Quick check came from, while its text is unchanged.
+let quickPkg=null;
+function quickPkgName(){const q=quickPkg,inp=document.getElementById('quickInput');return q&&inp&&inp.value===q.text?q.name:null;}
+function pkgOnScreen(mode){return mode==='compare'?(cstate.source||{}).zip:quickPkgName();}
 const PKG_LINK=/^https:\/\/online\.transus\.com\//;
 function pkgMetaTake(){
   let m=null;
@@ -10088,7 +10099,9 @@ async function zipQReportAll(){
       const body=(q.level==='single'?(lastQuickReportText||'One message, not compared.'):(lastReportText||'Couldn\u2019t be compared.'))
         .split('\n').filter((l,i)=>!(i===1&&/\d{2}\/\d{2}\/\d{4}/.test(l))).join('\n');
       const id=messageIdFrom([q.name]),lv=ZQ_LEVEL[q.level];
-      parts.push(`== ${parts.length+1}/${take.length} · ${q.kind||'Package'} · ${id?'Message ID '+id:q.name}${lv?' · '+lv[1]:''} ==\n${body}`);
+      const val=(pkgMeta[q.key]||{}).validation;
+      const valText=val&&val.length?`\nTransus validation (${val.length} error${val.length===1?'':'s'}):\n`+val.map((e,i)=>`${i+1}. ${e.message}${e.details?' '+e.details:''}`).join('\n'):'';
+      parts.push(`== ${parts.length+1}/${take.length} · ${q.kind||'Package'} · ${id?'Message ID '+id:q.name}${lv?' · '+lv[1]:''} ==\n${body}${valText}`);
     }
     const left=[...other.map(q=>`${q.name} (another supplier)`),...unknown.map(q=>`${q.name} (supplier not found)`)];
     const head=[`ECHO — report of ${take.length} package${take.length===1?'':'s'}`,new Date().toLocaleString('en-GB'),`Supplier: ${sup.label}`];
@@ -10280,14 +10293,16 @@ function zipTake(files){
   const pdfs=files.filter(f=>/\.pdf$/i.test(f.name));
   if(pdfs.length){
     files=files.filter(f=>!pdfs.includes(f));
-    const zipName=(cstate.source||{}).zip;
+    const mode=document.getElementById('viewQuick').classList.contains('active')?'quick':'compare';
+    const zipName=pkgOnScreen(mode);
+    const say=mode==='quick'?quickSetStatus:cSetStatus;
     pdfs.slice(0,1).forEach(f=>f.arrayBuffer().then(b=>{
-      if(!zipName){cSetStatus('Open the message package first, then add its validation report.',true);return;}
+      if(!zipName){say('Open the message package first, then add its validation report.',true);return;}
       return pkgValidationRead(zipName,new Uint8Array(b)).then(errs=>{
-        if(!errs){cSetStatus(`${f.name} doesn't read as a Transus validation report.`,true);return;}
-        const st=errPick.compare;
-        if(!document.getElementById('txValidation')&&st)errPickMount('compare',st.slot,{scope:st.scope,msgType:st.msgType,raws:st.raws,jump:st.jump});
-        cSetStatus(`Validation report added: ${errs.length} error${errs.length===1?'':'s'}.`);
+        if(!errs){say(`${f.name} doesn't read as a Transus validation report.`,true);return;}
+        const st=errPick[mode];
+        if(!document.querySelector(`.tx-val-box[data-mode="${mode}"]`)&&st)errPickMount(mode,st.slot,{scope:st.scope,msgType:st.msgType,raws:st.raws,jump:st.jump});
+        say(`Validation report added: ${errs.length} error${errs.length===1?'':'s'}.`);
       });
     }));
     if(!files.length)return;
