@@ -629,6 +629,9 @@ the actual test suite in the same commit as the fix.
   with its EANs as tags, and the auto-filled error bar doesn't list them
   again. `ordrsp.spec.js`: `cancelled-line-quantity.edi` against itself
   shows its Worth checking observation once, as passed on unchanged.
+- **Order of the matched document** (`specs/zip.spec.js`,
+  `desadv/two-messages.edi` against only its second message): the order
+  button carries 9800002, not the first document's 9800001.
 - **Helper behind** (`specs/helper.spec.js`): `HELPER_LATEST` equals the
   file's `@version`; an older running helper shows the bar and the
   "Update available" pill, "Later" hides it for that version only.

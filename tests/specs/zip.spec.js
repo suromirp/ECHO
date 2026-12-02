@@ -1,4 +1,5 @@
 const { test, expect } = require('@playwright/test');
+const fs = require('fs');
 const path = require('path');
 const { openApp } = require('../helpers');
 
@@ -185,6 +186,25 @@ test('package details handed over with the file are shown; a foreign link is dro
   await expect(page.locator('#compareStatus')).toContainText('Comparison ready');
   await expect(page.locator('#txNote')).toHaveCount(0);
   await expect(page.locator('#errPick-compare')).not.toHaveClass(/open/);
+});
+
+// A supplier file with several documents: the order to fetch is the one of
+// the document Compare matched to bol's, not of the first in the file.
+test('"Get the order from Transus" takes the order of the matched document, not the first one', async ({ page }) => {
+  const sup = fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'desadv', 'two-messages.edi'), 'utf8');
+  // bol's side: only the second message (MM200, order 9800002).
+  const segs = sup.split("'").map(x => x.trim()).filter(Boolean);
+  const from = segs.findIndex(x => x.startsWith('UNH+2')), to = segs.findIndex(x => x.startsWith('UNT+15+2'));
+  const unb = segs.find(x => x.startsWith('UNB'));
+  const bol = [unb, ...segs.slice(from, to + 1), 'UNZ+1+1'].join("'\n") + "'";
+  await openApp(page);
+  await page.evaluate(() => { document.documentElement.dataset.pkgBridge = '1'; });
+  await page.locator('#inputSup').setInputFiles({ name: 'sup.edi', mimeType: 'text/plain', buffer: Buffer.from(sup) });
+  await page.locator('#inputBol').setInputFiles({ name: 'bol.edi', mimeType: 'text/plain', buffer: Buffer.from(bol) });
+  await page.locator('#compareBtn').click();
+  await expect(page.locator('#compareStatus')).toContainText('Comparison ready');
+  await expect(page.locator('#orderFetchBtn')).toBeVisible();
+  expect(await page.locator('#orderFetchBtn').getAttribute('data-order')).toBe('9800002');
 });
 
 // Three ways to work through a longer list: step with the keyboard, search

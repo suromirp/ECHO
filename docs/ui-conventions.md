@@ -549,6 +549,11 @@ part of the work, so the ZIP drop zone takes more than one package.
   the Transus portal. "Get the order from Transus" is only visible when
   such a helper announced itself (`data-pkg-bridge` on `<html>`) and the
   message on screen has an order number and no order added yet.
+  With several documents in the supplier file (one interchange with 8
+  DESADVs, a real case) the order number comes from the document Compare
+  matched to bol's (`matchFactsPair`), not from the first in the file:
+  that fetched a different order, which ECHO then rightly reported as
+  "The added order is a different order".
 - **A helper that is behind says so**: ECHO knows the newest helper
   (`HELPER_LATEST`, equal to the file's `@version`). When the running
   helper reports an older version, a bar above the tabs says "A new

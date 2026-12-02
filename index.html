@@ -10398,7 +10398,14 @@ function pkgOrderSync(){
   const btn=document.getElementById('orderFetchBtn');
   let no='';
   if(cstate.sup&&!orderState.compare&&!document.getElementById('results').classList.contains('hidden')){
-    try{const f=parseFactsList(cstate.sup.text)[0];if(f&&(f.msgType==='ORDRSP'||f.msgType==='DESADV'))no=headerOrders(f)[0]||'';}catch(err){no='';}
+    // A supplier file can hold several documents (one interchange with 8
+    // DESADVs): take the one Compare matched to bol's, not simply the first.
+    try{
+      const sl=parseFactsList(cstate.sup.text),bl=cstate.bol?parseFactsList(cstate.bol.text):[];
+      const pr=bl.length?matchFactsPair(sl,bl).pairs.find(x=>x.sup):null;
+      const f=pr?pr.sup:sl[0];
+      if(f&&(f.msgType==='ORDRSP'||f.msgType==='DESADV'))no=headerOrders(f)[0]||'';
+    }catch(err){no='';}
   }
   btn.dataset.order=no;
   btn.classList.toggle('hidden',!no||document.documentElement.dataset.pkgBridge!=='1');
