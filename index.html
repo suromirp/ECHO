@@ -219,6 +219,12 @@
   .pkg-help-row .btn{text-decoration:none;}
   .pkg-state{margin-left:8px;padding:1px 8px;font-size:11.5px;color:var(--text-faint);border:1px solid var(--border);border-radius:999px;}
   .pkg-state.on{color:var(--ok);border-color:var(--ok);}
+  .pkg-state.upd{color:var(--warn);border-color:var(--warn);}
+  /* A newer Transus helper than the one running: one line above the tabs. */
+  .helper-upd{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 14px;padding:9px 14px;font-size:13px;
+    color:var(--text);background:var(--warn-bg);border:1px solid var(--warn);border-radius:var(--r-m,11px);}
+  .helper-upd #helperUpdText{flex:1 1 260px;}
+  .helper-upd.hidden{display:none;}
   .set-intro{margin:8px 2px 0;color:var(--text-faint);}
   .pkg-steps{margin:10px 0 2px 14px;}
   .pkg-steps>summary{cursor:pointer;width:max-content;color:var(--text-faint);font-size:12px;}
@@ -847,6 +853,10 @@
       </div>
     </details>
   </header>
+
+  <div class="helper-upd hidden" id="helperUpd" role="status"><span id="helperUpdText"></span>
+    <a class="btn primary" id="helperUpdGo" href="https://suromirp.github.io/ECHO/echo-transus.user.js" target="_blank" rel="noopener">Update now</a>
+    <button type="button" class="btn ghost" id="helperUpdLater" title="Hide until the next version">Later</button></div>
 
   <div class="tabs" role="tablist">
     <button class="tab active" id="tabCompareBtn" role="tab" aria-selected="true"><svg class="ic" aria-hidden="true"><use href="#i-swap"/></svg>Compare <span class="tab-sub">supplier ↔ bol</span></button>
@@ -10820,16 +10830,37 @@ async function watchScan(first){
 // whether it is running. The helper marks the page after load
 // (data-pkg-bridge, and its version when it says so), so this follows
 // the mark.
+// The newest helper on the site. Kept equal to @version in
+// echo-transus.user.js (a test checks it), so ECHO can tell a helper that
+// is behind: Tampermonkey only looks for updates about once a day.
+const HELPER_LATEST='3.16';
+function verOlder(a,b){
+  const x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);
+  for(let i=0;i<Math.max(x.length,y.length);i++){const p=x[i]||0,q=y[i]||0;if(p!==q)return p<q;}
+  return false;
+}
 function pkgHelpSync(){
   const d=document.documentElement.dataset,on=d.pkgBridge==='1',ver=d.pkgBridgeVersion||'';
+  const behind=on&&!!ver&&verOlder(ver,HELPER_LATEST);
   const st=document.getElementById('pkgState');
-  st.textContent=on?'Active'+(ver?' · version '+ver:''):'Not installed';
-  st.classList.toggle('on',on);
+  st.textContent=behind?`Update available · ${ver} → ${HELPER_LATEST}`:on?'Active'+(ver?' · version '+ver:''):'Not installed';
+  st.classList.toggle('on',on&&!behind);
+  st.classList.toggle('upd',behind);
   document.getElementById('pkgSteps').open=!on;
   document.getElementById('pkgStepsSum').textContent=on?'Install again or update':'How to set it up';
-  document.getElementById('pkgInstall').textContent=on?'Get the newest version now':'Install the helper';
-  document.getElementById('pkgHelpNote').textContent=on?'The helper is running. It updates by itself; the button above fetches the newest version right away.':'This line turns to "Active" once the helper is running.';
+  document.getElementById('pkgInstall').textContent=behind?'Update to version '+HELPER_LATEST:on?'Get the newest version now':'Install the helper';
+  document.getElementById('pkgHelpNote').textContent=behind?`You have version ${ver}; version ${HELPER_LATEST} is ready. Click the button above, then Update in Tampermonkey and reload Transus and ECHO.`
+    :on?`The helper is running and up to date (newest: ${HELPER_LATEST}). It updates by itself; the button above fetches the newest version right away.`:'This line turns to "Active" once the helper is running.';
+  // The bar above the tabs, until the update is in or put off for this version.
+  let later='';try{later=localStorage.getItem('echo.helperUpdLater')||'';}catch(e){later='';}
+  document.getElementById('helperUpd').classList.toggle('hidden',!behind||later===HELPER_LATEST);
+  if(behind)document.getElementById('helperUpdText').textContent=`A new version of the Transus helper is ready: ${HELPER_LATEST} (you have ${ver}). Update it in Tampermonkey with one click, then reload Transus and ECHO.`;
 }
+document.getElementById('helperUpdGo').addEventListener('click',()=>{pkgInstallClicked=true;});
+document.getElementById('helperUpdLater').addEventListener('click',()=>{
+  try{localStorage.setItem('echo.helperUpdLater',HELPER_LATEST);}catch(e){}
+  document.getElementById('helperUpd').classList.add('hidden');
+});
 pkgHelpSync();
 /* A newly installed helper only runs on pages opened after it, so the
    status said "Not installed" until a manual reload. After the install
@@ -10843,7 +10874,8 @@ function pkgReloadNow(){
 }
 document.getElementById('pkgInstall').addEventListener('click',()=>{pkgInstallClicked=true;});
 document.addEventListener('visibilitychange',()=>{
-  if(document.visibilityState!=='visible'||!pkgInstallClicked||document.documentElement.dataset.pkgBridge==='1')return;
+  const dd=document.documentElement.dataset;
+  if(document.visibilityState!=='visible'||!pkgInstallClicked||(dd.pkgBridge==='1'&&!(dd.pkgBridgeVersion&&verOlder(dd.pkgBridgeVersion,HELPER_LATEST))))return;
   pkgInstallClicked=false;
   const busy=!!(cstate.sup||cstate.bol||zipQ.length||document.getElementById('quickInput').value.trim());
   if(!busy){pkgReloadNow();return;}

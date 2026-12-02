@@ -374,6 +374,34 @@ test('helper: "To ECHO" on a support ticket sends its message, also when it is i
   expect(await ticket.evaluate(() => window.GM_getValue('echoOrderJob', null))).toBeNull();
 });
 
+// ECHO knows the newest helper and says so when the running one is older:
+// Tampermonkey only looks for updates about once a day.
+test('ECHO knows the newest helper version, and shows a bar when the running helper is older', async ({ page }) => {
+  const file = fs.readFileSync(HELPER, 'utf8');
+  const ver = /@version\s+(\S+)/.exec(file)[1];
+  await openApp(page);
+  expect(await page.evaluate(() => HELPER_LATEST)).toBe(ver);
+  const bar = page.locator('#helperUpd');
+  await expect(bar).toBeHidden();
+  await page.evaluate(() => { document.documentElement.dataset.pkgBridge = '1'; document.documentElement.dataset.pkgBridgeVersion = '3.9'; });
+  await expect(bar).toBeVisible();
+  await expect(page.locator('#helperUpdText')).toContainText(`ready: ${ver} (you have 3.9)`);
+  await expect(page.locator('#helperUpdGo')).toHaveAttribute('href', 'https://suromirp.github.io/ECHO/echo-transus.user.js');
+  await expect(page.locator('#pkgState')).toHaveText(`Update available · 3.9 → ${ver}`);
+  await expect(page.locator('#pkgState')).toHaveClass(/\bupd\b/);
+  // "Later" hides it for this version only.
+  await page.locator('#helperUpdLater').click();
+  await expect(bar).toBeHidden();
+  await page.reload();
+  await page.evaluate(() => { document.documentElement.dataset.pkgBridge = '1'; document.documentElement.dataset.pkgBridgeVersion = '3.9'; });
+  await expect(page.locator('#pkgState')).toHaveText(`Update available · 3.9 → ${ver}`);
+  await expect(bar).toBeHidden();
+  // Up to date (or newer): no bar, plain "Active".
+  await page.evaluate(v => { localStorage.removeItem('echo.helperUpdLater'); document.documentElement.dataset.pkgBridgeVersion = v; }, ver);
+  await expect(page.locator('#pkgState')).toHaveText('Active · version ' + ver);
+  await expect(bar).toBeHidden();
+});
+
 // "Get the order from Transus" never looks stuck: a spinner, the seconds
 // so far and the step Transus is on. With no Transus tab to take the
 // request it says so within seconds instead of after the long wait.

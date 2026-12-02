@@ -35,7 +35,9 @@ file ECHO needs offline goes into `FILES` in `sw.js`.
 script) that the Settings block installs from the Pages site. It is
 public like the rest: no supplier data, no internal query or table name,
 and no request to anywhere but the portal page it runs on. Raise its
-`@version` with every change, or nobody gets the update. Everyone who
+`@version` with every change, or nobody gets the update, and set
+`HELPER_LATEST` in `index.html` to the same number (a test checks it):
+that is how ECHO tells someone their helper is behind. Everyone who
 installed it gets a new version by itself, so run `helper.spec.js` and
 keep changes small.
 

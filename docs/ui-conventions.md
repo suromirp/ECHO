@@ -549,6 +549,14 @@ part of the work, so the ZIP drop zone takes more than one package.
   the Transus portal. "Get the order from Transus" is only visible when
   such a helper announced itself (`data-pkg-bridge` on `<html>`) and the
   message on screen has an order number and no order added yet.
+- **A helper that is behind says so**: ECHO knows the newest helper
+  (`HELPER_LATEST`, equal to the file's `@version`). When the running
+  helper reports an older version, a bar above the tabs says "A new
+  version of the Transus helper is ready: X (you have Y)" with "Update
+  now" (the install address, Tampermonkey offers the update) and "Later"
+  (hidden until the next version, kept per browser). The Settings pill
+  reads "Update available · Y → X" in the warning colour. Tampermonkey
+  itself only looks about once a day, so without this nobody could tell.
 - **A button that waits on Transus never looks stuck**: "Get the order
   from Transus" in ECHO and the helper's own buttons in the portal ("To
   ECHO", "Side by side", the support-ticket buttons, the send bar in the

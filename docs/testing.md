@@ -629,6 +629,9 @@ the actual test suite in the same commit as the fix.
   with its EANs as tags, and the auto-filled error bar doesn't list them
   again. `ordrsp.spec.js`: `cancelled-line-quantity.edi` against itself
   shows its Worth checking observation once, as passed on unchanged.
+- **Helper behind** (`specs/helper.spec.js`): `HELPER_LATEST` equals the
+  file's `@version`; an older running helper shows the bar and the
+  "Update available" pill, "Later" hides it for that version only.
 - **Progress on Transus buttons** (`specs/helper.spec.js`): "Get the order
   from Transus" shows a spinner and seconds, says "No Transus tab answered"
   within 8 s with no portal tab, and follows a portal tab's step ("Opening
