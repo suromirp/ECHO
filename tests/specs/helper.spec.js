@@ -364,11 +364,47 @@ test('helper: "To ECHO" on a support ticket sends its message, also when it is i
   const btn = ticket.locator('#echoTicketCell .echo-ticket-send');
   await expect(btn).toHaveText('➜ To ECHO');
   await btn.click();
+  // While it looks: a spinner, the step and the seconds so far.
+  await expect(btn).toHaveText(/^Searching the Outbox for message 100000001… \d+ s$/, { timeout: 10000 });
+  await expect(btn.locator('.echo-spin')).toHaveCount(1);
   // "sent to": the Outbox first; not there, so the Inbox, without a click on the ticket.
   await expect(btn).toHaveText('✓ In ECHO', { timeout: 40000 });
   await expect(echo.locator('#compareStatus')).toContainText('Comparison ready');
   await expect(echo.locator('#txNote .pkg-link')).toHaveAttribute('href', PORTAL + 'MessageDetails.aspx?mid=4');
   expect(await ticket.evaluate(() => window.GM_getValue('echoOrderJob', null))).toBeNull();
+});
+
+// "Get the order from Transus" never looks stuck: a spinner, the seconds
+// so far and the step Transus is on. With no Transus tab to take the
+// request it says so within seconds instead of after the long wait.
+test('helper: "Get the order from Transus" shows its progress, and says at once when no Transus tab answers', async ({ context }) => {
+  test.setTimeout(40000);
+  await setup(context);
+  const echo = await context.newPage();
+  await openApp(echo);
+  await withHelper(echo);
+  await echo.locator('#zipInput').setInputFiles(ZIP);
+  await expect(echo.locator('#compareStatus')).toContainText('Comparison ready');
+  const btn = echo.locator('#orderFetchBtn');
+  await expect(btn).toBeVisible();
+  const t0 = Date.now();
+  await btn.click();
+  await expect(btn).toHaveClass(/\bbusy\b/);
+  await expect(btn).toHaveText(/^Looking in Transus… \d+ s$/);
+  await expect(btn).toHaveText('✕ No Transus tab answered. Open Transus in a tab and try again', { timeout: 8000 });
+  expect(Date.now() - t0).toBeLessThan(8000);
+  await expect(btn).toHaveClass(/\bfetch-fail\b/);
+  await expect(btn).toBeEnabled();
+
+  // A Transus tab takes it: the button follows its steps and keeps waiting.
+  const portal = await context.newPage();
+  await portal.goto(PORTAL + 'MessageDetails.aspx?mid=1');
+  await withHelper(portal);
+  await btn.click();
+  await expect(btn).toHaveText(/^Opening the Outbox… \d+ s$/);
+  await echo.waitForTimeout(6000);
+  await expect(btn).toHaveClass(/\bbusy\b/);
+  await expect(btn).toHaveText(/^Opening the Outbox… [6-9] s$/);
 });
 
 // View process: the helper reads the field tree with the button's own

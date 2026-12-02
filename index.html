@@ -652,6 +652,15 @@
   .btn.ghost{border-color:transparent;color:var(--text-dim);}
   .btn.ghost:hover{color:var(--text);background:var(--panel-2);border-color:var(--border);}
   button.btn:disabled,button.btn.primary:disabled{transform:none;box-shadow:none;}
+  /* "Get the order from Transus" while the helper looks: a spinner and the
+     seconds so far, never the faded look of a button that does nothing. */
+  #orderFetchBtn.busy:disabled{opacity:1;cursor:progress;color:var(--text);border-color:var(--accent);}
+  #orderFetchBtn.busy::before{content:"";display:inline-block;width:11px;height:11px;margin-right:7px;vertical-align:-1px;
+    border:2px solid var(--accent);border-right-color:transparent;border-radius:50%;animation:echoSpin .8s linear infinite;}
+  #orderFetchBtn.fetch-ok{color:var(--ok);border-color:var(--ok);}
+  #orderFetchBtn.fetch-fail{color:var(--err);border-color:var(--err);}
+  @keyframes echoSpin{to{transform:rotate(360deg);}}
+  @media (prefers-reduced-motion:reduce){#orderFetchBtn.busy::before{animation-duration:2.4s;}}
   .filebtn{border-style:dashed;border-color:var(--border-strong);}
   .filebtn:hover{border-color:var(--accent);}
   .dep-copy,.err-pick .btn,.err-choices .btn,.zq-head .btn{min-height:0;}

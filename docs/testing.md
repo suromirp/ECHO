@@ -629,6 +629,11 @@ the actual test suite in the same commit as the fix.
   with its EANs as tags, and the auto-filled error bar doesn't list them
   again. `ordrsp.spec.js`: `cancelled-line-quantity.edi` against itself
   shows its Worth checking observation once, as passed on unchanged.
+- **Progress on Transus buttons** (`specs/helper.spec.js`): "Get the order
+  from Transus" shows a spinner and seconds, says "No Transus tab answered"
+  within 8 s with no portal tab, and follows a portal tab's step ("Opening
+  the Outbox") past 5 s; the ticket's "To ECHO" shows "Searching the Outbox
+  for message …" with a spinner.
 - `helper.spec.js` also covers "⇉ Side by side" (both messages as columns,
   sent twice still one pair) and "Tick the N with an error" in the Inbox.
   And a support ticket: "Open message" finds the exact message ID in the

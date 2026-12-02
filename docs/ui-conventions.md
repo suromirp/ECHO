@@ -549,6 +549,16 @@ part of the work, so the ZIP drop zone takes more than one package.
   the Transus portal. "Get the order from Transus" is only visible when
   such a helper announced itself (`data-pkg-bridge` on `<html>`) and the
   message on screen has an order number and no order added yet.
+- **A button that waits on Transus never looks stuck**: "Get the order
+  from Transus" in ECHO and the helper's own buttons in the portal ("To
+  ECHO", "Side by side", the support-ticket buttons, the send bar in the
+  Inbox/Outbox) show a spinner, the step they are on ("Searching the
+  Outbox for order …", "Downloading the message", "Sending 2 of 5") and
+  the seconds so far. Never the faded look of a disabled button. A
+  failure starts with ✕ and stays about 15–20 s, a success with ✓. When
+  no Transus tab takes the order request within 5 s, ECHO says so at
+  once instead of after the 70 s wait. In the portal only a text node
+  changes each second, so the helper's page watcher is not woken.
 - **Mark on the Transus status**: the status is one pill (a round mark
   and the portal's own words, tinted in the mark's colour) next to the
   small "Transus status" label. A green tick when the

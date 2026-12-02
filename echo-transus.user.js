@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ECHO: send a Transus message straight to ECHO
 // @namespace    echo-edi-inspector
-// @version      3.15
+// @version      3.16
 // @description  "To ECHO" and "Side by side" buttons on a Transus message page, and tick boxes in the Inbox and Outbox to send several at once (one click ticks all with an error). If ECHO is not open the package is downloaded, into your own folder if you set one. Its settings are in ECHO, under Settings. On a support ticket: open its message, or send it to ECHO. Shortcuts in Transus: Alt+E sends, Alt+Shift+F picks the folder.
 // @match        https://online.transus.com/Messages/MessageDetails.aspx*
 // @match        https://online.transus.com/Messages/Inbox.aspx*
@@ -28,7 +28,7 @@
   var KEY_PKG = 'echoPkg', KEY_ACK = 'echoAck', KEY_PING = 'echoPing';
   var KEY_BQ = 'echoBqTpl';
   function newId() { return Date.now() + '-' + Math.random().toString(36).slice(2); }
-  var KEY_ROW = 'echoRowMeta', KEY_OREQ = 'echoOrderReq', KEY_OJOB = 'echoOrderJob', KEY_ORES = 'echoOrderRes', KEY_OCLAIM = 'echoOrderClaim';
+  var KEY_ROW = 'echoRowMeta', KEY_OREQ = 'echoOrderReq', KEY_OJOB = 'echoOrderJob', KEY_ORES = 'echoOrderRes', KEY_OCLAIM = 'echoOrderClaim', KEY_OPROG = 'echoOrderProgress';
 
   // ---------- ECHO side: accept a package and open it ----------
   if (location.hostname !== 'online.transus.com') {
@@ -70,23 +70,48 @@
     try { document.documentElement.dataset.pkgBridgeVersion = GM_info.script.version; } catch (e) { /* no version shown */ }
     var obtn = document.getElementById('orderFetchBtn');
     if (obtn) {
-      var oLabel = obtn.textContent, oId = null, oTimer = null;
-      var oDone = function (text) {
-        clearTimeout(oTimer); oId = null;
-        obtn.textContent = text; obtn.disabled = false;
-        setTimeout(function () { obtn.textContent = oLabel; }, 6000);
+      // While it looks: a spinner, the seconds so far and the step Transus
+      // is on, so a slow lookup never looks stuck. No Transus tab taking
+      // the request within a few seconds is said straight away.
+      var oLabel = obtn.textContent, oId = null, oTimers = [], oStep = '', oStart = 0, oClaimed = false;
+      var oShow = function () {
+        var sec = Math.floor((Date.now() - oStart) / 1000);
+        obtn.textContent = (oStep || 'Looking in Transus') + '… ' + sec + ' s';
       };
+      var oDone = function (text, ok) {
+        oTimers.forEach(clearTimeout); oTimers = []; clearInterval(oTick); oId = null;
+        obtn.classList.remove('busy'); obtn.classList.add(ok ? 'fetch-ok' : 'fetch-fail');
+        obtn.textContent = text; obtn.disabled = false;
+        obtn.title = ok ? '' : text + ' (click to try again)';
+        oTimers.push(setTimeout(function () {
+          obtn.textContent = oLabel; obtn.title = ''; obtn.classList.remove('fetch-ok', 'fetch-fail');
+        }, ok ? 6000 : 20000));
+      };
+      var oTick = null;
       obtn.addEventListener('click', function () {
         var order = obtn.dataset.order;
         if (!order || oId) return;
-        oId = newId();
-        obtn.disabled = true; obtn.textContent = 'Looking in Transus…';
-        oTimer = setTimeout(function () { oDone('No answer. Is Transus open in a tab?'); }, 70000);
+        oTimers.forEach(clearTimeout); oTimers = [];
+        oId = newId(); oStep = ''; oStart = Date.now(); oClaimed = false;
+        obtn.classList.remove('fetch-ok', 'fetch-fail'); obtn.classList.add('busy');
+        obtn.disabled = true; oShow();
+        oTick = setInterval(oShow, 1000);
+        oTimers.push(setTimeout(function () {
+          if (!oClaimed) oDone('✕ No Transus tab answered. Open Transus in a tab and try again', false);
+        }, 5000));
+        oTimers.push(setTimeout(function () { oDone('✕ No answer from Transus after 70 s', false); }, 70000));
         GM_setValue(KEY_OREQ, { id: oId, order: order });
+      });
+      GM_addValueChangeListener(KEY_OCLAIM, function (name, oldVal, id) {
+        if (id && id === oId && !oClaimed) { oClaimed = true; if (!oStep) { oStep = 'Transus tab found'; oShow(); } }
+      });
+      GM_addValueChangeListener(KEY_OPROG, function (name, oldVal, prog) {
+        if (!prog || prog.id !== oId) return;
+        oStep = prog.text; oShow();
       });
       GM_addValueChangeListener(KEY_ORES, function (name, oldVal, res) {
         if (!res || res.id !== oId) return;
-        oDone(res.ok ? '✓ Order added' : (res.msg || 'Order not found in Transus'));
+        oDone(res.ok ? '✓ Order added' : '✕ ' + (res.msg || 'Order not found in Transus'), res.ok);
       });
     }
 
@@ -145,6 +170,31 @@
   function setLabel(text) {
     var b = document.querySelector('#' + OUR_CELL + ' .echo-send');
     if (b) b.textContent = text;
+  }
+
+  // While a button waits on something: a spinner, the seconds so far and
+  // the step it is on, so a slow lookup never looks stuck. Only a text
+  // node changes each second, so the page watcher below is not woken.
+  function busyOn(btn, text) {
+    if (!document.getElementById('echoSpinStyle')) {
+      var st = document.createElement('style');
+      st.id = 'echoSpinStyle';
+      st.textContent = '@keyframes echoSpin{to{transform:rotate(360deg)}}' +
+        '.echo-spin{display:inline-block;width:9px;height:9px;margin-right:6px;vertical-align:-1px;border:2px solid currentColor;' +
+        'border-right-color:transparent;border-radius:50%;animation:echoSpin .8s linear infinite}';
+      (document.head || document.documentElement).appendChild(st);
+    }
+    var t0 = Date.now(), step = text, label = document.createTextNode(''), spin = document.createElement('span');
+    spin.className = 'echo-spin';
+    btn.textContent = ''; btn.appendChild(spin); btn.appendChild(label);
+    btn.disabled = true; btn.style.cursor = 'progress';
+    var draw = function () { label.data = step + '\u2026 ' + Math.floor((Date.now() - t0) / 1000) + ' s'; };
+    draw();
+    var tick = setInterval(draw, 1000);
+    return {
+      step: function (t) { if (t) { step = t; draw(); } },
+      off: function (t) { clearInterval(tick); btn.disabled = false; btn.style.cursor = 'pointer'; btn.textContent = t; }
+    };
   }
 
   function normalDownload() {
@@ -418,13 +468,16 @@
     if (busy || sessionStorage.getItem(seen)) return;
     if (!(await echoOpen())) return;
     busy = true;
-    setLabel('Working…');
+    var ab = document.querySelector('#' + OUR_CELL + ' .echo-send');
+    var bz = ab ? busyOn(ab, 'Downloading the message') : null;
     try {
       var pkg = await fetchPackage();
+      if (bz) bz.step('Handing it to ECHO');
       var ok = await offerToEcho(pkg, await toBase64(pkg.blob));
       if (ok) sessionStorage.setItem(seen, '1');
+      if (bz) bz.off(LABEL);
       setLabel(ok ? '✓ In ECHO' : LABEL);
-    } catch (e) { setLabel(LABEL); }
+    } catch (e) { if (bz) bz.off(LABEL); setLabel(LABEL); }
     GM_deleteValue(KEY_PKG);
     busy = false;
     setTimeout(function () { setLabel(LABEL); }, 4000);
@@ -455,7 +508,10 @@
   // ECHO asks with an order number. One open Transus tab answers: in a
   // hidden frame it searches the Outbox for that number, opens the order
   // and sends its package to ECHO's "Add the order".
+  // What the lookup is doing, for the button in ECHO.
+  function orderProgress(job, text) { GM_setValue(KEY_OPROG, { id: job.id, text: text }); }
   function orderAnswer(job, ok, msg) {
+    GM_deleteValue(KEY_OPROG);
     GM_deleteValue(KEY_OJOB);
     GM_setValue(KEY_ORES, { id: job.id, ok: ok, msg: msg || '' });
     try { window.parent.postMessage({ echoOrder: 'done' }, location.origin); } catch (e) { /* frame already gone */ }
@@ -480,6 +536,7 @@
       // Only asked to open it: it is on screen now, this tab is a normal tab again.
       if (job.open) { window.name = ''; orderAnswer(job, true, ''); return; }
       job.step = 'sending'; GM_setValue(KEY_OJOB, job);
+      orderProgress(job, 'Downloading the ' + what);
       fetchPackage().then(function (pkg) {
         return toBase64(pkg.blob).then(function (data) { return offerToEcho(pkg, data, job.role === '' ? '' : 'order'); });
       }).then(function (ok) {
@@ -493,6 +550,7 @@
       var go = document.getElementById('cphContent_fldSearch_btnSearch');
       if (!box || !go) return;
       job.step = 'pick'; job.since = Date.now(); GM_setValue(KEY_OJOB, job);
+      orderProgress(job, 'Searching the ' + ((job.boxes || [])[0] || 'list') + ' for ' + (job.mid ? 'message ' + job.mid : 'order ' + job.order));
       box.value = job.mid || job.order;
       go.click();
       return;
@@ -515,6 +573,7 @@
       }
       if (hit) {
         job.step = 'fetch'; GM_setValue(KEY_OJOB, job);
+        orderProgress(job, 'Opening the ' + what);
         hit.querySelector('td[onclick*="GridView1"]').click();
         return;
       }
@@ -544,13 +603,14 @@
     frame.id = ORDER_FRAME; frame.name = ORDER_FRAME;
     frame.style.cssText = 'position:fixed;left:-9999px;width:1200px;height:700px;border:0;';
     frame.src = '/Messages/' + boxes[0] + '.aspx';
+    orderProgress({ id: req.id }, 'Opening the ' + boxes[0]);
     function finish() { clearTimeout(timer); window.removeEventListener('message', onMessage); frame.remove(); }
     function onMessage(e) {
       if (e.origin === location.origin && e.source === frame.contentWindow && e.data && e.data.echoOrder === 'done') finish();
     }
     var timer = setTimeout(function () {
       var job = GM_getValue(KEY_OJOB, null);
-      if (job && job.id === req.id) { GM_deleteValue(KEY_OJOB); GM_setValue(KEY_ORES, { id: req.id, ok: false, msg: 'Transus did not answer in time' }); }
+      if (job && job.id === req.id) { GM_deleteValue(KEY_OJOB); GM_deleteValue(KEY_OPROG); GM_setValue(KEY_ORES, { id: req.id, ok: false, msg: 'Transus did not answer in time' }); }
       finish();
     }, 60000);
     window.addEventListener('message', onMessage);
@@ -589,16 +649,19 @@
     if (!m) return null;
     return { mid: m[1], boxes: /\bsent to\b/i.test(t) ? ['Outbox', 'Inbox'] : ['Inbox', 'Outbox'] };
   }
-  function ticketWait(id, btn, label, okText) {
-    var timer = setTimeout(function () { done(false, 'Transus did not answer in time'); }, 70000);
+  function ticketWait(id, btn, label, okText, bz) {
+    var timer = setTimeout(function () { done(false, 'No answer from Transus after 70 s'); }, 70000), over = false;
     function done(ok, msg) {
-      clearTimeout(timer);
-      btn.textContent = ok ? okText : msg;
-      btn.disabled = false;
-      setTimeout(function () { btn.textContent = label; }, ok ? 4000 : 8000);
+      if (over) return;
+      over = true; clearTimeout(timer);
+      bz.off(ok ? okText : '\u2715 ' + msg);
+      setTimeout(function () { btn.textContent = label; }, ok ? 4000 : 15000);
     }
+    GM_addValueChangeListener(KEY_OPROG, function (name, oldVal, prog) {
+      if (prog && prog.id === id && !over) bz.step(prog.text);
+    });
     GM_addValueChangeListener(KEY_ORES, function (name, oldVal, res) {
-      if (res && res.id === id && btn.disabled) done(res.ok, res.msg || 'Not found');
+      if (res && res.id === id) done(res.ok, res.msg || 'Not found');
     });
   }
   function addTicketButtons() {
@@ -625,20 +688,18 @@
       var id = newId();
       GM_setValue(KEY_OJOB, { id: id, mid: info.mid, boxes: info.boxes.slice(), step: 'search', open: true, where: 'tab' });
       window.open('/Messages/' + info.boxes[0] + '.aspx', FIND_TAB);
-      open.disabled = true; open.textContent = 'Looking it up…';
-      ticketWait(id, open, OPEN, '✓ Opened in the other tab');
+      ticketWait(id, open, OPEN, '✓ Opened in the other tab', busyOn(open, 'Opening the ' + info.boxes[0]));
     });
     send.addEventListener('click', async function () {
       if (send.disabled) return;
-      send.disabled = true; send.textContent = 'Working…';
+      var bz = busyOn(send, 'Checking that ECHO is open');
       if (!(await echoOpen())) {
-        send.textContent = 'Open ECHO in another tab first';
-        setTimeout(function () { send.disabled = false; send.textContent = SEND; }, 5000);
+        bz.off('\u2715 Open ECHO in another tab first');
+        setTimeout(function () { send.textContent = SEND; }, 6000);
         return;
       }
       var id = newId();
-      ticketWait(id, send, SEND, '✓ In ECHO');
-      send.textContent = 'Looking it up…';
+      ticketWait(id, send, SEND, '✓ In ECHO', bz);
       orderLookup({ id: id, mid: info.mid, boxes: info.boxes.slice() });
     });
     back.closest('td').parentNode.appendChild(cell);
@@ -648,15 +709,20 @@
     if (busy) return;
     view = view === 'side' ? 'side' : '';
     busy = true;
-    setLabel('Working…');
+    var sbtn = document.querySelector('#' + OUR_CELL + (view ? ' .echo-side' : ' .echo-send'));
+    var sLabel = sbtn ? sbtn.textContent : '';
+    var bz = sbtn ? busyOn(sbtn, 'Downloading the message') : null;
+    var stop = function () { if (bz) { bz.off(sLabel); bz = null; } };
     try {
       var dirOk = await dirReady();
       // Ask whether ECHO is open while the package downloads: with ECHO
       // closed the file is saved straight away, without a wait for an answer.
       var open = echoOpen();
       var pkg = await fetchPackage();
+      if (bz) bz.step('Handing it to ECHO');
       var ok = (await open) && await offerToEcho(pkg, await toBase64(pkg.blob), '', view);
       GM_deleteValue(KEY_PKG);
+      stop();
       if (ok) {
         setLabel('✓ In ECHO');
       } else {
@@ -666,6 +732,7 @@
         setLabel(inDir ? '✓ Saved in ' + saveDir.name : 'ECHO not open, downloaded');
       }
     } catch (e) {
+      stop();
       GM_deleteValue(KEY_PKG);
       normalDownload();
       setLabel('Downloaded the normal way');
@@ -796,6 +863,8 @@
     return Array.prototype.slice.call(document.querySelectorAll('#' + GRID + ' .echo-pick:checked'));
   }
   function showBar(text) {
+    // While a run is going its button shows the progress; a tick does not reset it.
+    if (bulkRunning && !text) return;
     var bar = document.getElementById(BAR);
     if (!bar) {
       bar = document.createElement('div');
@@ -929,19 +998,23 @@
     if (!boxes.length) return;
     bulkRunning = true;
     var sent = 0, failed = 0;
+    showBar(' ');
+    var bar = document.getElementById(BAR), bz = busyOn(bar.firstChild, dl ? 'Starting' : 'Checking that ECHO is open');
     if (!dl && !(await echoOpen())) {
-      showBar('Open ECHO in another tab first');
+      bz.off('');
+      showBar('\u2715 Open ECHO in another tab first');
     } else {
       // Row numbers are read up front: the portal may redraw the list meanwhile.
       var iSupplier = colIndex(/^(Sender|Recipient|Afzender|Ontvanger)/i);
       var rows = boxes.map(function (b) { var tr = b.closest('tr'); return { box: b, index: rowIndex(tr), supplier: cellText(tr, iSupplier) }; });
       for (var i = 0; i < rows.length; i++) {
-        showBar((dl ? 'Downloading ' : 'Sending ') + (i + 1) + ' of ' + rows.length + '…');
+        bz.step((dl ? 'Downloading ' : 'Sending ') + (i + 1) + ' of ' + rows.length);
         GM_setValue(KEY_ROW, { supplier: rows[i].supplier, mode: dl ? 'download' : mode === 'side' ? 'side' : 'echo' });
         if (await fetchRowInFrame(rows[i].index)) { sent++; rows[i].box.checked = false; } else failed++;
       }
       GM_deleteValue(KEY_ROW);
-      showBar('✓ ' + sent + (dl ? ' downloaded' : ' in ECHO') + (failed ? ', ' + failed + ' failed' : ''));
+      bz.off('');
+      showBar((sent ? '✓ ' : '\u2715 ') + sent + (dl ? ' downloaded' : ' in ECHO') + (failed ? ', ' + failed + ' failed' : ''));
     }
     setTimeout(function () { bulkRunning = false; showBar(); }, 5000);
   }
