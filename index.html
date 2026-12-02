@@ -1155,7 +1155,27 @@ function splitEsc(str,delim,rel){
 function parseUnbElements(el,delims){
   const s=splitEsc(el[2]||'',delims.comp,delims.rel),r=splitEsc(el[3]||'',delims.comp,delims.rel);
   const v=x=>(x||'').trim()||null;
-  return {sender:v(s[0]),senderQual:v(s[1]),recipient:v(r[0]),recipientQual:v(r[1]),controlRef:v(el[5]),test:v(el[11])==='1'};
+  // Element 4: date (YYMMDD, or CCYYMMDD from syntax version 4) and time (HHMM).
+  const dt=splitEsc(el[4]||'',delims.comp,delims.rel),d=(dt[0]||'').trim(),t=(dt[1]||'').trim();
+  const date=/^\d{6}$/.test(d)?`20${d.slice(0,2)}-${d.slice(2,4)}-${d.slice(4,6)}`:/^\d{8}$/.test(d)?`${d.slice(0,4)}-${d.slice(4,6)}-${d.slice(6,8)}`:null;
+  return {sender:v(s[0]),senderQual:v(s[1]),recipient:v(r[0]),recipientQual:v(r[1]),controlRef:v(el[5]),test:v(el[11])==='1',
+    date,time:/^\d{4}$/.test(t)?`${t.slice(0,2)}:${t.slice(2)}`:null};
+}
+/* When a message was made, for the copied reports: the interchange date
+   and time in UNB (when the sender's system wrote the file), else the
+   document's own date. bol's side is when Transus made bol's version. */
+function msgCreated(m){
+  if(!m)return '';
+  const u=m.unb;
+  if(u&&u.date)return `${showDate(u.date)}${u.time?' '+u.time:''} (UNB)`;
+  const d=String(m.docDate||m.date||'');
+  return /^\d{4}-\d{2}-\d{2}/.test(d)?`${showDate(d.slice(0,10))} (document date)`:'';
+}
+function createdLine(sup,bol,pair){
+  const s=msgCreated(sup);
+  if(!pair)return s?'Created: '+s:'';
+  const b=msgCreated(bol);
+  return s||b?`Created — supplier: ${s||'not in the message'} · bol: ${b||'not in the message'}`:'';
 }
 function interchangeUnb(raw){
   const {segs,delims}=splitSegments(raw);
@@ -8604,7 +8624,7 @@ function invoiceOverviewHtml(inv,opts={}){
   if(!opts.side){
     h+=quickSummaryHtml(qcFindings,wcNotices.length,`this ${isCredit?'credit note':'invoice'} (${inv.lines.length} line${inv.lines.length===1?'':'s'})`,!!(inv.unb&&inv.unb.test));
     h+=quickFindingsHtml(qcFindings,wcNotices.length?worthCheckingHtml('',wcNotices,jumpCall):'',
-      {title:(isCredit?'Credit note':'INVOIC')+' quick check',doc:`${isCredit?'Credit note':'Invoice'} ${inv.number||''}`.trim(),party:inv.parties&&inv.parties.SU,extra:inv.unb&&inv.unb.test?'Marked as a test message':''});
+      {title:(isCredit?'Credit note':'INVOIC')+' quick check',doc:`${isCredit?'Credit note':'Invoice'} ${inv.number||''}`.trim(),party:inv.parties&&inv.parties.SU,extra:[createdLine(inv),inv.unb&&inv.unb.test?'Marked as a test message':''].filter(Boolean).join('\n')});
   }
   else if(qcFindings.length)h+=`<div class="note-inline">${qcFindings.length} check${qcFindings.length===1?'':'s'} on this message, listed under Findings above.</div>`;
   if(fh)h+=`<div class="fields">${fh}</div>`;
@@ -8795,7 +8815,7 @@ function factsOverviewHtml(facts){
   h+=`<span class="ov-sub">${esc(facts.format)}</span></div>`;
   h+=quickSummaryHtml(qcFindings,wcNotices.length,`this ${esc(type)} (${facts.lines.length} line${facts.lines.length===1?'':'s'})`,!!(facts.unb&&facts.unb.test));
   h+=quickFindingsHtml(qcFindings,wcNotices.length?worthCheckingHtml('',wcNotices,jumpCall):'',
-    {title:type+' quick check',doc:`${type} ${facts.docNumber||''}`.trim(),party:facts.parties&&facts.parties.SU,extra:facts.unb&&facts.unb.test?'Marked as a test message':''});
+    {title:type+' quick check',doc:`${type} ${facts.docNumber||''}`.trim(),party:facts.parties&&facts.parties.SU,extra:[createdLine(facts),facts.unb&&facts.unb.test?'Marked as a test message':''].filter(Boolean).join('\n')});
 
   const isD=type==='DESADV';
   const clickField=v=>v?`<span class="clickable-val" onclick="${jumpCall(v)}">${esc(v)}</span>`:'';
@@ -9329,7 +9349,7 @@ function render(result,bol,sup,notes){
 
   renderRawEdifact(sup,'rawSup');renderRawEdifact(bol,'rawBol');
   lastReportText=buildReportText((result.type||'EDI')+' comparison',result.findings,
-    `Formats — supplier: ${result.fmtSup} · bol: ${result.fmtBol}`,transusCtx);
+    [`Formats — supplier: ${result.fmtSup} · bol: ${result.fmtBol}`,createdLine(sup,bol,true)].filter(Boolean).join('\n'),transusCtx);
   const rEl=document.getElementById('results');if(typeof rEl.scrollIntoView==='function')rEl.scrollIntoView({behavior:'smooth',block:'start'});
 }
 document.getElementById('copyReportBtn').addEventListener('click',function(){copyReport(this);});
@@ -10104,7 +10124,7 @@ function renderInvoiceCompare(res,notes){
   renderInvoiceRawSide(res.sup,'invRawSup');
   renderInvoiceRawSide(res.bol,'invRawBol');
   lastReportText=buildReportText('INVOIC comparison',res.findings,
-    `Formats — supplier: ${res.stats.srcSup} · bol: ${res.stats.srcBol}`,transusCtx);
+    [`Formats — supplier: ${res.stats.srcSup} · bol: ${res.stats.srcBol}`,createdLine(res.sup,res.bol,true)].filter(Boolean).join('\n'),transusCtx);
   const cb=document.getElementById('invCopyReport');
   if(cb)cb.addEventListener('click',()=>copyReport(cb));
   const ctb=document.getElementById('invCopyTransus');

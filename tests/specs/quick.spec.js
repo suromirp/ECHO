@@ -95,6 +95,7 @@ test('Quick check: Copy report gives the findings as plain text', async ({ page 
   expect(txt).toContain('ECHO — ORDRSP quick check');
   expect(txt).toContain('Document: ORDRSP RSP700001');
   expect(txt).toContain('Supplier: GLN 8799999000017');
+  expect(txt).toContain('Created: 05-01-2026 09:00 (UNB)');
   expect(txt).toContain('Marked as a test message');
   expect(txt).toContain('[MESSAGE CHECK] Same item on more than one line, once with quantity 0');
   expect(txt).not.toContain('<');

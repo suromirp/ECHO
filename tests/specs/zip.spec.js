@@ -391,6 +391,8 @@ test('Report all takes only the packages of the same supplier', async ({ page })
   expect(txt).toContain('Supplier: GLN 8700000000063');
   expect(txt).toContain('== 1/2');
   expect(txt).toContain('Message ID 100000001');
+  // When each side was made: UNB date and time.
+  expect(txt).toContain('Created — supplier: 01-01-2026 12:00 (UNB) · bol: 01-01-2026 12:00 (UNB)');
   expect(txt).toContain('== 2/2');
   expect(txt).toContain('utf16-pair.zip');
   expect(txt).toContain('Left out: 2 packages not from this supplier');

@@ -528,7 +528,8 @@ actual test fixtures, don't just keep this list as prose:
   the list starts.
 - **Report all** (`specs/zip.spec.js`, the four `zip/` packages): two from
   the open package's supplier are in the report, two from other suppliers
-  are only counted, their names only in the status line.
+  are only counted, their names only in the status line. Each package
+  carries its "Created — supplier: … · bol: …" line from the UNB.
 - **Quoted CSV invoice** (`specs/invoic.spec.js`, `invoic/csv-invoice.sup.csv`
   with `invoic/csv-invoice.bol.ubl.xml`): read in Compare and Quick check,
   totals with the `TOT` allowance match bol, and the brand that bol carries

@@ -295,7 +295,11 @@ its tags — or, for a pallet mapping difference, what differs per item
 more"). Its intro names the message ID (from the ZIP, folder or file name,
 "Message_ID_…"), the supplier (name from NAD+SU or the ZIP's supplier
 folder, plus GLN) and the document; Copy report starts with the same
-lines. "Copy report" marks each line
+lines, plus a "Created — supplier: … · bol: …" line: when each side's file
+was made, from the UNB date and time (`msgCreated`). On bol's side that is
+when Transus made bol's version. Without a UNB it falls back to the
+document date, marked "(document date)", and otherwise says "not in the
+message". "Copy report" marks each line
 by section, never by severity: `[DIFFERENCE]` (Transformation differences),
 `[MESSAGE CHECK]` (Message checks), `[INFO]`, `[OK]`. Applied to every finding
 whose visible text ran past ~150 characters (ORDRSP, DESADV and INVOIC).
@@ -334,7 +338,8 @@ one sentence, the rest belongs in `moreInfo`.
 Quick check has a "Copy report" button under its Findings (only when there
 are findings): the same plain-text shape as Compare's report
 (`buildReportText`), with message type, document number, the supplier GLN
-from NAD+SU and "Marked as a test message" when the UNB says so. Built for
+from NAD+SU, a "Created: …" line (UNB date and time, or the document
+date) and "Marked as a test message" when the UNB says so. Built for
 pasting into a ticket or e-mail to a supplier.
 
 ## A test message reads as a test
