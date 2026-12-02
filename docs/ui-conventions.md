@@ -554,19 +554,29 @@ part of the work, so the ZIP drop zone takes more than one package.
   matched to bol's (`matchFactsPair`), not from the first in the file:
   that fetched a different order, which ECHO then rightly reported as
   "The added order is a different order".
-- **Reprocess from the list** (helper 3.17): the one place where the
-  helper changes something in Transus, so it is off unless someone
-  switches it on in ECHO's Settings ("Allow Reprocess…", `echoReprocess`).
-  With it on, the send bar in the **Inbox** gets "↻ Reprocess N" for the
-  ticked rows Transus marks with an error; other ticked rows are left
-  alone, 25 at most per run. A click first shows a confirmation that lists
-  each message (type · document number · sender). Then, per message in
-  the hidden frame: the portal's own Reprocess button, and Yes on the
-  portal's own question only when it is the one about receiving the
-  message again; any other question is left unanswered and the message
-  counts as failed. Each step is taken once, nothing is retried. The bar
-  ends with "✓ N asked to reprocess" (Transus needs a few minutes to
-  show the result). Never in the Outbox, never without the confirmation.
+- **Reprocess from the list** (helper 3.17, guards tightened in 3.18):
+  the one place where the helper changes something in Transus. Three
+  guards, all needed:
+  1. The switch (`echoReprocess`) is off by default and sits in its own
+     closed **Experimental** block in ECHO's Settings (`#expSet`, slot
+     `#pkgExpSlot`), apart from the everyday switches. Switching it on
+     asks first, in words that say it changes something in Transus;
+     Cancel leaves it off.
+  2. With it on, the send bar in the **Inbox** gets "↻ Reprocess N" for
+     the ticked rows Transus marks with an error; other ticked rows are
+     left alone, 25 at most per run. A click lists each message (type ·
+     document number · sender) and asks to **type the number of
+     messages**. Cancel, Enter on an empty box or another number does
+     nothing ("✕ Nothing reprocessed: the number did not match").
+  3. Per message in the hidden frame: the portal's own Reprocess button,
+     and Yes on the portal's own question only when it is the one about
+     receiving the message again; any other question is left unanswered
+     and the message counts as failed. Each step is taken once, nothing
+     is retried.
+  The bar ends with "✓ N asked to reprocess" (Transus needs a few minutes
+  to show the result). Never in the Outbox. Anything new that changes
+  something in Transus goes into the Experimental block with the same
+  guards.
 - **A helper that is behind says so**: ECHO knows the newest helper
   (`HELPER_LATEST`, equal to the file's `@version`). When the running
   helper reports an older version, a bar above the tabs says "A new
@@ -575,6 +585,12 @@ part of the work, so the ZIP drop zone takes more than one package.
   (hidden until the next version, kept per browser). The Settings pill
   reads "Update available · Y → X" in the warning colour. Tampermonkey
   itself only looks about once a day, so without this nobody could tell.
+  The update is kept as short as it can be: the Settings line itself has
+  an "Update" link next to the pill (no need to open the block), ECHO
+  reloads by itself on coming back when nothing is loaded, and with work
+  on screen the bar turns into "Reload ECHO". Transus needs no reload:
+  it runs the new version on the next page opened. The one click that
+  cannot go is Tampermonkey's own Update.
 - **A button that waits on Transus never looks stuck**: "Get the order
   from Transus" in ECHO and the helper's own buttons in the portal ("To
   ECHO", "Side by side", the support-ticket buttons, the send bar in the

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ECHO: send a Transus message straight to ECHO
 // @namespace    echo-edi-inspector
-// @version      3.17
+// @version      3.18
 // @description  "To ECHO" and "Side by side" buttons on a Transus message page, and tick boxes in the Inbox and Outbox to send several at once (one click ticks all with an error). If ECHO is not open the package is downloaded, into your own folder if you set one. Its settings are in ECHO, under Settings. On a support ticket: open its message, or send it to ECHO. Shortcuts in Transus: Alt+E sends, Alt+Shift+F picks the folder.
 // @match        https://online.transus.com/Messages/MessageDetails.aspx*
 // @match        https://online.transus.com/Messages/Inbox.aspx*
@@ -122,7 +122,11 @@
       var wrap = document.createElement('div');
       wrap.id = 'echoPortalSettings';
       wrap.className = 'zip-tools';
-      var addSetting = function (key, text, title, invert) {
+      // Things only someone who knows about them should switch on get their
+      // own, closed block in ECHO, and a question before they go on.
+      var expSlot = document.getElementById('pkgExpSlot'), exp = wrap;
+      if (expSlot) { exp = document.createElement('div'); exp.id = 'echoPortalExp'; exp.className = 'zip-tools'; }
+      var addSetting = function (key, text, title, invert, into, ask) {
         var label = document.createElement('label');
         label.className = 'watch-auto';
         label.title = title;
@@ -130,11 +134,14 @@
         box.type = 'checkbox';
         var read = function () { box.checked = !!GM_getValue(key, false) !== !!invert; };
         read();
-        box.addEventListener('change', function () { GM_setValue(key, box.checked !== !!invert); });
+        box.addEventListener('change', function () {
+          if (ask && box.checked && !window.confirm(ask)) { box.checked = false; return; }
+          GM_setValue(key, box.checked !== !!invert);
+        });
         GM_addValueChangeListener(key, read);
         label.appendChild(box);
         label.appendChild(document.createTextNode(' ' + text));
-        wrap.appendChild(label);
+        (into || wrap).appendChild(label);
       };
       addSetting('echoAuto', 'Send every message I open in Transus to ECHO by itself',
         'Needs ECHO open in a tab. Each message is sent once.', false);
@@ -142,10 +149,12 @@
         'Off: no button on the message page. Alt+E still sends the open message.', true);
       addSetting('echoHideTicks', 'Show tick boxes in the Transus Inbox and Outbox, to send several at once',
         'Tick several messages in the list and send them to ECHO in one go.', true);
-      addSetting('echoReprocess', 'Allow "Reprocess" for ticked messages in the Transus Inbox (off unless you switch it on)',
-        'Adds a Reprocess button for ticked Inbox messages that have an error. Transus processes and receives each of them again. You see the list and confirm before anything happens.', false);
+      addSetting('echoReprocess', 'Reprocess ticked messages from the Transus Inbox',
+        'Adds a Reprocess button for ticked Inbox messages that have an error. Transus processes and receives each of them again. You see the list and type the number of messages before anything happens.', false, exp,
+        'Switch on Reprocess from the list?\n\nThis is the one thing the helper changes in Transus: it asks Transus to process and receive ticked Inbox messages again, the same as the Reprocess button on a message.\n\nOnly switch it on if you know what Reprocess does. It stays on, in this browser only, until you switch it off here.');
       // Newer ECHO keeps a place for these in its own helper block.
       (document.getElementById('pkgHelpSlot') || more).appendChild(wrap);
+      if (expSlot) { expSlot.appendChild(exp); var expRow = document.getElementById('expSet'); if (expRow) expRow.classList.remove('hidden'); }
       more.classList.remove('hidden');
     }
     return;
@@ -1057,8 +1066,17 @@
       var over = boxes.length - REPROC_MAX;
       if (over > 0) boxes = boxes.slice(0, REPROC_MAX);
       var lines = boxes.map(function (b) { var tr = b.closest('tr'); return '- ' + [cellText(tr, iT), cellText(tr, iD), cellText(tr, iS)].filter(Boolean).join(' \u00b7 '); });
-      if (!window.confirm('Reprocess ' + boxes.length + ' message' + (boxes.length === 1 ? '' : 's') + ' in Transus?\n\n' + lines.join('\n') +
-        '\n\nTransus processes and receives each of them again.' + (over > 0 ? '\n(' + REPROC_MAX + ' at most per run: ' + over + ' more stay ticked.)' : ''))) return;
+      // Typing the number is the confirmation: a stray click or Enter cannot start it.
+      var typed = window.prompt('Reprocess ' + boxes.length + ' message' + (boxes.length === 1 ? '' : 's') + ' in Transus?\n\n' + lines.join('\n') +
+        '\n\nTransus processes and receives each of them again.' + (over > 0 ? '\n(' + REPROC_MAX + ' at most per run: ' + over + ' more stay ticked.)' : '') +
+        '\n\nType ' + boxes.length + ' to go ahead.', '');
+      if (typed === null) return;
+      if (typed.trim() !== String(boxes.length)) {
+        bulkRunning = true;
+        showBar('\u2715 Nothing reprocessed: the number did not match');
+        setTimeout(function () { bulkRunning = false; showBar(); }, 5000);
+        return;
+      }
     }
     bulkRunning = true;
     var sent = 0, failed = 0;

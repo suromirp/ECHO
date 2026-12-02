@@ -634,11 +634,15 @@ the actual test suite in the same commit as the fix.
   button carries 9800002, not the first document's 9800001.
 - **Reprocess** (`specs/helper.spec.js`, invented portal pages): no button
   with the setting off; with it on only the ticked row with an error
-  counts; Cancel on the confirmation posts nothing; Yes gives exactly row,
-  Reprocess, Yes; a different portal question never gets a Yes.
+  counts; Cancel or a wrong number on the typed confirmation posts
+  nothing; the right number gives exactly row, Reprocess, Yes; a different
+  portal question never gets a Yes. The switch sits in the closed
+  Experimental block and stays off when its question is cancelled.
 - **Helper behind** (`specs/helper.spec.js`): `HELPER_LATEST` equals the
   file's `@version`; an older running helper shows the bar and the
-  "Update available" pill, "Later" hides it for that version only.
+  "Update available" pill, "Later" hides it for that version only; the
+  Settings line carries its own Update link, and coming back with work on
+  screen turns the bar into "Reload ECHO".
 - **Progress on Transus buttons** (`specs/helper.spec.js`): "Get the order
   from Transus" shows a spinner and seconds, says "No Transus tab answered"
   within 8 s with no portal tab, and follows a portal tab's step ("Opening

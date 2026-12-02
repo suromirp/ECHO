@@ -225,6 +225,9 @@
     color:var(--text);background:var(--warn-bg);border:1px solid var(--warn);border-radius:var(--r-m,11px);}
   .helper-upd #helperUpdText{flex:1 1 260px;}
   .helper-upd.hidden{display:none;}
+  .pkg-upd-quick{margin-left:8px;padding:1px 10px;font-size:11.5px;}
+  .zip-more .set-exp .exp-note{margin:6px 0 4px 14px;}
+  .zip-more .set-exp #pkgExpSlot .zip-tools{margin:10px 0 4px 14px;}
   .set-intro{margin:8px 2px 0;color:var(--text-faint);}
   .pkg-steps{margin:10px 0 2px 14px;}
   .pkg-steps>summary{cursor:pointer;width:max-content;color:var(--text-faint);font-size:12px;}
@@ -856,6 +859,7 @@
 
   <div class="helper-upd hidden" id="helperUpd" role="status"><span id="helperUpdText"></span>
     <a class="btn primary" id="helperUpdGo" href="https://suromirp.github.io/ECHO/echo-transus.user.js" target="_blank" rel="noopener">Update now</a>
+    <button type="button" class="btn primary hidden" id="helperUpdReload" onclick="pkgReloadNow()">Reload ECHO</button>
     <button type="button" class="btn ghost" id="helperUpdLater" title="Hide until the next version">Later</button></div>
 
   <div class="tabs" role="tablist">
@@ -1079,7 +1083,7 @@
 
   <details class="zip-more" id="zipMore"><summary><svg class="ic" aria-hidden="true"><use href="#i-gear"/></svg>Settings</summary>
   <div class="set-intro">Optional extras. ECHO works without any of them.</div>
-  <details class="zq-pair set-row" id="pkgHelp"><summary><span class="set-title">Open Transus messages here in one click</span><span class="pkg-state" id="pkgState">Not installed</span><span class="set-desc">Adds a "To ECHO" button in the Transus portal, so you no longer download a package and drag it here. Setting it up takes a few minutes, once.</span></summary>
+  <details class="zq-pair set-row" id="pkgHelp"><summary><span class="set-title">Open Transus messages here in one click</span><span class="pkg-state" id="pkgState">Not installed</span><a class="btn primary pkg-upd-quick hidden" id="pkgUpdQuick" href="https://suromirp.github.io/ECHO/echo-transus.user.js" target="_blank" rel="noopener">Update</a><span class="set-desc">Adds a "To ECHO" button in the Transus portal, so you no longer download a package and drag it here. Setting it up takes a few minutes, once.</span></summary>
     <div id="pkgHelpSlot"></div>
     <details class="pkg-steps" id="pkgSteps" open><summary id="pkgStepsSum">How to set it up</summary>
     <div class="pkg-help-text">The button comes from a small helper that runs in your own browser, through the Tampermonkey extension. Nothing is sent anywhere else.</div>
@@ -1100,6 +1104,10 @@
     <div class="pkg-help-text">Paste the query you run for an invoice, with <code>{invoice}</code> where the invoice number goes. With several invoices in one message you get one query per invoice; <code>{invoices}</code> instead gives them as one list, for <code>IN ({invoices})</code>. The query is kept in this browser only, and ECHO never runs it: the button on an invoice copies it, you paste it in BigQuery.</div>
     <textarea id="bqQuery" class="bq-query" spellcheck="false" aria-label="BigQuery query for invoices" placeholder="SELECT … WHERE invoice_number = '{invoice}'"></textarea>
     <div class="dim" id="bqState"></div>
+  </details>
+  <details class="zq-pair set-row set-exp hidden" id="expSet"><summary><span class="set-title">Experimental</span><span class="pkg-state">Off unless you switch it on</span><span class="set-desc">For colleagues who know what these do. They can change something in Transus, so leave them off if you are not sure.</span></summary>
+    <div id="pkgExpSlot"></div>
+    <div class="dim exp-note">Each one asks before it switches on, and asks again every time it is used.</div>
   </details>
   <div class="set-block hidden" id="watchBlock">
     <div class="set-title">Pick up downloads by themselves</div>
@@ -10840,12 +10848,13 @@ async function watchScan(first){
 // The newest helper on the site. Kept equal to @version in
 // echo-transus.user.js (a test checks it), so ECHO can tell a helper that
 // is behind: Tampermonkey only looks for updates about once a day.
-const HELPER_LATEST='3.17';
+const HELPER_LATEST='3.18';
 function verOlder(a,b){
   const x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);
   for(let i=0;i<Math.max(x.length,y.length);i++){const p=x[i]||0,q=y[i]||0;if(p!==q)return p<q;}
   return false;
 }
+let pkgInstallClicked=false,pkgUpdWaiting=false;
 function pkgHelpSync(){
   const d=document.documentElement.dataset,on=d.pkgBridge==='1',ver=d.pkgBridgeVersion||'';
   const behind=on&&!!ver&&verOlder(ver,HELPER_LATEST);
@@ -10856,14 +10865,16 @@ function pkgHelpSync(){
   document.getElementById('pkgSteps').open=!on;
   document.getElementById('pkgStepsSum').textContent=on?'Install again or update':'How to set it up';
   document.getElementById('pkgInstall').textContent=behind?'Update to version '+HELPER_LATEST:on?'Get the newest version now':'Install the helper';
-  document.getElementById('pkgHelpNote').textContent=behind?`You have version ${ver}; version ${HELPER_LATEST} is ready. Click the button above, then Update in Tampermonkey and reload Transus and ECHO.`
+  document.getElementById('pkgHelpNote').textContent=behind?`You have version ${ver}; version ${HELPER_LATEST} is ready. Click the button above, then Update in Tampermonkey. ECHO reloads by itself when you come back with nothing loaded; Transus picks it up on the next page you open.`
     :on?`The helper is running and up to date (newest: ${HELPER_LATEST}). It updates by itself; the button above fetches the newest version right away.`:'This line turns to "Active" once the helper is running.';
   // The bar above the tabs, until the update is in or put off for this version.
   let later='';try{later=localStorage.getItem('echo.helperUpdLater')||'';}catch(e){later='';}
   document.getElementById('helperUpd').classList.toggle('hidden',!behind||later===HELPER_LATEST);
-  if(behind)document.getElementById('helperUpdText').textContent=`A new version of the Transus helper is ready: ${HELPER_LATEST} (you have ${ver}). Update it in Tampermonkey with one click, then reload Transus and ECHO.`;
+  document.getElementById('pkgUpdQuick').classList.toggle('hidden',!behind);
+  if(behind&&!pkgUpdWaiting)document.getElementById('helperUpdText').textContent=`A new version of the Transus helper is ready: ${HELPER_LATEST} (you have ${ver}). Click Update now, then Update in Tampermonkey. Transus picks it up on the next page you open.`;
 }
 document.getElementById('helperUpdGo').addEventListener('click',()=>{pkgInstallClicked=true;});
+document.getElementById('pkgUpdQuick').addEventListener('click',()=>{pkgInstallClicked=true;});
 document.getElementById('helperUpdLater').addEventListener('click',()=>{
   try{localStorage.setItem('echo.helperUpdLater',HELPER_LATEST);}catch(e){}
   document.getElementById('helperUpd').classList.add('hidden');
@@ -10874,7 +10885,6 @@ pkgHelpSync();
    click, coming back to this tab reloads ECHO by itself when nothing is
    loaded yet (nothing to lose), and opens Settings again at the helper.
    With work on screen it only points at the Reload button. */
-let pkgInstallClicked=false;
 function pkgReloadNow(){
   try{sessionStorage.setItem('echo.openHelper','1');}catch(e){}
   location.reload();
@@ -10887,6 +10897,14 @@ document.addEventListener('visibilitychange',()=>{
   const busy=!!(cstate.sup||cstate.bol||zipQ.length||document.getElementById('quickInput').value.trim());
   if(!busy){pkgReloadNow();return;}
   document.getElementById('pkgHelpNote').textContent='Installed? Click "Reload ECHO" above to switch it on. Your messages are not kept after a reload.';
+  // An update with work on screen: the bar itself offers the reload, one click.
+  if(dd.pkgBridge==='1'){
+    pkgUpdWaiting=true;
+    document.getElementById('helperUpdText').textContent='Updated in Tampermonkey? The new version starts when ECHO reloads. The messages on screen are not kept after a reload.';
+    document.getElementById('helperUpdGo').classList.add('hidden');
+    document.getElementById('helperUpdReload').classList.remove('hidden');
+    document.getElementById('helperUpd').classList.remove('hidden');
+  }
   document.getElementById('pkgReload').classList.add('primary');
 });
 try{

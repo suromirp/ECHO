@@ -94,7 +94,24 @@ test('helper: "To ECHO" on a message page opens the package in the open ECHO tab
   await echo.locator('#zipMore > summary').click();
   await expect(echo.locator('#pkgState')).toHaveText('Active · version 9.9');
   // Its own switches sit inside the helper block, not loose at the bottom.
-  await expect(echo.locator('#pkgHelp #pkgHelpSlot #echoPortalSettings input')).toHaveCount(4);
+  await expect(echo.locator('#pkgHelp #pkgHelpSlot #echoPortalSettings input')).toHaveCount(3);
+  // What changes something in Transus sits apart, closed, and asks before it goes on.
+  await expect(echo.locator('#expSet')).not.toHaveAttribute('open', '');
+  const exp = echo.locator('#expSet #pkgExpSlot #echoPortalExp input');
+  await expect(exp).toHaveCount(1);
+  await echo.locator('#expSet > summary .set-title').click();
+  let askedOn = '';
+  echo.once('dialog', d => { askedOn = d.message(); d.dismiss(); });
+  await exp.click();
+  expect(askedOn).toContain('Switch on Reprocess from the list?');
+  await expect(exp).not.toBeChecked();
+  expect(await echo.evaluate(() => window.GM_getValue('echoReprocess', false))).toBe(false);
+  echo.once('dialog', d => d.accept());
+  await exp.click();
+  await expect(exp).toBeChecked();
+  expect(await echo.evaluate(() => window.GM_getValue('echoReprocess', false))).toBe(true);
+  await exp.click();
+  expect(await echo.evaluate(() => window.GM_getValue('echoReprocess', false))).toBe(false);
 
   const portal = await context.newPage();
   await portal.goto(PORTAL + 'MessageDetails.aspx?mid=1');
@@ -426,8 +443,17 @@ for (const question of ['Are you sure you want to receive this message again?', 
     await list.waitForTimeout(500);
     expect(posts).toEqual([]);
 
-    list.once('dialog', d => d.accept());
+    // The number typed wrong, or just Enter: nothing happens either.
+    list.once('dialog', d => d.accept('2'));
     await btn.click();
+    await expect(list.locator('#echoBulkBar button').first()).toHaveText('\u2715 Nothing reprocessed: the number did not match');
+    await list.waitForTimeout(500);
+    expect(posts).toEqual([]);
+    await expect(btn).toHaveText('\u21bb Reprocess 1', { timeout: 10000 });
+
+    list.once('dialog', d => { asked = d.message(); d.accept('1'); });
+    await btn.click();
+    expect(asked).toContain('Type 1 to go ahead.');
     if (/receive/.test(question)) {
       await expect(list.locator('#echoBulkBar button').first()).toHaveText('\u2713 1 asked to reprocess', { timeout: 20000 });
       expect(posts).toEqual(['row 1', 'reprocess', 'yes']);
@@ -457,6 +483,16 @@ test('ECHO knows the newest helper version, and shows a bar when the running hel
   await expect(page.locator('#helperUpdGo')).toHaveAttribute('href', 'https://suromirp.github.io/ECHO/echo-transus.user.js');
   await expect(page.locator('#pkgState')).toHaveText(`Update available · 3.9 → ${ver}`);
   await expect(page.locator('#pkgState')).toHaveClass(/\bupd\b/);
+  // The Settings line itself carries the update link: no need to open the block.
+  await page.locator('#zipMore > summary').click();
+  await expect(page.locator('#pkgHelp > summary #pkgUpdQuick')).toBeVisible();
+  await expect(page.locator('#pkgUpdQuick')).toHaveAttribute('href', 'https://suromirp.github.io/ECHO/echo-transus.user.js');
+  // Back from Tampermonkey with work on screen: the bar offers the reload itself.
+  await page.evaluate(() => { document.getElementById('quickInput').value = 'UNH+1+ORDRSP:D:96A:UN'; pkgInstallClicked = true; document.dispatchEvent(new Event('visibilitychange')); });
+  await expect(page.locator('#helperUpdText')).toContainText('The new version starts when ECHO reloads');
+  await expect(page.locator('#helperUpdReload')).toBeVisible();
+  await expect(page.locator('#helperUpdGo')).toBeHidden();
+  await page.evaluate(() => { document.getElementById('quickInput').value = ''; });
   // "Later" hides it for this version only.
   await page.locator('#helperUpdLater').click();
   await expect(bar).toBeHidden();
