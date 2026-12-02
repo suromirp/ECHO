@@ -10840,7 +10840,7 @@ async function watchScan(first){
 // The newest helper on the site. Kept equal to @version in
 // echo-transus.user.js (a test checks it), so ECHO can tell a helper that
 // is behind: Tampermonkey only looks for updates about once a day.
-const HELPER_LATEST='3.16';
+const HELPER_LATEST='3.17';
 function verOlder(a,b){
   const x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);
   for(let i=0;i<Math.max(x.length,y.length);i++){const p=x[i]||0,q=y[i]||0;if(p!==q)return p<q;}

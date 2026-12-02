@@ -39,7 +39,10 @@ and no request to anywhere but the portal page it runs on. Raise its
 `HELPER_LATEST` in `index.html` to the same number (a test checks it):
 that is how ECHO tells someone their helper is behind. Everyone who
 installed it gets a new version by itself, so run `helper.spec.js` and
-keep changes small.
+keep changes small. The helper only reads the portal, with one
+exception: Reprocess for ticked Inbox messages, behind a setting that is
+off by default and a confirmation (see `docs/ui-conventions.md`). Anything
+else that changes something in Transus needs the same two guards.
 
 ## Seven rules — do not deviate
 

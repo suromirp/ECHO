@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ECHO: send a Transus message straight to ECHO
 // @namespace    echo-edi-inspector
-// @version      3.16
+// @version      3.17
 // @description  "To ECHO" and "Side by side" buttons on a Transus message page, and tick boxes in the Inbox and Outbox to send several at once (one click ticks all with an error). If ECHO is not open the package is downloaded, into your own folder if you set one. Its settings are in ECHO, under Settings. On a support ticket: open its message, or send it to ECHO. Shortcuts in Transus: Alt+E sends, Alt+Shift+F picks the folder.
 // @match        https://online.transus.com/Messages/MessageDetails.aspx*
 // @match        https://online.transus.com/Messages/Inbox.aspx*
@@ -142,6 +142,8 @@
         'Off: no button on the message page. Alt+E still sends the open message.', true);
       addSetting('echoHideTicks', 'Show tick boxes in the Transus Inbox and Outbox, to send several at once',
         'Tick several messages in the list and send them to ECHO in one go.', true);
+      addSetting('echoReprocess', 'Allow "Reprocess" for ticked messages in the Transus Inbox (off unless you switch it on)',
+        'Adds a Reprocess button for ticked Inbox messages that have an error. Transus processes and receives each of them again. You see the list and confirm before anything happens.', false);
       // Newer ECHO keeps a place for these in its own helper block.
       (document.getElementById('pkgHelpSlot') || more).appendChild(wrap);
       more.classList.remove('hidden');
@@ -485,8 +487,45 @@
   // Inside the list page's hidden frame: send this one message, then tell
   // the list page so it can go on to the next.
   var bulkDone = false;
+  // ---------- Reprocess, only with the setting on ----------
+  // Inside the list page's hidden frame, for one ticked message: the
+  // portal's own Reprocess button, then Yes on the portal's own question,
+  // and only when that question is the one about receiving the message
+  // again. Each step is taken once; the frame may reload in between.
+  var REPROC_BTN = 'cphSubMenu_btnReprocessMessage';
+  var Q_YES = 'cphContent_Popup_Question1_btnYes', Q_TEXT = 'cphContent_Popup_Question1_lblQuestion';
+  function reprocDone(ok, msg) {
+    GM_setValue(KEY_ROW, { mode: 'reprocess', step: 'over' });
+    window.parent.postMessage({ echoBulk: 'done', ok: ok, msg: msg || '' }, location.origin);
+  }
+  function reprocTick() {
+    if (!inBulkFrame) return;
+    var row = GM_getValue(KEY_ROW, null);
+    if (!row || row.mode !== 'reprocess' || row.step === 'over') return;
+    if (!GM_getValue('echoReprocess', false)) { reprocDone(false, 'Reprocess is switched off'); return; }
+    var yes = document.getElementById(Q_YES);
+    if (!row.step) {
+      var btn = document.getElementById(REPROC_BTN);
+      if (!btn) { if (document.getElementById(PORTAL_BTN)) reprocDone(false, 'no Reprocess button on the message'); return; }
+      row.step = 'asked'; GM_setValue(KEY_ROW, row);
+      btn.click();
+      return;
+    }
+    if (row.step === 'asked') {
+      if (!yes) return;
+      var q = (document.getElementById(Q_TEXT) || {}).textContent || '';
+      if (!/receive this message again/i.test(q)) { reprocDone(false, 'the portal asked something else'); return; }
+      row.step = 'confirmed'; GM_setValue(KEY_ROW, row);
+      yes.click();
+      return;
+    }
+    if (row.step === 'confirmed' && !yes) reprocDone(true);
+  }
+
   async function bulkSend() {
     if (bulkDone) return;
+    var mode = GM_getValue(KEY_ROW, null);
+    if (mode && mode.mode === 'reprocess') return;
     bulkDone = true;
     var ok = false;
     try {
@@ -892,6 +931,12 @@
       sd.title = 'Opens the ticked messages next to each other in ECHO\'s Side by side tab (four columns at most).';
       sd.addEventListener('click', function () { bulkRun('side'); });
       bar.appendChild(sd);
+      var rp = d.cloneNode(false);
+      rp.className = 'echo-bulk-reproc';
+      rp.style.color = '#B45309'; rp.style.borderColor = '#B45309';
+      rp.title = 'Asks Transus to process and receive the ticked messages with an error again. You confirm the list first. Switch it on or off in ECHO, under Settings.';
+      rp.addEventListener('click', function () { bulkRun('reprocess'); });
+      bar.appendChild(rp);
       document.body.appendChild(bar);
     }
     var n = picked().length, nf = text ? 0 : failedBoxes().length;
@@ -913,6 +958,16 @@
     var sd = bar.querySelector('.echo-bulk-side'), sdLabel = '⇉ Side by side';
     if (sd.textContent !== sdLabel) sd.textContent = sdLabel;
     if (sd.style.display !== dlShow) sd.style.display = dlShow;
+    // Reprocess: only with the setting on, in the Inbox, for ticked messages with an error.
+    var rp = bar.querySelector('.echo-bulk-reproc'), ne = reprocRows().length, rpLabel = '\u21bb Reprocess ' + ne;
+    if (rp.textContent !== rpLabel) rp.textContent = rpLabel;
+    var rpShow = text || !ne ? 'none' : '';
+    if (rp.style.display !== rpShow) rp.style.display = rpShow;
+  }
+  var REPROC_MAX = 25;
+  function reprocRows() {
+    if (!GM_getValue('echoReprocess', false) || !/\/Inbox\.aspx$/i.test(location.pathname)) return [];
+    return picked().filter(function (b) { return rowFailed(b.closest('tr')); });
   }
   function decorateList() {
     var hidden = GM_getValue('echoHideTicks', false);
@@ -993,14 +1048,23 @@
   }
   async function bulkRun(mode) {
     if (bulkRunning) return;
-    var dl = mode === 'download';
-    var boxes = picked();
+    var dl = mode === 'download', rp = mode === 'reprocess';
+    var boxes = rp ? reprocRows() : picked();
     if (!boxes.length) return;
+    if (rp) {
+      // The person sees exactly what is asked of Transus, and says yes first.
+      var iT = colIndex(/^(Message type|Berichttype|Type)/i), iD = colIndex(/^Document ?(number|nummer)/i), iS = colIndex(/^(Sender|Afzender)/i);
+      var over = boxes.length - REPROC_MAX;
+      if (over > 0) boxes = boxes.slice(0, REPROC_MAX);
+      var lines = boxes.map(function (b) { var tr = b.closest('tr'); return '- ' + [cellText(tr, iT), cellText(tr, iD), cellText(tr, iS)].filter(Boolean).join(' \u00b7 '); });
+      if (!window.confirm('Reprocess ' + boxes.length + ' message' + (boxes.length === 1 ? '' : 's') + ' in Transus?\n\n' + lines.join('\n') +
+        '\n\nTransus processes and receives each of them again.' + (over > 0 ? '\n(' + REPROC_MAX + ' at most per run: ' + over + ' more stay ticked.)' : ''))) return;
+    }
     bulkRunning = true;
     var sent = 0, failed = 0;
     showBar(' ');
-    var bar = document.getElementById(BAR), bz = busyOn(bar.firstChild, dl ? 'Starting' : 'Checking that ECHO is open');
-    if (!dl && !(await echoOpen())) {
+    var bar = document.getElementById(BAR), bz = busyOn(bar.firstChild, dl || rp ? 'Starting' : 'Checking that ECHO is open');
+    if (!dl && !rp && !(await echoOpen())) {
       bz.off('');
       showBar('\u2715 Open ECHO in another tab first');
     } else {
@@ -1008,13 +1072,13 @@
       var iSupplier = colIndex(/^(Sender|Recipient|Afzender|Ontvanger)/i);
       var rows = boxes.map(function (b) { var tr = b.closest('tr'); return { box: b, index: rowIndex(tr), supplier: cellText(tr, iSupplier) }; });
       for (var i = 0; i < rows.length; i++) {
-        bz.step((dl ? 'Downloading ' : 'Sending ') + (i + 1) + ' of ' + rows.length);
-        GM_setValue(KEY_ROW, { supplier: rows[i].supplier, mode: dl ? 'download' : mode === 'side' ? 'side' : 'echo' });
+        bz.step((rp ? 'Reprocessing ' : dl ? 'Downloading ' : 'Sending ') + (i + 1) + ' of ' + rows.length);
+        GM_setValue(KEY_ROW, { supplier: rows[i].supplier, mode: rp ? 'reprocess' : dl ? 'download' : mode === 'side' ? 'side' : 'echo' });
         if (await fetchRowInFrame(rows[i].index)) { sent++; rows[i].box.checked = false; } else failed++;
       }
       GM_deleteValue(KEY_ROW);
       bz.off('');
-      showBar((sent ? '✓ ' : '\u2715 ') + sent + (dl ? ' downloaded' : ' in ECHO') + (failed ? ', ' + failed + ' failed' : ''));
+      showBar((sent ? '✓ ' : '\u2715 ') + sent + (rp ? ' asked to reprocess' : dl ? ' downloaded' : ' in ECHO') + (failed ? ', ' + failed + ' failed' : ''));
     }
     setTimeout(function () { bulkRunning = false; showBar(); }, 5000);
   }
@@ -1023,7 +1087,9 @@
   // redraws them, so keep watching and put our parts back when they are gone.
   var refresh = isTicket ? addTicketButtons : inOrderFrame ? orderTick : (isList ? decorateList : addButton);
   if (inFindTab) { var normal = refresh; refresh = function () { orderTick(); normal(); }; }
-  if (isList && window.top !== window && !inOrderFrame) return;
+  // A reprocess in the hidden frame may end on any portal page: follow it there too.
+  if (inBulkFrame) { var plain = refresh; refresh = function () { reprocTick(); if (!isList) plain(); }; }
+  if (isList && window.top !== window && !inOrderFrame && !inBulkFrame) return;
   new MutationObserver(refresh).observe(document.body, { childList: true, subtree: true });
   refresh();
 
@@ -1034,6 +1100,7 @@
   }
   GM_addValueChangeListener('echoHidden', applyHidden);
   GM_addValueChangeListener('echoHideTicks', applyHidden);
+  GM_addValueChangeListener('echoReprocess', applyHidden);
   // A query set or cleared in ECHO: the BigQuery buttons come or go.
   GM_addValueChangeListener(KEY_BQ, function () {
     if (!GM_getValue(KEY_BQ, '')) Array.prototype.forEach.call(document.querySelectorAll('.echo-bq, #echoBqBtn'), function (b) { b.remove(); });

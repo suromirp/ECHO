@@ -632,6 +632,10 @@ the actual test suite in the same commit as the fix.
 - **Order of the matched document** (`specs/zip.spec.js`,
   `desadv/two-messages.edi` against only its second message): the order
   button carries 9800002, not the first document's 9800001.
+- **Reprocess** (`specs/helper.spec.js`, invented portal pages): no button
+  with the setting off; with it on only the ticked row with an error
+  counts; Cancel on the confirmation posts nothing; Yes gives exactly row,
+  Reprocess, Yes; a different portal question never gets a Yes.
 - **Helper behind** (`specs/helper.spec.js`): `HELPER_LATEST` equals the
   file's `@version`; an older running helper shows the bar and the
   "Update available" pill, "Later" hides it for that version only.

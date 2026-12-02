@@ -554,6 +554,19 @@ part of the work, so the ZIP drop zone takes more than one package.
   matched to bol's (`matchFactsPair`), not from the first in the file:
   that fetched a different order, which ECHO then rightly reported as
   "The added order is a different order".
+- **Reprocess from the list** (helper 3.17): the one place where the
+  helper changes something in Transus, so it is off unless someone
+  switches it on in ECHO's Settings ("Allow Reprocess…", `echoReprocess`).
+  With it on, the send bar in the **Inbox** gets "↻ Reprocess N" for the
+  ticked rows Transus marks with an error; other ticked rows are left
+  alone, 25 at most per run. A click first shows a confirmation that lists
+  each message (type · document number · sender). Then, per message in
+  the hidden frame: the portal's own Reprocess button, and Yes on the
+  portal's own question only when it is the one about receiving the
+  message again; any other question is left unanswered and the message
+  counts as failed. Each step is taken once, nothing is retried. The bar
+  ends with "✓ N asked to reprocess" (Transus needs a few minutes to
+  show the result). Never in the Outbox, never without the confirmation.
 - **A helper that is behind says so**: ECHO knows the newest helper
   (`HELPER_LATEST`, equal to the file's `@version`). When the running
   helper reports an older version, a bar above the tabs says "A new
@@ -775,7 +788,8 @@ errors only in the portal's validation report (a PDF behind "Download
 validation report" on the message page) or behind View process and the
 data source's Test tab. The helper fetches that PDF with the package, only
 for such a message, through the same kind of request as "Download message";
-it clicks nothing else (never View process, Test, Reprocess). A report can
+it clicks nothing else there (never View process or Test; Reprocess only
+as described under "Reprocess from the list" below). A report can
 also be dropped or picked next to an open package. ECHO reads the PDF itself
 (`parseValidationReportPdf`) and lists the errors under the Transus status,
 labelled "Transus validation", in Transus's own words, apart from what bol

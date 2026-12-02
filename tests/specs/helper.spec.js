@@ -94,7 +94,7 @@ test('helper: "To ECHO" on a message page opens the package in the open ECHO tab
   await echo.locator('#zipMore > summary').click();
   await expect(echo.locator('#pkgState')).toHaveText('Active · version 9.9');
   // Its own switches sit inside the helper block, not loose at the bottom.
-  await expect(echo.locator('#pkgHelp #pkgHelpSlot #echoPortalSettings input')).toHaveCount(3);
+  await expect(echo.locator('#pkgHelp #pkgHelpSlot #echoPortalSettings input')).toHaveCount(4);
 
   const portal = await context.newPage();
   await portal.goto(PORTAL + 'MessageDetails.aspx?mid=1');
@@ -373,6 +373,74 @@ test('helper: "To ECHO" on a support ticket sends its message, also when it is i
   await expect(echo.locator('#txNote .pkg-link')).toHaveAttribute('href', PORTAL + 'MessageDetails.aspx?mid=4');
   expect(await ticket.evaluate(() => window.GM_getValue('echoOrderJob', null))).toBeNull();
 });
+
+// Reprocess is a strong action, so it is off unless someone switches it
+// on in ECHO's Settings. Then: only ticked Inbox rows with an error, a
+// confirmation with the list first, and in the hidden frame the portal's
+// own Reprocess button and its own "receive again?" question, once each.
+const REPROC_PAGE = popup => `<!doctype html><html><body><form action="MessageDetails.aspx?mid=1" method="post">
+<input type="hidden" name="__EVENTTARGET" id="__EVENTTARGET"><input type="hidden" name="__EVENTARGUMENT" id="__EVENTARGUMENT">
+<span id="lblTitle">Message 100000001</span>
+<table><tr><td id="cphSubMenu_colMenu"></td><td><a id="cphSubMenu_btnDownloadMessage" href="#">Download message</a>
+<input type="button" id="cphSubMenu_btnReprocessMessage" value="Reprocess" onclick="__doPostBack('ctl00$cphSubMenu$btnReprocessMessage','')"></td></tr></table>
+<div id="cphContent"><input id="cphContent_DataObjectLayer1_fldStatus_txtValue2" value="Delivery error">
+${popup ? `<span id="cphContent_Popup_Question1_lblQuestion">${popup}</span><input type="submit" name="ctl00$cphContent$Popup_Question1$btnYes" value="Yes" id="cphContent_Popup_Question1_btnYes">` : ''}</div></form>
+<script>function __doPostBack(t, a){ document.getElementById('__EVENTTARGET').value = t; document.forms[0].submit(); }</script></body></html>`;
+
+for (const question of ['Are you sure you want to receive this message again?', 'Are you sure you want to delete this message?']) {
+  test(`helper: Reprocess needs the setting, a confirmation and the portal's own question (${/receive/.test(question) ? 'receive again' : 'another question'})`, async ({ context }) => {
+    test.setTimeout(90000);
+    await setup(context);
+    const posts = [];
+    await context.route(PORTAL + '**', route => {
+      const req = route.request();
+      if (req.method() !== 'POST') return route.fallback();
+      const params = new URLSearchParams(req.postData() || ''), target = params.get('__EVENTTARGET');
+      const page = body => route.fulfill({ status: 200, contentType: 'text/html', body });
+      if (params.has('ctl00$cphContent$Popup_Question1$btnYes')) { posts.push('yes'); return page(REPROC_PAGE('')); }
+      if (target === 'ctl00$cphSubMenu$btnReprocessMessage') { posts.push('reprocess'); return page(REPROC_PAGE(question)); }
+      if (target === 'ctl00$cphContent$GridView1') { posts.push('row ' + params.get('__EVENTARGUMENT')); return page(REPROC_PAGE('')); }
+      return route.fallback();
+    });
+    const list = await context.newPage();
+    list.on('framenavigated', f => { if (f !== list.mainFrame()) f.waitForLoadState('domcontentloaded').then(() => f.addScriptTag({ path: HELPER })).catch(() => {}); });
+    await list.goto(PORTAL + 'Inbox.aspx');
+    await withHelper(list);
+    const picks = list.locator('.echo-pick'), btn = list.locator('#echoBulkBar .echo-bulk-reproc');
+    await picks.nth(0).check();
+    await picks.nth(1).check();
+    // Off by default: no Reprocess button at all.
+    await expect(list.locator('#echoBulkBar .echo-bulk-dl')).toBeVisible();
+    await expect(btn).toBeHidden();
+    await list.evaluate(() => window.GM_setValue('echoReprocess', true));
+    // Two ticked, one with an error: only that one counts.
+    await expect(btn).toHaveText('\u21bb Reprocess 1');
+
+    // "Cancel" on the confirmation: nothing is asked of the portal.
+    let asked = '';
+    list.once('dialog', d => { asked = d.message(); d.dismiss(); });
+    await btn.click();
+    expect(asked).toContain('Reprocess 1 message in Transus?');
+    expect(asked).toContain('Despatch advice \u00b7 DES7002 \u00b7 Supplier Bravo');
+    expect(asked).not.toContain('INV7001');
+    await list.waitForTimeout(500);
+    expect(posts).toEqual([]);
+
+    list.once('dialog', d => d.accept());
+    await btn.click();
+    if (/receive/.test(question)) {
+      await expect(list.locator('#echoBulkBar button').first()).toHaveText('\u2713 1 asked to reprocess', { timeout: 20000 });
+      expect(posts).toEqual(['row 1', 'reprocess', 'yes']);
+      await expect(picks.nth(1)).not.toBeChecked();
+    } else {
+      // Not the question about receiving again: Yes is never clicked.
+      await expect(list.locator('#echoBulkBar button').first()).toHaveText('\u2715 0 asked to reprocess, 1 failed', { timeout: 20000 });
+      expect(posts).toEqual(['row 1', 'reprocess']);
+    }
+    // The message without an error stays ticked and untouched.
+    await expect(picks.nth(0)).toBeChecked();
+  });
+}
 
 // ECHO knows the newest helper and says so when the running one is older:
 // Tampermonkey only looks for updates about once a day.
