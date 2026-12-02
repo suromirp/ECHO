@@ -582,8 +582,13 @@ Files are decoded from their raw bytes (`decodeFileBytes`), never with
 
 Transus added two optional RFF qualifiers under each LIN to bol's DESADV
 data sources: `RFF+DDR` (EUDR due diligence reference number) and
-`RFF+DDV` (due diligence verification number). Known so far only from
-Transus's announcement with a made-up example, not from a real message.
+`RFF+DDV` (due diligence verification number). bol's own EUDR supplier
+manual (October 2026, on leveranciers.bol.com) confirms it: in the DESADV
+"at item level using RFF segments", only for EUDR-relevant items, only
+from a supplier that is the upstream operator (the first to place the
+product on the EU market), with each delivery. Suppliers on the Supply
+Chain Portal fill in the same two numbers per shipment line there. Not
+yet seen in a real message.
 ECHO reads them per line from EDIFACT only (`eudrRefs`), shows them as a
 Good to know note in both modes (`checkEudrRefs`), and in Compare lists
 values the supplier sends that bol's EDIFACT output doesn't carry on any
