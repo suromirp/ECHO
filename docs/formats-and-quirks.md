@@ -73,7 +73,7 @@ Always the "bol output" side for INVOIC. Confirmed traps:
   already did for a genuinely missing value — only overriding when the
   line sum is non-zero, so a real zero total is never clobbered.
 
-## Five distinct supplier-side XML dialects beyond bol's UBL and EDIFACT
+## Six distinct supplier-side XML dialects beyond bol's UBL and EDIFACT
 
 Always check root structure and distinctive fields before assuming a
 schema — a root element literally named `<Invoice>` does not mean it's
@@ -338,6 +338,39 @@ composite holds `e01_0065`, which no other dialect has.
   the message-level ALCs. That counts as a match now (rule 7).
 - The `UNB` carried the test indicator (`0035` = 1) and Transus still
   processed it.
+
+### 6. Supplier ERP export (`<DOCUMENTS>`, INVOIC)
+
+One real supplier sends its own ERP export as XML: root `<DOCUMENTS>`
+with `<DOCUMENT-VERSION>` and `<DECIMAL-SEPARATOR>`, then one
+`<DOCUMENT TYPE="IN" DESCRIPTION="Invoice">` per invoice. Tags are upper
+case with hyphens (`INVOICE-NR`, `SUB-TOTAL-AMOUNT`, `VAT-AMOUNT`,
+`GRANT-TOTAL-AMOUNT`). Orders are `<SUB-DOCUMENT>` blocks, each with its
+own lines as `<PARTS><PART>`.
+
+ECHO used to stop at "Couldn't read an invoice from the supplier file":
+nothing in it matched an invoice dialect. Checked field by field against
+bol's UBL for the same invoice (all amounts agreed):
+
+- `CUSTOMER-REF` (per `SUB-DOCUMENT`) is bol's line `OrderLineReference`;
+  `ERP-ORDER-NR` is the supplier's own order (bol's `SalesOrderID`, which
+  ECHO does not read).
+- `DISPATCHNOTE` is bol's line despatch document reference, not
+  `PACKING-LIST-NR`.
+- `EAN` is bol's `SellersItemIdentification`; `CUSTOMER-SKU` its
+  `BuyersItemIdentification`; `SKU` the supplier's article code.
+- `QTY-DELIVERED` is the invoiced quantity; `PRICE` is per `PRICE-UNIT`.
+- No header delivery date: the lines' `EXPECTED-DELIVERY-DATE` is bol's
+  `ActualDeliveryDate`, used when every line has the same one.
+- Parties from `ONETRAIL`: `SELLER-EAN`, `TRADING-PARTNER-EAN` (buyer),
+  `BILL-TO-EAN`, `SHIP-TO-EAN`.
+- No separate taxable base: `SUB-TOTAL-AMOUNT` serves as both.
+- Only `INVOICE-TYPE` `NOR` seen: credit notes fall back to the sign of
+  the total, like the other non-EDIFACT dialects.
+
+Detection needs all three: the `<DOCUMENTS>` root, `<DOCUMENT-VERSION>`
+and a `<DOCUMENT … TYPE="IN">`. Other `TYPE` values have not been seen
+and stay unrecognised.
 
 ## A flat quoted-CSV dialect, neither XML nor EDIFACT segment syntax
 

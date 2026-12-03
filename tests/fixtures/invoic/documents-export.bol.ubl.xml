@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<nl-inv:Invoice xmlns:nl-inv="http://www.nltaxonomie.nl/ubl/2.0/NL/1.0/xsd/maindoc/UBL-NL-Invoice" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">
+   <cbc:UBLVersionID>2.0</cbc:UBLVersionID>
+   <cbc:ID>INV8801</cbc:ID>
+   <cbc:IssueDate>2026-03-11</cbc:IssueDate>
+   <cbc:InvoiceTypeCode>1</cbc:InvoiceTypeCode>
+   <cac:OrderReference><cbc:SalesOrderID>SO8801</cbc:SalesOrderID></cac:OrderReference>
+   <cac:AccountingSupplierParty><cac:Party><cac:PartyIdentification><cbc:ID schemeAgencyName="GS1">8700000000017</cbc:ID></cac:PartyIdentification><cac:PartyName><cbc:Name>Supplier Alfa</cbc:Name></cac:PartyName></cac:Party></cac:AccountingSupplierParty>
+   <cac:AccountingCustomerParty><cac:Party><cac:PartyIdentification><cbc:ID schemeAgencyName="GS1">8712423020597</cbc:ID></cac:PartyIdentification><cac:PartyName><cbc:Name>Bol.com BV</cbc:Name></cac:PartyName></cac:Party></cac:AccountingCustomerParty>
+   <cac:AccountingDeliveryParty><cac:Party><cac:PartyIdentification><cbc:ID schemeAgencyName="GS1">8712423008878</cbc:ID></cac:PartyIdentification></cac:Party></cac:AccountingDeliveryParty>
+   <cac:Delivery><cbc:ActualDeliveryDate>12-03-2026</cbc:ActualDeliveryDate></cac:Delivery>
+   <cbc:DocumentCurrencyCode>EUR</cbc:DocumentCurrencyCode>
+   <cac:TaxTotal>
+      <cbc:TaxAmount currencyID="EUR">48.30</cbc:TaxAmount>
+      <cac:TaxSubtotal><cbc:TaxableAmount currencyID="EUR">230</cbc:TaxableAmount><cbc:TaxAmount currencyID="EUR">48.30</cbc:TaxAmount><cbc:Percent>21</cbc:Percent></cac:TaxSubtotal>
+   </cac:TaxTotal>
+   <cac:LegalMonetaryTotal>
+      <cbc:LineExtensionAmount currencyID="EUR">230</cbc:LineExtensionAmount>
+      <cbc:TaxExclusiveAmount currencyID="EUR">230</cbc:TaxExclusiveAmount>
+      <cbc:PayableAmount currencyID="EUR">278.30</cbc:PayableAmount>
+   </cac:LegalMonetaryTotal>
+   <cac:InvoiceLine>
+      <cbc:ID>1</cbc:ID>
+      <cbc:InvoicedQuantity unitCode="C62">10</cbc:InvoicedQuantity>
+      <cbc:LineExtensionAmount currencyID="EUR">80</cbc:LineExtensionAmount>
+      <cac:OrderLineReference><cac:OrderReference><cbc:ID>4500088</cbc:ID></cac:OrderReference></cac:OrderLineReference>
+      <cac:DocumentReference><cbc:ID>DN8801</cbc:ID><cbc:DocumentType>DespatchDocumentReference nummer</cbc:DocumentType></cac:DocumentReference>
+      <cac:TaxTotal><cac:TaxSubtotal><cbc:TaxableAmount currencyID="EUR">80</cbc:TaxableAmount><cbc:Percent>21</cbc:Percent></cac:TaxSubtotal></cac:TaxTotal>
+      <cac:Item><cbc:Description>TEST CABLE 1M</cbc:Description><cac:SellersItemIdentification><cbc:ID>8700000000109</cbc:ID></cac:SellersItemIdentification></cac:Item>
+      <cac:Price><cbc:PriceAmount currencyID="EUR">8.00</cbc:PriceAmount><cbc:BaseQuantity unitCode="C62">1</cbc:BaseQuantity></cac:Price>
+   </cac:InvoiceLine>
+   <cac:InvoiceLine>
+      <cbc:ID>2</cbc:ID>
+      <cbc:InvoicedQuantity unitCode="C62">5</cbc:InvoicedQuantity>
+      <cbc:LineExtensionAmount currencyID="EUR">150</cbc:LineExtensionAmount>
+      <cac:OrderLineReference><cac:OrderReference><cbc:ID>4500088</cbc:ID></cac:OrderReference></cac:OrderLineReference>
+      <cac:DocumentReference><cbc:ID>DN8801</cbc:ID><cbc:DocumentType>DespatchDocumentReference nummer</cbc:DocumentType></cac:DocumentReference>
+      <cac:TaxTotal><cac:TaxSubtotal><cbc:TaxableAmount currencyID="EUR">150</cbc:TaxableAmount><cbc:Percent>21</cbc:Percent></cac:TaxSubtotal></cac:TaxTotal>
+      <cac:Item><cbc:Description>TEST ADAPTER</cbc:Description><cac:SellersItemIdentification><cbc:ID>8700000000208</cbc:ID></cac:SellersItemIdentification></cac:Item>
+      <cac:Price><cbc:PriceAmount currencyID="EUR">30.00</cbc:PriceAmount><cbc:BaseQuantity unitCode="C62">1</cbc:BaseQuantity></cac:Price>
+   </cac:InvoiceLine>
+</nl-inv:Invoice>

@@ -534,6 +534,11 @@ actual test fixtures, don't just keep this list as prose:
   with `invoic/csv-invoice.bol.ubl.xml`): read in Compare and Quick check,
   totals with the `TOT` allowance match bol, and the brand that bol carries
   as packing reference shows as a Packing reference difference.
+- **ERP-export invoice** (`specs/invoic.spec.js`,
+  `invoic/documents-export.sup.xml` with
+  `invoic/documents-export.bol.ubl.xml`): the `<DOCUMENTS>` dialect is read
+  in Compare and Quick check, lines match on EAN, order per line matches,
+  no transformation differences.
 - **Invoice against the order** (`specs/against-order.spec.js`,
   `orders/for-invoice.edi` with `invoic/against-order.sup.edi`): net price
   differs from the order, invoiced more than ordered, invoiced EAN not in

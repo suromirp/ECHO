@@ -6005,6 +6005,77 @@ function valOf(el,path){const n=deepFirst(el,path);const t=textOf(n);return t===
    (Quantity × NetPrice reconciles exactly with AmountDC, no basis-quantity
    wrinkle like the TRANSUSXML dialect above), and AmountDC/VATAmountDC sum
    exactly to InvoiceNetLineAmount/InvoiceVATAmountFC. */
+/* A supplier's own ERP export: root <DOCUMENTS> with <DOCUMENT-VERSION>,
+   one <DOCUMENT TYPE="IN" DESCRIPTION="Invoice"> per invoice, upper-case
+   hyphenated tags (INVOICE-NR, GRANT-TOTAL-AMOUNT), orders as
+   <SUB-DOCUMENT> blocks with their lines as <PARTS><PART>. Seen from one
+   real supplier; only TYPE="IN" is read, any other document type stays
+   unrecognised. Checked against bol's UBL for the same invoice:
+   CUSTOMER-REF is bol's line order reference, DISPATCHNOTE its despatch
+   document reference, EAN its SellersItemIdentification and
+   EXPECTED-DELIVERY-DATE its ActualDeliveryDate. */
+function looksLikeDocumentsXml(raw){
+  const head=raw.slice(0,3000);
+  return /<DOCUMENTS[\s>]/.test(head)&&/<DOCUMENT-VERSION[\s>]/.test(head)&&/<DOCUMENT\s[^>]*TYPE="IN"/.test(head);
+}
+function parseInvoicDocumentsXml(raw){
+  let doc;
+  try{doc=new DOMParser().parseFromString(raw,'application/xml');}catch(e){return [];}
+  if(!doc||doc.querySelector('parsererror'))return [];
+  const root=doc.documentElement;
+  if(!root||localName(root)!=='DOCUMENTS')return [];
+  const txt=(el,name)=>{const c=el&&childByName(el,name);const t=c?textOf(c):null;return t||null;};
+  // The file names its own decimal separator; num() already reads a comma.
+  const sep=txt(root,'DECIMAL-SEPARATOR');
+  const n=v=>(v!==null&&sep===','?num(String(v).replace(/\./g,'')):num(v));
+  return [...root.children].filter(c=>localName(c)==='DOCUMENT'&&c.getAttribute('TYPE')==='IN').map(d=>{
+    const g=name=>txt(d,name);
+    const inv=emptyInvoice('Supplier ERP export (DOCUMENTS)');
+    const total=n(g('GRANT-TOTAL-AMOUNT'));
+    // Only "NOR" seen so far: no confirmed credit-note value, so the sign of
+    // the total decides, as for the other non-EDIFACT dialects.
+    inv.docType=(total!==null&&total<0)?'credit':'invoice';
+    inv.number=g('INVOICE-NR');
+    inv.date=normDate(g('INVOICE-DATE'));
+    inv.currency=g('CURRENCY');
+    const despatchNo=g('DISPATCHNOTE');if(despatchNo)inv.headerDespatchNotes.push(despatchNo);
+    const sender=childByName(d,'DOCUMENT-SENDER');
+    const subs=[...d.children].filter(c=>localName(c)==='SUB-DOCUMENT');
+    const ot=subs.map(sd=>childByName(sd,'ONETRAIL')).find(Boolean);
+    inv.parties.SU={gln:txt(ot,'SELLER-EAN'),name:txt(sender,'COMPANY'),vat:null};
+    inv.parties.BY={gln:txt(ot,'TRADING-PARTNER-EAN'),name:g('CUSTOMER-NAME'),vat:g('CUSTOMER-VAT-NR')};
+    if(txt(ot,'BILL-TO-EAN'))inv.parties.IV={gln:txt(ot,'BILL-TO-EAN'),name:null,vat:null};
+    if(txt(ot,'SHIP-TO-EAN'))inv.parties.DP={gln:txt(ot,'SHIP-TO-EAN'),name:null,vat:null};
+    const delDates=[];
+    subs.forEach(sd=>{
+      const orderNo=txt(sd,'CUSTOMER-REF');
+      const parts=childByName(sd,'PARTS');
+      (parts?[...parts.children].filter(c=>localName(c)==='PART'):[]).forEach((pt,i)=>{
+        const pg=name=>txt(pt,name);
+        const unit=n(pg('PRICE-UNIT'))||1,price=n(pg('PRICE'));
+        const dd=normDate(pg('EXPECTED-DELIVERY-DATE'));if(dd)uniqPush(delDates,dd);
+        inv.lines.push({lineNo:pg('ORIGINAL-POS')||String(inv.lines.length+1),...invoiceGtin(pg('EAN')),
+          art:pg('SKU')||pg('ERP-PART-ID'),desc:pg('DESCRIPTION'),
+          qty:n(pg('QTY-DELIVERED'))??n(pg('QTY-ORDERED')),
+          netPrice:price!==null?Math.round(price/unit*100000)/100000:null,grossPrice:null,
+          lineAmount:n(pg('LINE-TOTAL')),vatPct:n(pg('TAX-PERCENTAGE')),
+          orders:[],despatch:[],charges:[],dtm:{},explicitOrders:orderNo?[orderNo]:[],explicitDespatch:[]});
+        const vp=n(pg('TAX-PERCENTAGE'));if(vp!==null)uniqPush(inv.taxRates,vp);
+      });
+    });
+    // No header delivery date; the lines' one, when they all agree.
+    if(delDates.length===1)inv.deliveryDate=delDates[0];
+    inv.totals.payable=total;
+    inv.totals.lineTotal=n(g('SUB-TOTAL-AMOUNT'));
+    inv.totals.taxable=inv.totals.lineTotal; // no separate taxable base in this export
+    inv.totals.tax=n(g('VAT-AMOUNT'));
+    const vat=n(g('VAT-PERCENTAGE'));if(vat!==null)uniqPush(inv.taxRates,vat);
+    // Each order block's CUSTOMER-REF is that block's lines' order; the
+    // despatch note is the document's, passed down to every line.
+    finalizeInvoiceRefs(inv);
+    return inv;
+  });
+}
 function looksLikeExactOnlineXml(raw){
   const head=raw.slice(0,3000);
   return /<Invoice\s+type="object"/i.test(head)&&/<SalesInvoiceLines>|<SupplierTID>|<StarterSalesInvoiceStatus/i.test(head);
@@ -6479,6 +6550,9 @@ function detectMsgType(raw){
     // in this dialect); with <MessageFormat> an invoice used to fall through
     // to the bare DespatchAdviceNumber check below and be read as a DESADV.
     if(TRANSUSXML_LABEL.test(head)&&/<InvoiceNumber[\s>]|<InvoiceTotals[\s>]/i.test(head))return 'INVOIC';
+    // A supplier ERP export (<DOCUMENTS>, <DOCUMENT TYPE="IN">): its own
+    // signal, before the loose ORDRSP/DESADV tag tests.
+    if(looksLikeDocumentsXml(head))return 'INVOIC';
     // Check the most specific, unambiguous fields first. Some suppliers'
     // ORDRSP-flavoured Transus XML uses <Article> as its line element — the
     // same tag DESADV uses for despatch lines — and even includes a
@@ -7115,6 +7189,10 @@ function parseInvoicesInner(raw){
     }
     if(looksLikeExactOnlineXml(raw)){
       const r=parseInvoicExactOnlineXml(raw);
+      if(r.length)return r;
+    }
+    if(looksLikeDocumentsXml(raw)){
+      const r=parseInvoicDocumentsXml(raw);
       if(r.length)return r;
     }
     if(looksLikeBolUbl(raw)){

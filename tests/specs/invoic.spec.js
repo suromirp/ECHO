@@ -1218,3 +1218,26 @@ test('a quoted CSV invoice is read in Compare and Quick check', async ({ page })
   await expect(ov).toContainText('Quoted CSV');
   await expect(ov.locator('.quick-summary')).toBeVisible();
 });
+
+// A supplier's own ERP export (<DOCUMENTS>, <DOCUMENT TYPE="IN">, upper-case
+// hyphenated tags, lines as <PARTS><PART>). Real case behind it: ECHO stopped
+// at "Couldn't read an invoice from the supplier file". Synthetic fixture with
+// the same build-up; every field lines up with bol's UBL.
+test('a DOCUMENTS ERP-export invoice is read in Compare and Quick check', async ({ page }) => {
+  await openApp(page);
+  await runCompareFixtures(page, path.join(FIX, 'documents-export.sup.xml'), path.join(FIX, 'documents-export.bol.ubl.xml'));
+  await expect(page.locator('#compareStatus')).toContainText('INVOIC comparison ready');
+  const res = page.locator('#invoiceResults');
+  await expect(res).toContainText('Supplier ERP export (DOCUMENTS)');
+  await expect(res).toContainText('2/2');
+  await expect(res).toContainText('Order: 4500088 · line level → 4500088 · line level');
+  const buckets = await invoiceFindingsByCategory(page);
+  expect(buckets.diff).toEqual([]);
+
+  await openApp(page);
+  await runQuickFixture(page, path.join(FIX, 'documents-export.sup.xml'));
+  const ov = page.locator('#quickOverview');
+  await expect(ov).toContainText('INV8801');
+  await expect(ov).toContainText('Supplier ERP export (DOCUMENTS)');
+  await expect(ov.locator('.quick-summary')).toBeVisible();
+});
