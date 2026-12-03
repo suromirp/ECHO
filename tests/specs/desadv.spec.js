@@ -1582,3 +1582,24 @@ test('an EAN with an unusual number of digits is a message check in both modes',
   const b = await findingsByCategory(page);
   expect(b.message.filter(t => t.includes('EAN with an unusual number of digits'))).toHaveLength(1);
 });
+
+// A real test DESADV had a bare "PAC'" on each pallet and "test bol EDI" as
+// packing reference: Transus dropped both SSCCs, merged the pallets, and
+// refused the space. One EAN split over two pallets is not a repeat.
+test('an empty PAC, a space in the packing reference and an EAN split over pallets', async ({ page }) => {
+  await openApp(page);
+  await runCompareFixtures(page, path.join(FIX, 'empty-pac.sup.edi'), path.join(FIX, 'empty-pac.bol.edi'));
+  const b = await findingsByCategory(page);
+  const msg = b.message.join('\n');
+  expect(msg).toContain('SSCC present but an empty PAC segment on 2 pallet groups');
+  expect(msg).toContain('Packing reference contains a space');
+  // Only bol's output repeats it: Transus merged the two pallets into one.
+  await expect(page.locator('#results')).not.toContainText(/Supplier[^—]*— 1 EAN appears a different number of times/);
+
+  await openApp(page);
+  await runQuickFixture(page, path.join(FIX, 'empty-pac.sup.edi'));
+  const ov = page.locator('#quickOverview');
+  await expect(ov).toContainText('SSCC present but an empty PAC segment');
+  await expect(ov).toContainText('Packing reference contains a space');
+  await expect(ov).not.toContainText('a different number of times');
+});

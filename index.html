@@ -1834,7 +1834,7 @@ function parseFactsEdifact(raw){
     else if(tag==='CPS'){
       push();cur=null;
       if(currentCps)f.pallets.push(currentCps);
-      currentCps={cps:el[1]||'',parentCps:el[2]||null,palletGtin:null,sscc:null,items:[],weight:null,hasPac:false,pacs:[]};
+      currentCps={cps:el[1]||'',parentCps:el[2]||null,palletGtin:null,sscc:null,items:[],weight:null,hasPac:false,pacFilled:false,pacs:[]};
     }
     else if(tag==='PAC'&&currentCps&&!cur){
       // Mere presence (regardless of content) marks this CPS as declaring
@@ -1845,6 +1845,10 @@ function parseFactsEdifact(raw){
       // pallet missing its SSCC" just because pallets happen to be nested
       // under it).
       currentCps.hasPac=true;
+      // A bare "PAC'" (no number, no type) on a real test DESADV: Transus
+      // dropped both SSCCs and merged the pallets, exactly as with no PAC
+      // at all. So for the SSCC check only a PAC with content counts.
+      if(el.slice(1).some(x=>String(x||'').replace(/[:\s]/g,'')))currentCps.pacFilled=true;
       // PAC+2++201: number of packages (element 1) and package type
       // (element 3). Kept per CPS for the consignment-level pallet count
       // (checkConsignmentPalletCount).
@@ -3679,8 +3683,13 @@ function checkPalletStructure(facts,label,add,jumpCall,opts){
 // not a mapping question, so a Message check.
 function checkPackingReferenceLength(facts,label,add,jumpCall){
   const ref=facts.billOfLadingRef;
-  if(!ref||ref.length<=15)return;
+  if(!ref)return;
   const jump=jumpCall?` onclick="${jumpCall(ref)}"`:'';
+  // A real test DESADV with RFF+BM "test bol EDI" got the delivery error
+  // "Packing List Reference must not contain whitespace". Same side, same
+  // kind of limit as the length, so the same place and both modes.
+  if(/\s/.test(ref))add('err',fkey('packref-space')+`${label} — <strong>Packing reference contains a space</strong> <span class="seg">(RFF+BM)</span>: <span class="clickable-val"${jump}>${esc(ref)}</span>`+moreInfo(`bol's delivery pipeline refuses a packing reference with a space in it (its error: "Packing List Reference must not contain whitespace"); the whole despatch advice stops.`),'message');
+  if(ref.length<=15)return;
   add('err',fkey('packref-length')+`${label} — <strong>Packing reference too long</strong> <span class="seg">(RFF+BM)</span>: <span class="clickable-val"${jump}>${esc(ref)}</span> (${ref.length} characters, max 15)`+moreInfo(`RFF+BM over 15 characters is rejected by bol's delivery pipeline (its error calls it "Packing List Reference"); a message like this fails to deliver entirely.`),'message');
 }
 
@@ -4052,10 +4061,13 @@ function checkNoExpectedDelivery(facts,label,add){
    length finding). opts.effects: effect lines from Compare (not in bol's
    output). The SSCC-length observation on these values is folded in here;
    the returned set tells the caller which SSCCs checkSsccLength can skip. */
+/* PAC that can carry the pallet: present and not empty. Parsers without
+   a PAC concept (XML, CSV) set hasPac and no pacFilled. */
+function pacUsable(p){return !!p.hasPac&&p.pacFilled!==false;}
 function checkMissingPacWithSscc(facts,label,add,jumpCall,opts){
   const covered=new Set();
   if(!facts.pallets||!facts.pallets.length)return covered;
-  const affected=[...new Map(facts.pallets.filter(p=>p.sscc&&!p.hasPac).map(p=>[p.sscc,p])).values()];
+  const affected=[...new Map(facts.pallets.filter(p=>p.sscc&&!pacUsable(p)).map(p=>[p.sscc,p])).values()];
   if(!affected.length)return covered;
   const n=affected.length;
   const tags=affected.map(p=>{
@@ -4074,7 +4086,9 @@ function checkMissingPacWithSscc(facts,label,add,jumpCall,opts){
     lenInfo=` ${SSCC_LENGTH_INFO}`;
   }
   const effHtml=effects.length?`<div class="f-effects">${effects.map(e=>`<div>↳ ${e}</div>`).join('')}</div>`:'';
-  add('err',fkey('pac-missing')+`${label} — <strong>SSCC present but no PAC segment</strong> on ${n} pallet group${n===1?'':'s'}. <ul class="wc-affected" style="margin-top:7px;">${tags}</ul>`+effHtml+moreInfo(`Confirmed by Transus support: without PAC, the SSCC (and the packaging structure around it) doesn't reach bol at all, even though it's in the supplier's own message.${lenInfo}`),'message');
+  const emptyN=affected.filter(p=>p.hasPac).length;
+  const what=emptyN===n?'an empty PAC segment':emptyN?'no PAC segment, or an empty one,':'no PAC segment';
+  add('err',fkey('pac-missing')+`${label} — <strong>SSCC present but ${what}</strong> on ${n} pallet group${n===1?'':'s'}.${emptyN?` An empty <span class="seg">PAC'</span> has no number of packages and no package type (e.g. <span class="seg">PAC+1++201'</span>).`:''} <ul class="wc-affected" style="margin-top:7px;">${tags}</ul>`+effHtml+moreInfo(`Confirmed by Transus support: without PAC, the SSCC (and the packaging structure around it) doesn't reach bol at all, even though it's in the supplier's own message.${emptyN?' A real test DESADV with an empty PAC\' lost its SSCCs the same way.':''}${lenInfo}`),'message');
   return covered;
 }
 
@@ -4495,7 +4509,7 @@ function ssccFindingFlags(facts){
   gs1CheckDigitIssues([],(facts.pallets||[]).map(p=>p.sscc)).forEach(b=>add(b.code,"check digit doesn't match"));
   (facts.pallets||[]).forEach(p=>{
     if(!p.sscc)return;
-    if(!p.hasPac)add(p.sscc,'no PAC');
+    if(!pacUsable(p))add(p.sscc,p.hasPac?'empty PAC':'no PAC');
     if(p.sscc.length!==18)add(p.sscc,'not 18 characters');
     if((p.items||[]).some(it=>it.__line&&it.__line.gtinZeroed))add(p.sscc,'EAN zeroed');
   });
@@ -4791,6 +4805,11 @@ function wcConfigOrdrspDesadv(type){
       rowLabel:l=>{const o=[...(l.orders||[])].sort().join(', ');return l.gtin+(o?` · order ${o}`:'');},rowJump}
   };
   if(type==='DESADV'){
+    // The same EAN for the same order on two pallets is a split, not a
+    // repeat (real test DESADV: 50 on one pallet, 50 on the next). So on a
+    // DESADV the pallet is part of the key too.
+    const base=cfg.repeatKey.get,pal=l=>l.__cpsRef?(l.__cpsRef.sscc||'CPS '+l.__cpsRef.cps):'';
+    cfg.repeatKey={...cfg.repeatKey,note:'(counted per order and pallet)',get:l=>{const k=base(l);return k===undefined?k:k+'|'+pal(l);}};
     cfg.presence.push({label:'Date',get:l=>(l.dtm&&Object.keys(l.dtm).length)?Object.values(l.dtm)[0]:undefined,rowLabel,rowJump});
   }
   if(type==='ORDRSP'){
@@ -5208,7 +5227,7 @@ function compare(bol,sup){
   // output has no SSCC at all, that too — those are effects of one cause:
   // shown as sub-lines of the PAC finding, not as findings of their own
   // (real DESADV: the same 9 SSCCs used to appear in 3 findings).
-  const pacLessSup=new Set((sup.pallets||[]).filter(p=>p.sscc&&!p.hasPac).map(p=>p.sscc));
+  const pacLessSup=new Set((sup.pallets||[]).filter(p=>p.sscc&&!pacUsable(p)).map(p=>p.sscc));
   const pacExplainsOnlySup=type==='DESADV'&&ssccResult.onlySup.length>0&&ssccResult.onlySup.every(s=>pacLessSup.has(s));
   const pacExplainsBolNone=type==='DESADV'&&!bol.ssccs.length&&bol.lines.length>0&&sup.ssccs.length>0&&sup.ssccs.every(s=>pacLessSup.has(s));
   const pacEffects=[];
@@ -8080,6 +8099,13 @@ const ERROR_CATALOGUE=[
     where:'The packing reference: <span class="seg">RFF+BM</span> (XML: PackingSlipNumber).',
     keys:['packref-length'],
     elsewhere:"check the packing reference in the source system. This message's packing reference is 15 characters or fewer, so the error may be about another message."},
+  {id:'packref-space',label:'Packing List Reference must not contain whitespace',
+    match:[/packing ?(?:list|slip) ?reference must not contain (?:white ?space|spaces?)/],
+    types:['DESADV'],
+    meaning:'bol accepts a packing reference without spaces only; one with a space stops the whole despatch advice.',
+    where:'The packing reference: <span class="seg">RFF+BM</span> (XML: PackingSlipNumber).',
+    keys:['packref-space'],
+    elsewhere:"check the packing reference in the source system. This message's packing reference has no space, so the error may be about another message."},
   {id:'doc-number-used',label:'Document number has been used before',
     match:[/document number:? (?:\S+ ){0,3}(?:has been |was )?used before/],
     types:['ORDRSP'],

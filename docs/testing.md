@@ -551,6 +551,11 @@ actual test fixtures, don't just keep this list as prose:
   `zip/Message_ID_100000004.zip`): a package whose file has Windows line
   endings keeps its Transus status and validation block. The Quick check
   box turns CR LF into LF, so the package check compares without them.
+- **Empty PAC** (`specs/desadv.spec.js`, `desadv/empty-pac.sup.edi` with
+  `desadv/empty-pac.bol.edi`): a bare `PAC'` with an SSCC is the
+  `pac-missing` finding ("an empty PAC segment"), a space in RFF+BM is
+  `packref-space`, both modes; an EAN split over two pallets is not a
+  repeat on the supplier side.
 - **ERP-export invoice** (`specs/invoic.spec.js`,
   `invoic/documents-export.sup.xml` with
   `invoic/documents-export.bol.ubl.xml`): the `<DOCUMENTS>` dialect is read

@@ -1463,6 +1463,17 @@ never as invalid.
   supplier's own value, not a mapping question, so kept as a Message check
   (`cat:'message'`), never sent to Transus — same parity treatment (both
   Quick check and per-side in Compare) as every other check in this list.
+- **An empty `PAC'` counts as no PAC** (real test DESADV, supplier side):
+  each pallet had `CPS+n'PAC'PCI+33E'GIN+BJ+…'`. Transus dropped both
+  SSCCs and put every line under one `CPS+1` without SSCC, exactly as with
+  no PAC at all. `hasPac` still marks the CPS as a packaging unit (for the
+  grouping-root logic); `pacUsable` (present and not empty) decides the
+  `pac-missing` finding, which then says "an empty PAC segment". The same
+  message had RFF+BM `test bol EDI`: Transus answered "Packing List
+  Reference must not contain whitespace", now its own Message check
+  (`packref-space`, next to `packref-length`). An EAN for the same order on
+  two pallets (50 + 50) is a split, not a repeat: the DESADV "appears a
+  different number of times" pattern counts per order and pallet.
 - **A CPS group with an SSCC (`GIN+BJ`) but no `PAC` segment loses more than
   just the SSCC** — Transus support's own ticket reply confirmed the
   mechanism: without `PAC`, the whole packaging unit isn't recognized, so

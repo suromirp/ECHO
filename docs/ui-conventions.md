@@ -252,6 +252,7 @@ Current entries and keys:
 | Ean not known | `ean-zeroed`, `ean-zeroed-in-output`, `ean-check-digit`, `item-one-side`, `blank-lin`, `no-identifier` |
 | Unit price is unknown | `price-none`, `price-partial`, `price-some-lines`, `price-line-total`, `price-missing-side`, `price-shift`, `dtm-duplicate` |
 | Packing List Reference must not exceed 15 characters | `packref-length` |
+| Packing List Reference must not contain whitespace | `packref-space` |
 | Duplicate reference (packing slip already received) | `packref-near-match` |
 | Couldn't parse XML content | `illegal-char`, `illegal-char-file`, `xml-concatenated`, `xml-unreadable`, `xml-leading-text`, `tax-no-rate` |
 | VAT percentage/amount is missing | `tax-no-rate`, `tax-rate-position`, `vat-diff` |
