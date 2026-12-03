@@ -580,6 +580,8 @@
   .party .line .k{color:var(--text-faint);}
   .sec-h{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-dim);font-weight:700;margin:16px 0 8px;}
   table.inv{width:100%;border-collapse:collapse;font-size:12.5px;}
+  table.inv-list th.num{text-align:right;}
+  table.inv-list tbody tr:hover{background:var(--panel-2,rgba(127,127,127,.08));}
   table.inv th,table.inv td{text-align:left;padding:6px 9px;border-bottom:1px solid var(--border);white-space:nowrap;}
   table.inv th{font-size:10px;text-transform:uppercase;letter-spacing:.03em;color:var(--text-faint);font-weight:700;}
   table.inv td.num{text-align:right;font-family:var(--mono);}
@@ -1471,6 +1473,26 @@ function quickShowFactsDoc(i){
   document.getElementById('quickOverview').innerHTML=quickFactsPanelHtml(i);
   errPickRender('quick'); // the related findings are this message's now
 }
+/* A file with several invoices (a real one held 23) used to show them as
+   a long stack of full overviews: nothing said which one needed a look.
+   One table first, one row per invoice with its own Quick check result;
+   a row opens that invoice below. The per-invoice level is read from the
+   summary its own overview already made, so the two always agree. */
+function invoiceListHtml(invs,bodies){
+  const lv=b=>(/verdict quick-summary (\w+)/.exec(b)||[])[1]||'ok';
+  const what=b=>{const m=/<strong>(\d+ things?) to look at<\/strong>/.exec(b);return m?m[1]+' to look at':'Nothing unusual';};
+  const levels=bodies.map(lv),acting=levels.filter(l=>l==='err'||l==='warn').length;
+  const cur=invs[0].currency||'EUR',sameCur=invs.every(v=>(v.currency||'EUR')===cur);
+  const tot=sameCur&&invs.every(v=>v.totals&&v.totals.payable!=null)?invs.reduce((t,v)=>t+v.totals.payable,0):null;
+  const rows=invs.map((inv,i)=>`<tr class="inv-row" onclick="openInvDet(${i})" style="cursor:pointer"><td>${F_ICON[levels[i]]||''}</td><td>${esc(inv.number||('#'+(i+1)))}${inv.docType==='credit'?' <span class="dim">credit note</span>':''}</td><td>${esc(showDate(inv.date)||'')}</td><td>${esc((inv.orders||[]).join(', '))}</td><td class="num">${inv.lines.length}</td><td class="num">${inv.totals&&inv.totals.payable!=null?esc(fmtAmt(inv.totals.payable,inv.currency||'EUR')):''}</td><td>${what(bodies[i])}</td></tr>`).join('');
+  return `<div class="panel"><h2>${invs.length} invoices in this file</h2>
+    <div class="verdict quick-summary ${acting?'warn':'ok'}"><div class="icon">${F_ICON[acting?'warn':'ok']}</div><div><div class="vwhere">${acting?`<strong>${acting} of ${invs.length} invoices</strong> have something to look at.`:`<strong>Nothing unusual found</strong> in any of the ${invs.length} invoices.`}${tot!=null?` Payable in total: ${esc(fmtAmt(tot,cur))}.`:''}</div><div class="vnote">Click an invoice to see it in full.</div></div></div>
+    <div class="inv-scroll"><table class="inv inv-list"><thead><tr><th></th><th>Invoice</th><th>Date</th><th>Order</th><th class="num">Lines</th><th class="num">Payable</th><th>Quick check</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
+}
+function openInvDet(i){
+  const d=document.getElementById('invDet'+i);if(!d)return;
+  d.open=true;d.scrollIntoView({behavior:'smooth',block:'start'});
+}
 function quickFormat(){
   const raw=document.getElementById('quickInput').value;
   if(!raw.trim()){quickSetStatus('Drop a message first, or paste its text.',true);return;}
@@ -1489,10 +1511,12 @@ function quickFormat(){
     if(msgType==='INVOIC'){
       const invs=parseInvoices(raw);
       if(invs.length){
-        ovHtml=invs.map((inv,i)=>{
-          const body=invoiceOverviewHtml(inv);
+        const bodies=invs.map(inv=>invoiceOverviewHtml(inv));
+        ovHtml=invs.length>1?invoiceListHtml(invs,bodies):'';
+        ovHtml+=invs.map((inv,i)=>{
+          const body=bodies[i];
           if(invs.length===1)return `<div class="panel"><h2>Overview</h2>${body}</div>`;
-          return `<details class="inv-det"${i===0?' open':''}><summary>Invoice ${esc(inv.number||('#'+(i+1)))} — ${inv.docType==='credit'?'credit note':'invoice'}${inv.date?' · '+esc(showDate(inv.date)):''}</summary><div class="panel">${body}</div></details>`;
+          return `<details class="inv-det" id="invDet${i}"><summary>Invoice ${esc(inv.number||('#'+(i+1)))} — ${inv.docType==='credit'?'credit note':'invoice'}${inv.date?' · '+esc(showDate(inv.date)):''}</summary><div class="panel">${body}</div></details>`;
         }).join('');
         ovHtml+=`<div class="actions bq-actions">${bqButtonHtml(raw)}</div>`;
         if(invs.length>1)ovNote=`${invs.length} invoices found in this file.`;
@@ -10510,7 +10534,7 @@ zipInput.addEventListener('change',e=>{pkgMetaTake();zipTake([...e.target.files]
 const pkgMeta={};
 // The package a single message in Quick check came from, while its text is unchanged.
 let quickPkg=null;
-function quickPkgName(){const q=quickPkg,inp=document.getElementById('quickInput');return q&&inp&&inp.value===q.text?q.name:null;}
+function quickPkgName(){const q=quickPkg,inp=document.getElementById('quickInput');return q&&inp&&inp.value===String(q.text).replace(/\r\n?/g,'\n')?q.name:null;}
 function pkgOnScreen(mode){return mode==='compare'?(cstate.source||{}).zip:quickPkgName();}
 const PKG_LINK=/^https:\/\/online\.transus\.com\//;
 const pkgWantSide=new Set();

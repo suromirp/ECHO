@@ -268,6 +268,20 @@ test('without the report ECHO says where the validation errors are', async ({ pa
   await expect(val.locator('li')).toHaveCount(2);
 });
 
+// A file with Windows line endings (CR LF): the Quick check box keeps
+// only LF, so ECHO lost track of which package was on screen and showed
+// no Transus status at all. The status shows with such a file too.
+test('a package with CR LF line endings keeps its Transus status in Quick check', async ({ page }) => {
+  await openApp(page);
+  await page.evaluate(() => {
+    pkgMeta['Message_ID_100000004.zip'] = { status: 'Delivery error', reason: 'The message could not be delivered due to validation errors. For more information, view the process.' };
+  });
+  await page.locator('#zipInput').setInputFiles(path.join(__dirname, '..', 'fixtures', 'zip', 'Message_ID_100000004.zip'));
+  await expect(page.locator('#quickOverview')).toContainText("Stopped at Transus's validation");
+  await expect(page.locator('#txNoteQuick .tx-note-status')).toHaveText('Delivery error');
+  await expect(page.locator('#txNoteQuick .tx-val')).toContainText("didn't come with this package");
+});
+
 // The report button may answer with a page that starts the download
 // itself: the helper follows that link (portal only). When nothing works,
 // ECHO says what came back, without message data.

@@ -1264,3 +1264,16 @@ test('a VAT group without a taxable amount is noted, in both modes', async ({ pa
   await expect(page.locator('#quickOverview')).toContainText('no taxable amount of its own');
   await expect(page.locator('#quickOverview')).not.toContainText('in the summary has no taxable amount');
 });
+
+// A file with several invoices starts with one table: a row per invoice
+// with its own result; the invoices themselves are closed until clicked.
+test('a file with several invoices starts with a table of them', async ({ page }) => {
+  await openApp(page);
+  await runQuickFixture(page, path.join(FIX, 'multi-invoice-file.sup.edi'));
+  const list = page.locator('#quickOverview table.inv-list');
+  await expect(list.locator('tbody tr')).toHaveCount(3);
+  await expect(page.locator('#quickOverview h2').first()).toHaveText('3 invoices in this file');
+  await expect(page.locator('#quickOverview details.inv-det[open]')).toHaveCount(0);
+  await list.locator('tbody tr').nth(1).click();
+  await expect(page.locator('#invDet1')).toHaveAttribute('open', '');
+});

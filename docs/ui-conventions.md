@@ -851,3 +851,11 @@ observation that reads the same on both sides is shown once, labelled
 "Order reference missing on N lines" observation is gone: with a header
 order number it is structural, without one `checkOrderSomeLines` reports
 it as a Message check.
+
+## Several messages in one file
+
+A real invoice file held 23 invoices: Quick check showed them as a long
+stack of full overviews and nothing said which one needed a look. A file
+with more than one invoice now starts with one table (invoice, date,
+order, lines, payable, its own Quick check result) and a summary line;
+the invoices below stay closed until a row is clicked.

@@ -543,6 +543,14 @@ actual test fixtures, don't just keep this list as prose:
   `invoic/vat-group-no-taxable.sup.edi`): a 21% group with only MOA+124 is
   a Message check in Compare and Quick check; `finding-categories.sup.edi`
   (MOA+125 once in the summary, one group) only gets the Good to know note.
+- **Several invoices in one file** (`specs/invoic.spec.js`,
+  `invoic/multi-invoice-file.sup.edi`): Quick check starts with one table,
+  a row per invoice with its own result; the invoices are closed until a
+  row is clicked.
+- **CR LF package in Quick check** (`specs/helper.spec.js`,
+  `zip/Message_ID_100000004.zip`): a package whose file has Windows line
+  endings keeps its Transus status and validation block. The Quick check
+  box turns CR LF into LF, so the package check compares without them.
 - **ERP-export invoice** (`specs/invoic.spec.js`,
   `invoic/documents-export.sup.xml` with
   `invoic/documents-export.bol.ubl.xml`): the `<DOCUMENTS>` dialect is read
