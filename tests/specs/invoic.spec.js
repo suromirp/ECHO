@@ -1233,6 +1233,9 @@ test('a DOCUMENTS ERP-export invoice is read in Compare and Quick check', async 
   await expect(res).toContainText('Order: 4500088 · line level → 4500088 · line level');
   const buckets = await invoiceFindingsByCategory(page);
   expect(buckets.diff).toEqual([]);
+  // The supplier's own file shows under "Show original messages" too.
+  await expect(page.locator('#invRawSup')).toContainText('<INVOICE-NR>INV8801</INVOICE-NR>');
+  await expect(page.locator('#invRawSup')).not.toContainText('No source text available');
 
   await openApp(page);
   await runQuickFixture(page, path.join(FIX, 'documents-export.sup.xml'));

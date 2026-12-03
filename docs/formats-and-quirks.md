@@ -368,6 +368,10 @@ bol's UBL for the same invoice (all amounts agreed):
 - Only `INVOICE-TYPE` `NOR` seen: credit notes fall back to the sign of
   the total, like the other non-EDIFACT dialects.
 
+The TRANSUSXML, Exact Online and this dialect's parsers kept no source
+text, so "Show original messages" said "No source text available" on the
+supplier side. Every XML invoice now keeps its own file for that view.
+
 Detection needs all three: the `<DOCUMENTS>` root, `<DOCUMENT-VERSION>`
 and a `<DOCUMENT … TYPE="IN">`. Other `TYPE` values have not been seen
 and stay unrecognised.

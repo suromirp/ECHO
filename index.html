@@ -7213,28 +7213,37 @@ function parseInvoicesInner(raw){
     }
   }
   if(isXmlText(raw)){
-    if(looksLikeTransusMessageXml(raw)){
-      const r=parseInvoicTransusMessageXml(raw);
-      if(r.length)return r;
-    }
-    if(looksLikeExactOnlineXml(raw)){
-      const r=parseInvoicExactOnlineXml(raw);
-      if(r.length)return r;
-    }
-    if(looksLikeDocumentsXml(raw)){
-      const r=parseInvoicDocumentsXml(raw);
-      if(r.length)return r;
-    }
-    if(looksLikeBolUbl(raw)){
-      const r=parseInvoicBolXml(raw);
-      if(r.length)return r;
-    }
+    // Every XML dialect keeps its source text for "Show original messages";
+    // the three supplier dialects below didn't, which showed "No source
+    // text available" on the supplier side.
+    const withRaw=r=>{r.forEach(inv=>{if(!inv.raw)inv.raw={xml:raw};});return r;};
+    const viaDialect=parseInvoicesXmlDialect(raw);
+    if(viaDialect)return withRaw(viaDialect);
     const t=parseInvoicTransusXml(raw);
     if(t.length)return t;
     return parseInvoicBolXml(raw);
   }
   if(looksLikeCsvInvoice(raw))return parseInvoicCsv(raw);
   return parseInvoicEdifact(raw);
+}
+function parseInvoicesXmlDialect(raw){
+  if(looksLikeTransusMessageXml(raw)){
+    const r=parseInvoicTransusMessageXml(raw);
+    if(r.length)return r;
+  }
+  if(looksLikeExactOnlineXml(raw)){
+    const r=parseInvoicExactOnlineXml(raw);
+    if(r.length)return r;
+  }
+  if(looksLikeDocumentsXml(raw)){
+    const r=parseInvoicDocumentsXml(raw);
+    if(r.length)return r;
+  }
+  if(looksLikeBolUbl(raw)){
+    const r=parseInvoicBolXml(raw);
+    if(r.length)return r;
+  }
+  return null;
 }
 
 /* =====================================================================
