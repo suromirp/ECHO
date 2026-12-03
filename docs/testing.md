@@ -539,6 +539,10 @@ actual test fixtures, don't just keep this list as prose:
   message are a Message check in Quick check and (bol side) in Compare; a
   file with correct counts says nothing. Fixtures need a correct UNT count
   (UNH to UNT, both included), or this check shows up in their results.
+- **VAT group without a taxable amount** (`specs/invoic.spec.js`,
+  `invoic/vat-group-no-taxable.sup.edi`): a 21% group with only MOA+124 is
+  a Message check in Compare and Quick check; `finding-categories.sup.edi`
+  (MOA+125 once in the summary, one group) only gets the Good to know note.
 - **ERP-export invoice** (`specs/invoic.spec.js`,
   `invoic/documents-export.sup.xml` with
   `invoic/documents-export.bol.ubl.xml`): the `<DOCUMENTS>` dialect is read

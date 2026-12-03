@@ -2979,6 +2979,29 @@ function taxIssueFindings(taxIssues){
     return fkey('tax-no-rate')+`<strong>${n} tax segment${n===1?'':'s'} (${esc(g.taxType)}, category ${esc(g.category)}) ${n===1?'has':'have'} no rate specified</strong>: ${g.refs.map(esc).join(', ')}.`+moreInfo(`EDIFACT normally expects an explicit rate here (e.g. 0 for an exempt category); some validators (including Transus) reject a blank one.`);
   });
 }
+/* A VAT group in the invoice summary (EDIFACT TAX+7 after UNS+S, UBL
+   TaxSubtotal) with no taxable amount (MOA+125 / TaxableAmount) next to
+   its rate. Came up with a real supplier invoice whose 21% group carried
+   only the VAT amount; bol's side needs the base per rate. One side's own
+   message, so both modes (parity rule) and never Copy for Transus. */
+function vatGroupNoTaxableFinding(inv){
+  const all=(inv.extras&&inv.extras.vatGroups)||[];
+  const g=all.filter(x=>x.taxable===null);
+  if(!g.length)return null;
+  const edi=inv.source==='EDIFACT';
+  const names=[...new Set(g.map(x=>x.pct!=null?`${x.pct}%`:(x.cat?`category ${x.cat}`:'no rate')))].map(esc).join(', ');
+  // One group and the taxable amount stated once above it, at summary
+  // level: the base is there, just not inside the group. Noted, not a
+  // warning (rule 7).
+  const msgT=inv.extras.msgTaxable;
+  if(msgT!=null){const one=g.length===1;return {level:'info',html:fkey('vat-group-no-taxable')+`${one?'The VAT group':'The VAT groups'} (${names}) ${one?'has':'have'} <strong>no taxable amount of ${one?'its':'their'} own</strong>; the message states it once in the summary (${esc(fmtAmt(msgT,inv.currency||'EUR'))}).`+moreInfo(edi
+    ?`The amount the rate applies to (MOA+125) is in the summary, but not after the TAX+7 segment of ${one?'the VAT group':'each VAT group'}.${all.length===1?' With one rate that is the same amount.':''} If the receiving side reads the base per VAT group, it expects MOA+125 directly after TAX+7.`
+    :'The taxable amount is stated for the invoice as a whole, not in the VAT subtotal.')};}
+  const n=g.length;
+  return {level:'warn',html:fkey('vat-group-no-taxable')+`<strong>${n} VAT group${n===1?'':'s'} in the summary ${n===1?'has':'have'} no taxable amount</strong>: ${names}.`+moreInfo(edi
+    ?'A VAT group (TAX+7 in the summary) usually carries the amount the rate applies to (MOA+125) next to the VAT amount (MOA+124 or MOA+176). Here that amount is not in the group. Worth a look if the receiving side needs the base per rate.'
+    :'A VAT subtotal usually carries the amount the rate applies to (TaxableAmount) next to the VAT amount. Here that amount is not in the subtotal. Worth a look if the receiving side needs the base per rate.')};
+}
 /* GS1 check digit (mod 10, weights 3/1 from the right) for GTIN-8/12/13/14
    and SSCC-18. A real Supplier Bravo DESADV carried SSCC 371234560000012345,
    whose last digit doesn't match its check digit; ECHO said nothing. Only
@@ -5884,6 +5907,7 @@ function parseInvoicEdifact(raw){
           break;
         }
         /* header / summary */
+        if(inSummary&&q==='125'&&!(cur.extras.vatGroups&&cur.extras.vatGroups.length))cur.extras.msgTaxable=v;
         if(inSummary&&cur.extras.vatGroups&&cur.extras.vatGroups.length){
           const g=cur.extras.vatGroups[cur.extras.vatGroups.length-1];
           if(q==='125'&&g.taxable===null)g.taxable=v;
@@ -7369,6 +7393,7 @@ function compareInvoice(sup,bol){
   // kept out of the Transus report (cat 'message') the same way a missing
   // SSCC is: it's whichever side sent it that needs to fix it, not Transus.
   perSideOnce(add,sup,bol,(f,label,a)=>taxIssueFindings(f.taxIssues).forEach(t=>a('warn',`${label} — ${t}`,'message')),invJump);
+  perSideOnce(add,sup,bol,(f,label,a)=>{const t=vatGroupNoTaxableFinding(f);if(t)a(t.level,`${label} — ${t.html}`,t.level==='info'?'info':'message');},invJump);
   perSideOnce(add,sup,bol,(f,label,a)=>{if(f.taxRateEncodingMismatch)a('warn',`${label} — ${taxRateEncodingMismatchText()}`,'message');},invJump);
   perSideOnce(add,sup,bol,(f,label,a,j)=>illegalTextCharFindings(f.illegalTextChars,j).forEach(t=>a('warn',`${label} — ${t}`,'message')),invJump);
   // MOA+131 / MOA+259 vs the ALC amounts: one side's own numbers, per side,
@@ -8723,6 +8748,7 @@ function invoiceOverviewHtml(inv,opts={}){
   const noIdLines=inv.lines.filter(l=>!l.gtinZeroed&&!(l.gtin&&String(l.gtin).trim())&&!(l.art&&String(l.art).trim())).length;
   if(noIdLines)qcAdd('warn',fkey('no-identifier')+`${noIdLines} line(s) have no EAN or item number at all.`);
   taxIssueFindings(inv.taxIssues).forEach(t=>qcAdd('warn',t));
+  {const t=vatGroupNoTaxableFinding(inv);if(t)qcAdd(t.level,t.html,t.level==='info'?'info':'message');}
   if(inv.taxRateEncodingMismatch)qcAdd('warn',taxRateEncodingMismatchText());
   illegalTextCharFindings(inv.illegalTextChars,jumpCall).forEach(t=>qcAdd('warn',t));
   {const f=gs1CheckDigitFinding(gs1CheckDigitIssues(inv.lines.map(l=>l.gtin),[]),jumpCall);if(f)qcAdd('warn',f);}

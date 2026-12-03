@@ -1244,3 +1244,23 @@ test('a DOCUMENTS ERP-export invoice is read in Compare and Quick check', async 
   await expect(ov).toContainText('Supplier ERP export (DOCUMENTS)');
   await expect(ov.locator('.quick-summary')).toBeVisible();
 });
+
+// A VAT group in the summary with only its VAT amount, no MOA+125: one
+// side's own message, so a message check in both modes. With one group
+// and MOA+125 once in the summary it's only noted (Good to know).
+test('a VAT group without a taxable amount is noted, in both modes', async ({ page }) => {
+  await openApp(page);
+  await runCompareFixtures(page, path.join(FIX, 'vat-group-no-taxable.sup.edi'), path.join(FIX, 'finding-categories.bol.ubl.xml'));
+  const buckets = await invoiceFindingsByCategory(page);
+  expect(buckets.message.join('\n')).toContain('1 VAT group in the summary has no taxable amount: 21%');
+  expect(buckets.diff.join('\n')).not.toContain('taxable amount');
+
+  await openApp(page);
+  await runQuickFixture(page, path.join(FIX, 'vat-group-no-taxable.sup.edi'));
+  await expect(page.locator('#quickOverview')).toContainText('1 VAT group in the summary has no taxable amount: 21%');
+
+  await openApp(page);
+  await runQuickFixture(page, path.join(FIX, 'finding-categories.sup.edi'));
+  await expect(page.locator('#quickOverview')).toContainText('no taxable amount of its own');
+  await expect(page.locator('#quickOverview')).not.toContainText('in the summary has no taxable amount');
+});

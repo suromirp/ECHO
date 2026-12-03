@@ -851,6 +851,14 @@ never as invalid.
   the envelope check: supplier in Compare, bol for ORDERS. Many synthetic
   fixtures had a UNT count off by a few; those were corrected when the
   check came in.
+- **VAT group without a taxable amount** (`vatGroupNoTaxableFinding`,
+  key `vat-group-no-taxable`, INVOIC, both modes). A real supplier invoice
+  had its 21% group in the summary as `TAX+7` with only the VAT amount; bol
+  wanted `MOA+125` directly after the `TAX+7`. When `MOA+125` is nowhere in
+  the summary it is a Message check (warn). When the message states it once
+  above the groups (before the first `TAX+7` after `UNS+S`), the base is
+  there, just not per group: Good to know only (rule 7). In UBL the same
+  applies to a `TaxSubtotal` without `TaxableAmount`.
 - **Confirmed delivery date before the message date** (same test ORDRSP):
   `DTM+67` 28-10 in a message created 09-11. Grouped Message check on
   ORDRSP, both modes (`checkConfirmedDateBeforeDocDate`, key
