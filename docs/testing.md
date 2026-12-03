@@ -534,6 +534,11 @@ actual test fixtures, don't just keep this list as prose:
   with `invoic/csv-invoice.bol.ubl.xml`): read in Compare and Quick check,
   totals with the `TOT` allowance match bol, and the brand that bol carries
   as packing reference shows as a Packing reference difference.
+- **Control counts** (`specs/orders.spec.js`,
+  `orders/control-count-off.edi`): UNT and CNT+2 that differ from the
+  message are a Message check in Quick check and (bol side) in Compare; a
+  file with correct counts says nothing. Fixtures need a correct UNT count
+  (UNH to UNT, both included), or this check shows up in their results.
 - **ERP-export invoice** (`specs/invoic.spec.js`,
   `invoic/documents-export.sup.xml` with
   `invoic/documents-export.bol.ubl.xml`): the `<DOCUMENTS>` dialect is read

@@ -1797,6 +1797,7 @@ function parseFactsEdifact(raw){
   let lastParty=null;
   segs.forEach(seg=>{
     const el=splitEsc(seg,delims.elem,delims.rel);const tag=el[0];
+    countControl(f,tag,el,delims);
     if(tag==='UNB'){if(!f.unb)f.unb=parseUnbElements(el,delims);}
     else if(tag==='UNH'){const mi=splitEsc(el[2]||'',delims.comp,delims.rel);f.msgType=mi[0]||null;f.hasUnh=true;f.unhRef=(el[1]||'').trim()||null;}
     else if(tag==='UNT'){f.hasUnt=true;f.untRef=(el[2]||'').trim()||null;}
@@ -3810,6 +3811,32 @@ function envelopeRefGaps(m){
   if(m.unb&&m.unb.hasUnz&&!m.unb.unzRef)out.push('UNZ');
   return out;
 }
+/* The message's own control counts: UNT element 1 is the number of
+   segments from UNH to UNT, both included; CNT+2 the number of lines.
+   A real test ORDERS (edited by hand) said UNT+17 with 25 segments and
+   CNT+2:1 with 3 LIN. A receiving system that checks them can refuse the
+   message. Counted per message while parsing. */
+function countControl(m,tag,el,delims){
+  if(tag==='UNH'){m.__segN=0;m.linCount=0;m.cnt2=null;m.untCount=null;m.segCount=null;}
+  if(m.__segN===undefined||m.__segN===null)return;
+  m.__segN++;
+  if(tag==='LIN')m.linCount++;
+  else if(tag==='CNT'){const c=splitEsc(el[1]||'',delims.comp,delims.rel);if(c[0]==='2'&&/^\d+$/.test((c[1]||'').trim()))m.cnt2=parseInt(c[1],10);}
+  else if(tag==='UNT'){if(/^\d+$/.test((el[1]||'').trim()))m.untCount=parseInt(el[1],10);m.segCount=m.__segN;m.__segN=null;}
+}
+function controlCountGaps(m){
+  if(!m)return [];
+  const out=[];
+  if(m.untCount!==null&&m.untCount!==undefined&&m.segCount&&m.untCount!==m.segCount)
+    out.push({seg:'UNT',text:`UNT says ${m.untCount} segments, the message has ${m.segCount}`});
+  if(m.cnt2!==null&&m.cnt2!==undefined&&m.linCount&&m.cnt2!==m.linCount)
+    out.push({seg:'CNT+2',text:`CNT+2 says ${m.cnt2} line${m.cnt2===1?'':'s'}, the message has ${m.linCount} LIN`});
+  return out;
+}
+function checkControlCounts(m,label,add){
+  const gaps=controlCountGaps(m);if(!gaps.length)return;
+  add('warn',fkey('control-count')+`${label?label+' — ':''}<strong>Count in the message differs from what it contains</strong>: ${gaps.map(g=>esc(g.text)).join('; ')}.`+moreInfo(`UNT element 1 is the number of segments from UNH to UNT, both included. CNT+2 is the number of lines (LIN). These counts are usually written by the sending system; a different number often means the file was edited by hand afterwards. A receiving system that checks them can refuse the message.`),'message');
+}
 function checkEnvelopeRefs(m,label,add){
   const gaps=envelopeRefGaps(m);if(!gaps.length)return;
   add('warn',fkey('envelope-ref')+`${label?label+' — ':''}<strong>Reference number empty in the envelope</strong> <span class="seg">(${gaps.join(', ')})</span>`+moreInfo(`UNB and UNZ carry the interchange reference, UNH and UNT the message reference; EDIFACT expects each to be filled, and UNB/UNZ and UNH/UNT to match. Here ${gaps.length===1?'it is':'they are'} empty in ${gaps.join(', ')}. A strict receiver may refuse the message.`),'message');
@@ -5293,6 +5320,7 @@ function compare(bol,sup){
     // supplier's message.
     checkUnbSender(sup,'Supplier',add,factsJump('sup'));
     checkEnvelopeRefs(sup,'Supplier',add);
+    checkControlCounts(sup,'Supplier',add);
     checkTestFlag(sup,'Supplier',add);
     perSideOnce(add,sup,bol,checkOrderNearMiss,factsJump);
     perSideOnce(add,sup,bol,checkOrderNotNumeric,factsJump);
@@ -5395,6 +5423,7 @@ function compare(bol,sup){
   if(type==='ORDERS'){
     checkUnbSender(bol,'Bol',add,factsJump('bol'));
     checkEnvelopeRefs(bol,'Bol',add);
+    checkControlCounts(bol,'Bol',add);
     checkTestFlag(bol,'Bol',add);
     perSideOnce(add,sup,bol,checkDtmDuplicateQualifier,factsJump);
     perSideOnce(add,sup,bol,checkZeroGtin,factsJump);
@@ -5659,7 +5688,7 @@ function parseInvoicEdifact(raw){
     const tag=el[0];
     if(tag==='UNH'){
       const mi=splitEsc(el[2]||'',delims.comp,delims.rel)[0]||'';
-      if(mi==='INVOIC'){startMsg(mi);curLine=null;curAlc=null;inSummary=false;cur.hasUnh=true;cur.unhRef=(el[1]||'').trim()||null;}
+      if(mi==='INVOIC'){startMsg(mi);curLine=null;curAlc=null;inSummary=false;cur.hasUnh=true;cur.unhRef=(el[1]||'').trim()||null;countControl(cur,tag,el,delims);}
       return;
     }
     // Interchange header, before the first UNH: given to every invoice in it.
@@ -5667,6 +5696,7 @@ function parseInvoicEdifact(raw){
     if(tag==='UNZ'&&!inMsg){if(unb){unb.hasUnz=true;unb.unzRef=(el[2]||'').trim()||null;}return;}
     if(!inMsg)return;
     curSegs.push(seg);
+    if(cur)countControl(cur,tag,el,delims);
     if(tag==='UNT'){
       pushLine();
       if(cur){cur.hasUnt=true;cur.untRef=(el[2]||'').trim()||null;}
@@ -7355,7 +7385,7 @@ function compareInvoice(sup,bol){
   checkInvoiceRefDropped(sup,bol,add);
   // UNB sender vs NAD+SU: the supplier side only (bol's UBL has no UNB).
   checkUnbSender(sup,'Supplier',add,v=>`jumpToInvSource(${jsQuote('sup')},${jsQuote(v)})`);
-  if(sup.format==='EDIFACT')checkEnvelopeRefs(sup,'Supplier',add);
+  if(sup.format==='EDIFACT'){checkEnvelopeRefs(sup,'Supplier',add);checkControlCounts(sup,'Supplier',add);}
   checkTestFlag(sup,'Supplier',add);
   // Blank LIN segments and no order number anywhere: single-message checks
   // ORDRSP/DESADV already run (parity rule), per side here.
@@ -8711,6 +8741,7 @@ function invoiceOverviewHtml(inv,opts={}){
   if(creditNoteWithoutInvoiceRef(inv))qcAdd('info',creditNoteRefText(creditNoteRefSeg(inv)));
   checkUnbSender(inv,'',qcAdd,jumpCall);
   checkEnvelopeRefs(inv,'',qcAdd);
+  checkControlCounts(inv,'',qcAdd);
   checkTestFlag(inv,'',qcAdd);
   checkSupplierIsBuyer(inv,'',qcAdd);
   checkGlnNotNumeric(inv,'',qcAdd);
@@ -8876,6 +8907,7 @@ function factsOverviewHtml(facts){
   if(type==='ORDRSP'||type==='DESADV')checkDeliveryPartyIsBuyer(facts,'',qcAdd);
   checkUnbSender(facts,'',qcAdd,jumpCall);
   checkEnvelopeRefs(facts,'',qcAdd);
+  checkControlCounts(facts,'',qcAdd);
   checkTestFlag(facts,'',qcAdd);
   if(type==='ORDRSP'||type==='DESADV')checkSupplierIsBuyer(facts,'',qcAdd);
   if(type==='ORDRSP'||type==='DESADV')checkGlnNotNumeric(facts,'',qcAdd);

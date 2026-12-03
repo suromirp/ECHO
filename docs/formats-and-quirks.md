@@ -838,6 +838,15 @@ never as invalid.
   interchange reference, `UNH++…`, `UNT+47'` and `UNZ+1'`. Message check on
   EDIFACT messages (`checkEnvelopeRefs`, key `envelope-ref`); in Compare the
   supplier side only, because Transus writes bol's envelope.
+- **Counts that differ from the message** (`checkControlCounts`, key
+  `control-count`, both modes, all EDIFACT types). UNT element 1 is the
+  number of segments from UNH to UNT, both included; CNT+2 the number of
+  LIN lines. A real hand-edited test ORDERS said `UNT+17` with 25 segments
+  and `CNT+2:1` with 3 LIN; the version the sending system wrote had both
+  right. A receiver that checks them can refuse the file. Same sides as
+  the envelope check: supplier in Compare, bol for ORDERS. Many synthetic
+  fixtures had a UNT count off by a few; those were corrected when the
+  check came in.
 - **Confirmed delivery date before the message date** (same test ORDRSP):
   `DTM+67` 28-10 in a message created 09-11. Grouped Message check on
   ORDRSP, both modes (`checkConfirmedDateBeforeDocDate`, key

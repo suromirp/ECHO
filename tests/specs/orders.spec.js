@@ -114,3 +114,25 @@ test('ORDERS: a UNB sender other than the buyer is an info note; the buyer itsel
   await expect(page.locator('#quickOverview .ov-type')).toHaveText('ORDERS');
   await expect(page.locator('#quickOverview')).not.toContainText('Sent from a different GLN');
 });
+
+// The message's own counts: UNT (segments from UNH to UNT) and CNT+2
+// (lines). A real hand-edited test ORDERS said UNT+17 with 25 segments and
+// CNT+2:1 with 3 LIN. A message check in both modes; correct counts say
+// nothing.
+test('a count in the message that differs from what it contains is noted, in both modes', async ({ page }) => {
+  const OFF = path.join(__dirname, '..', 'fixtures', 'orders', 'control-count-off.edi');
+  await openApp(page);
+  await runQuickFixture(page, OFF);
+  const ov = page.locator('#quickOverview');
+  await expect(ov).toContainText('Count in the message differs from what it contains');
+  await expect(ov).toContainText('UNT says 9 segments, the message has 14');
+  await expect(ov).toContainText('CNT+2 says 1 line, the message has 3 LIN');
+
+  await openApp(page);
+  await runCompareFixtures(page, OFF, OFF);
+  await expect(page.locator('#results')).toContainText('Bol — Count in the message differs from what it contains');
+
+  await openApp(page);
+  await runQuickFixture(page, FIXTURE);
+  await expect(page.locator('#quickOverview')).not.toContainText('Count in the message differs');
+});
