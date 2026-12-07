@@ -43,3 +43,22 @@ test('files opened with ECHO: a message goes to Quick check, a package to the li
   await expect(page.locator('#viewCompare')).toHaveClass(/active/);
   await expect(page.locator('#results')).toBeVisible({ timeout: 8000 });
 });
+
+test('a file handed over at startup opens, and one the browser will not let ECHO read is said out loud', async ({ page }) => {
+  // The browser calls the consumer while the page is still loading.
+  const stub = ([edi, fail]) => {
+    const handle = { kind: 'file', name: 'one.txt', getFile: () => fail ? Promise.reject(new DOMException('no', 'NotAllowedError')) : Promise.resolve(new File([edi], 'one.txt', { type: 'text/plain' })) };
+    Object.defineProperty(window, 'launchQueue', { configurable: true, value: { setConsumer(fn) { fn({ files: [handle] }); } } });
+  };
+  await page.addInitScript(stub, [EDI, false]);
+  await openApp(page);
+  await expect(page.locator('#viewQuick')).toHaveClass(/active/);
+  await expect(page.locator('#quickInput')).toHaveValue(/^UNA/);
+  await expect(page.locator('#quickStatus')).toContainText('File loaded: one.txt');
+
+  await page.addInitScript(stub, [EDI, true]);
+  await page.reload();
+  await expect(page.locator('#quickStatus')).toContainText('the browser did not let it read the file');
+  await expect(page.locator('#quickStatus')).toHaveClass(/error/);
+  await expect(page.locator('#quickInput')).toHaveValue('');
+});

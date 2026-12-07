@@ -10956,7 +10956,15 @@ function openLaunchedFiles(files){
 }
 if('launchQueue' in window)window.launchQueue.setConsumer(async p=>{
   if(!p||!p.files||!p.files.length)return;
-  const files=await Promise.all(p.files.map(h=>h.getFile().catch(()=>null)));
+  // A file the browser hands over but won't let ECHO read used to end in
+  // silence: an empty ECHO with no word about why. Say so instead.
+  let unread='';
+  const files=await Promise.all(p.files.map(h=>h.getFile().catch(()=>{unread=unread||h.name||'the file';return null;})));
+  if(unread&&!files.some(Boolean)){
+    showTab('quick');
+    quickSetStatus(`ECHO was asked to open ${unread}, but the browser did not let it read the file. Drop it here instead.`,true);
+    return;
+  }
   openLaunchedFiles(files);
 });
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))

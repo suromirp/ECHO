@@ -790,7 +790,15 @@ a network, and is offered under "Open with" for .zip, .xml, .edi,
 in the package list (Compare), one loose message in Quick check. Two
 loose files are not compared: which is the supplier's can't be told from
 the file alone, so the first opens in Quick check and the status says to
-use the Supplier and bol boxes.
+use the Supplier and bol boxes. When the browser hands a file over but
+won't let ECHO read it, the Quick check status says so and points at
+dropping the file; it never ends in an empty ECHO without a word.
+
+Checked against a really installed app (Chromium's own file-handling
+path, app open and app closed): a loose message and a package both
+arrive. So when "Open with" does nothing on someone's machine, look at
+the machine first (a blocked app launcher, the browser's "open files of
+this type" permission for ECHO), not at the page.
 
 The service worker is network first: a new version on Pages is used as
 soon as it is reachable, the cached copy only when offline, so there is

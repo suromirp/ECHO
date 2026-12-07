@@ -701,3 +701,10 @@ the actual test suite in the same commit as the fix.
   `Message_ID_100000001.zip` alone, as a package for a message stopped at
   validation (no bol version). `helper.spec.js`: it opens in Quick check
   with the "Stopped at Transus's validation" note and both errors.
+- No fixture — `pwa.spec.js`: a file handed over through `launchQueue`
+  while the page is still loading opens in Quick check, and a file the
+  browser won't let ECHO read ends in a status line, not in silence. The
+  real file-handling path (an installed app, a file opened from the
+  system) can't run in the headless suite; it was checked by hand with a
+  headed Chromium (`PWA.install` and `PWA.launchFilesInApp` over the
+  DevTools protocol), with the app open and with it closed.
