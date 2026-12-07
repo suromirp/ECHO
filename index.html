@@ -773,8 +773,84 @@
   .strip .stat:nth-child(4){animation-delay:.09s;}.strip .stat:nth-child(5){animation-delay:.12s;}
   .strip .stat:nth-child(n+6){animation-delay:.15s;}
   .zq-item{animation:fadeIn .2s ease-out backwards;}
+  /* ---- Motion and finish. One softer curve for everything that moves
+     (it lands instead of stopping), a marker that slides between the
+     tabs, small blocks that open and close with their height, and a
+     calmer verdict. Still short and one-off; all of it is off under
+     prefers-reduced-motion (the override right below). */
+  :root{--ease-out:cubic-bezier(.16,1,.3,1);--ease-spring:cubic-bezier(.34,1.45,.64,1);}
+  html{scrollbar-color:var(--border-strong) transparent;}
+  .raw-lines,.inv-scroll,textarea,pre,.sx-col,.zip-queue{scrollbar-width:thin;}
+  body{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;}
+
+  /* entrances: a little further, a little longer, a soft landing */
+  .swipe-r,.swipe-l{animation-duration:.36s;animation-timing-function:var(--ease-out);}
+  @keyframes swipeR{from{opacity:0;transform:translateX(18px);}to{opacity:1;transform:none;}}
+  @keyframes swipeL{from{opacity:0;transform:translateX(-18px);}to{opacity:1;transform:none;}}
+  @keyframes riseIn{from{opacity:0;transform:translateY(10px);}to{opacity:1;transform:none;}}
+  #results:not(.hidden)>*,#invoiceResults:not(.hidden)>*,#quickOverview>*,#quickOrigPanel:not(.hidden){animation-duration:.5s;animation-timing-function:var(--ease-out);}
+  #results>:nth-child(2),#invoiceResults>:nth-child(2),#quickOverview>:nth-child(2){animation-delay:.05s;}
+  #results>:nth-child(3),#invoiceResults>:nth-child(3),#quickOverview>:nth-child(3){animation-delay:.1s;}
+  #results>:nth-child(4),#invoiceResults>:nth-child(4),#quickOverview>:nth-child(4){animation-delay:.15s;}
+  #results>:nth-child(n+5),#invoiceResults>:nth-child(n+5),#quickOverview>:nth-child(n+5){animation-delay:.2s;}
+  .strip .stat{animation-duration:.45s;animation-timing-function:var(--ease-out);}
+  .panel-view.active{animation-duration:.3s;}
+
+  /* tabs: the marker slides to the tab that was picked */
+  .tabs{position:relative;}
+  .tabs .tab{position:relative;z-index:1;}
+  .tabs .tab.drag-lift{z-index:20;}
+  .tabs.ind::before{content:"";position:absolute;z-index:0;top:4px;bottom:4px;left:0;width:var(--ind-w,0);transform:translateX(var(--ind-x,0));
+    border-radius:9px;background:var(--panel-3);box-shadow:inset 0 0 0 1px var(--border-strong),0 4px 12px -6px rgba(0,0,0,.6);pointer-events:none;}
+  .tabs.ind.ind-go::before{transition:transform .42s var(--ease-out),width .42s var(--ease-out),opacity .15s;}
+  .tabs.ind .tab.active{background:none;box-shadow:none;}
+  /* while a tab is dragged to another place the marker steps aside */
+  .tabs.ind:has(.drag-lift)::before{opacity:0;}
+  .tabs.ind:has(.drag-lift) .tab.active{background:var(--panel-3);box-shadow:inset 0 0 0 1px var(--border-strong),0 4px 12px -6px rgba(0,0,0,.6);}
+  .tab:not(.active):hover{color:var(--text);}
+  .tab .ic{transition:color .2s,opacity .2s,transform .35s var(--ease-spring);}
+  .tab.active .ic{transform:scale(1.08);}
+
+  /* small blocks open and close with their height (browsers that can) */
+  @supports (interpolate-size:allow-keywords){
+    :root{interpolate-size:allow-keywords;}
+    details.f-more::details-content,details.wc-item::details-content,details.zip-more::details-content,details.set-row::details-content,#legendDetails::details-content{
+      block-size:0;opacity:0;overflow:clip;transition:block-size .34s var(--ease-out),opacity .28s ease-out,content-visibility .34s allow-discrete;}
+    details.f-more[open]::details-content,details.wc-item[open]::details-content,details.zip-more[open]::details-content,details.set-row[open]::details-content,#legendDetails[open]::details-content{block-size:auto;opacity:1;}
+  }
+  /* the bigger blocks (tables, lists) only fade: their height is too much to animate */
+  details[open]:where(:not(.f-more,.wc-item,.zip-more,.set-row,#legendDetails))>:where(:not(summary)){animation:fadeIn .28s ease-out backwards;}
+
+  /* verdict: softer edge, a little light from the corner, one ring from the icon */
+  .verdict.ok,.verdict.warn,.verdict.err{background-image:linear-gradient(135deg,rgba(255,255,255,.05),rgba(255,255,255,0) 42%);}
+  .verdict.ok{border-color:rgba(71,174,135,.6);box-shadow:var(--lift),0 22px 44px -30px rgba(71,174,135,.85);}
+  .verdict.warn{border-color:rgba(255,167,88,.6);box-shadow:var(--lift),0 22px 44px -30px rgba(255,167,88,.8);}
+  .verdict.err{border-color:rgba(229,103,94,.65);box-shadow:var(--lift),0 22px 44px -30px rgba(229,103,94,.85);}
+  .verdict .icon{position:relative;animation:popIn .6s var(--ease-spring) .12s backwards;}
+  .verdict .icon::after{content:"";position:absolute;inset:0;border-radius:50%;border:1.5px solid currentColor;opacity:0;pointer-events:none;animation:ringOut .95s var(--ease-out) .3s backwards;}
+  @keyframes popIn{from{opacity:0;transform:scale(.55);}to{opacity:1;transform:none;}}
+  @keyframes ringOut{from{opacity:.6;transform:scale(1);}to{opacity:0;transform:scale(2);}}
+
+  /* tiles, findings, buttons, drop zones, switches: the same soft landing */
+  .stat{font-variant-numeric:tabular-nums;transition:border-color .2s,transform .32s var(--ease-out),box-shadow .32s var(--ease-out);}
+  .stat:hover{transform:translateY(-2px);box-shadow:var(--lift),0 16px 30px -20px rgba(0,0,0,.95);}
+  .findings li{transition:border-color .2s,background-color .2s;}
+  .findings li:not(.f-ok):not(.findings-cat):hover{border-color:var(--border-strong);}
+  .btn{transition:background .18s,border-color .18s,color .18s,box-shadow .28s var(--ease-out),transform .28s var(--ease-out);}
+  .btn:active{transition-duration:.06s;}
+  .btn.primary:hover{box-shadow:0 12px 26px -10px rgba(47,91,255,1),0 1px 0 rgba(255,255,255,.22) inset;}
+  .zip-drop,.drop{transition:border-color .2s,background .2s,box-shadow .3s var(--ease-out),transform .3s var(--ease-out);}
+  .drop:hover{transform:translateY(-1px);}
+  .zip-drop.over{transform:scale(1.012);}
+  .drop.over{transform:scale(1.015);}
+  .drop-ic{transition:transform .4s var(--ease-spring);}
+  .switch .track{transition:background .22s,border-color .22s;}
+  .switch .track::after{transition:transform .3s var(--ease-spring),background .2s;}
+  tbody tr{transition:background .18s;}
+  .to-top{transition:opacity .25s,transform .3s var(--ease-out),border-color .2s,background .2s;}
   @media (prefers-reduced-motion: reduce){
     *,*::before,*::after{animation:none!important;transition:none!important;}
+    details::details-content{transition:none!important;}
   }
   /* Help: steps that follow the screen, legend that lights what is on it */
   .help-h{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--text-dim);margin:14px 0 6px;}
@@ -1741,6 +1817,25 @@ function showTab(which){
   showTab.at=to;
   if(v==='side')sxEnter();
 }
+/* The marker behind the active tab: one pseudo-element on the tab bar that
+   slides to wherever the active tab stands. Placed from the tab's own box,
+   so it follows a new tab order, a narrower window and the tab texts that
+   hide on a small screen. No marker without a measurable bar (the tabs
+   then keep their own background). */
+(function(){
+  const bar=document.querySelector('.tabs');
+  if(!bar||typeof ResizeObserver!=='function')return;
+  const place=()=>{
+    const a=bar.querySelector('.tab.active');
+    if(!a||!a.offsetWidth){bar.classList.remove('ind','ind-go');return;}
+    bar.style.setProperty('--ind-x',a.offsetLeft+'px');
+    bar.style.setProperty('--ind-w',a.offsetWidth+'px');
+    if(!bar.classList.contains('ind')){bar.classList.add('ind');requestAnimationFrame(()=>requestAnimationFrame(()=>bar.classList.add('ind-go')));}
+  };
+  place();
+  new ResizeObserver(place).observe(bar);
+  new MutationObserver(place).observe(bar,{childList:true,subtree:true,attributes:true,attributeFilter:['class']});
+})();
 document.getElementById('tabSideBtn').addEventListener('click',()=>showTab('side'));
 document.getElementById('tabQuickBtn').addEventListener('click',()=>showTab('quick'));
 document.getElementById('tabCompareBtn').addEventListener('click',()=>showTab('compare'));

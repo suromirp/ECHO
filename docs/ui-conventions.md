@@ -150,6 +150,17 @@ component rules above it hold structure. Keep it that way.
   off under `prefers-reduced-motion`. Entrance animations use
   `animation-fill-mode: backwards`, never `forwards`: a lasting
   transform would break the enlarged raw view.
+  One curve for what moves (`--ease-out`, it lands instead of stopping)
+  and `--ease-spring` for the few things that may overshoot (verdict
+  icon, switch knob, drop icon). The marker behind the active tab is one
+  pseudo-element on `.tabs` that slides to the active tab; a small
+  script sets `--ind-x` / `--ind-w` from the tab's own box, so it follows
+  a new tab order and a narrower window, and steps aside while a tab is
+  dragged. Small blocks (More info, Worth checking items, Settings,
+  Help) open and close with their height through `::details-content`,
+  in browsers that can; the big ones (tables, lists) only fade, their
+  height is too much to animate smoothly. The verdict has one ring from
+  its icon, once. Nothing loops.
 - A class that toggles `.hidden` must not get `display` from a rule more
   specific than one class; `.hidden` is repeated last in the layer for
   that reason.

@@ -324,3 +324,25 @@ test('switching tabs swipes in the direction of the tab', async ({ page }) => {
   // The class goes when the swipe is over, so nothing stays shifted.
   await expect(page.locator('#viewQuick')).not.toHaveClass(/swipe-/);
 });
+
+// The marker behind the active tab is one pseudo-element that slides to
+// the tab that was picked; it must sit exactly on that tab, also after a
+// narrower window, and nothing moves under reduced motion.
+test('the tab marker sits on the active tab and follows it', async ({ page }) => {
+  await openApp(page);
+  const box = () => page.evaluate(() => {
+    const bar = document.querySelector('.tabs'), a = bar.querySelector('.tab.active');
+    return { on: bar.classList.contains('ind'), x: bar.style.getPropertyValue('--ind-x'), w: bar.style.getPropertyValue('--ind-w'), left: a.offsetLeft + 'px', width: a.offsetWidth + 'px', id: a.id };
+  });
+  let b = await box();
+  expect(b.on).toBe(true);
+  expect([b.x, b.w]).toEqual([b.left, b.width]);
+  await page.locator('#tabQuickBtn').click();
+  await expect.poll(async () => (await box()).x === (await box()).left && (await box()).id === 'tabQuickBtn').toBe(true);
+  await page.setViewportSize({ width: 520, height: 800 });
+  await expect.poll(async () => { const v = await box(); return v.x === v.left && v.w === v.width; }).toBe(true);
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const dur = await page.evaluate(() => getComputedStyle(document.querySelector('.tabs'), '::before').transitionDuration);
+  expect(dur).toBe('0s');
+});

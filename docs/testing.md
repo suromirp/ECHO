@@ -713,3 +713,6 @@ the actual test suite in the same commit as the fix.
   system) can't run in the headless suite; it was checked by hand with a
   headed Chromium (`PWA.install` and `PWA.launchFilesInApp` over the
   DevTools protocol), with the app open and with it closed.
+- No fixture — `layout.spec.js`: the marker behind the active tab sits
+  exactly on that tab, follows a click and a narrower window, and has no
+  transition under reduced motion.
