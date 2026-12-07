@@ -3030,6 +3030,42 @@ function vatGroupNoTaxableFinding(inv){
     ?'A VAT group (TAX+7 in the summary) usually carries the amount the rate applies to (MOA+125) next to the VAT amount (MOA+124 or MOA+176). Here that amount is not in the group. Worth a look if the receiving side needs the base per rate.'
     :'A VAT subtotal usually carries the amount the rate applies to (TaxableAmount) next to the VAT amount. Here that amount is not in the subtotal. Worth a look if the receiving side needs the base per rate.')};
 }
+/* Lines vs. VAT summary, per rate. A real supplier invoice had a 9% line
+   whose amount held a 0% deposit, while the summary split the same total
+   into a 9% and a 0% group: totals agree, the split per rate does not.
+   Only when it can be compared cleanly: every line has an amount and a
+   known rate, every group a taxable amount, no charges or allowances
+   anywhere (they can sit in or outside a line amount), and the lines and
+   the groups add up to the same total. Then only the split differs. */
+function lineVatRate(pct,cat){
+  if(pct!=null)return +pct;
+  return ZERO_VAT_CATS.includes(String(cat||'').toUpperCase())?0:null;
+}
+function lineVatSplitFinding(inv){
+  const groups=(inv.extras&&inv.extras.vatGroups)||[];
+  const lines=inv.lines||[];
+  if(!groups.length||!lines.length)return null;
+  if((inv.charges||[]).length||lines.some(l=>(l.charges||[]).length))return null;
+  if(groups.some(g=>g.taxable==null||lineVatRate(g.pct,g.cat)==null))return null;
+  if(lines.some(l=>l.lineAmount==null||lineVatRate(l.vatPct,l.vatCat)==null))return null;
+  const byL=new Map(),byG=new Map();
+  lines.forEach(l=>{const r=lineVatRate(l.vatPct,l.vatCat);byL.set(r,(byL.get(r)||0)+Math.abs(l.lineAmount));});
+  groups.forEach(g=>{const r=lineVatRate(g.pct,g.cat);byG.set(r,(byG.get(r)||0)+Math.abs(g.taxable));});
+  const sum=m=>[...m.values()].reduce((a,b)=>a+b,0);
+  const tL=sum(byL),tG=sum(byG);
+  if(Math.abs(tL-tG)>0.05)return null;
+  const rates=[...new Set([...byL.keys(),...byG.keys()])].sort((a,b)=>b-a);
+  // Generous tolerance (rule 7): rounding per line never trips it.
+  const tol=Math.max(1,0.005*tL);
+  const off=rates.filter(r=>Math.abs((byL.get(r)||0)-(byG.get(r)||0))>tol);
+  if(!off.length)return null;
+  const cur=inv.currency||'EUR',a=v=>esc(fmtAmt(v,cur));
+  const parts=off.map(r=>`${r}%: lines ${a(byL.get(r)||0)}, summary ${a(byG.get(r)||0)}`).join('; ');
+  const vatL=rates.reduce((x,r)=>x+(byL.get(r)||0)*r/100,0);
+  const vatG=groups.every(g=>g.tax!=null)?groups.reduce((x,g)=>x+Math.abs(g.tax),0):null;
+  const vatNote=vatG!=null&&Math.abs(vatL-vatG)>0.05?` VAT worked out from the lines would be ${a(vatL)}; the summary states ${a(vatG)}.`:'';
+  return {level:'warn',html:fkey('line-vat-split')+`<strong>The VAT summary splits the amount over the rates differently from the lines</strong>: ${parts}.`+moreInfo(`The lines and the VAT summary add up to the same total (${a(tL)}), but not per VAT rate.${vatNote} This is often a 0% amount, such as a deposit, inside a line amount at another rate, instead of on its own line or as a charge with its own rate. Worth a look.`)};
+}
 /* GS1 check digit (mod 10, weights 3/1 from the right) for GTIN-8/12/13/14
    and SSCC-18. A real Supplier Bravo DESADV carried SSCC 371234560000012345,
    whose last digit doesn't match its check digit; ECHO said nothing. Only
@@ -6014,6 +6050,7 @@ function parseInvoicEdifact(raw){
         const taxType=(el[2]||'').trim();
         const category=(comp(6)[0]||'').trim();
         if(curAlc)curAlc.vatCat=category||null;
+        else if(curLine&&!inSummary&&category)curLine.vatCat=category;
         // Summary VAT groups (TAX followed by its MOA+125/124), per rate:
         // the deposit check compares the 0% group with the deposit total.
         if(inSummary&&!curAlc)(cur.extras.vatGroups=cur.extras.vatGroups||[]).push({pct,cat:category||null,taxable:null,tax:null});
@@ -7437,6 +7474,7 @@ function compareInvoice(sup,bol){
   // SSCC is: it's whichever side sent it that needs to fix it, not Transus.
   perSideOnce(add,sup,bol,(f,label,a)=>taxIssueFindings(f.taxIssues).forEach(t=>a('warn',`${label} — ${t}`,'message')),invJump);
   perSideOnce(add,sup,bol,(f,label,a)=>{const t=vatGroupNoTaxableFinding(f);if(t)a(t.level,`${label} — ${t.html}`,t.level==='info'?'info':'message');},invJump);
+  perSideOnce(add,sup,bol,(f,label,a)=>{const t=lineVatSplitFinding(f);if(t)a(t.level,`${label} — ${t.html}`,'message');},invJump);
   perSideOnce(add,sup,bol,(f,label,a)=>{if(f.taxRateEncodingMismatch)a('warn',`${label} — ${taxRateEncodingMismatchText()}`,'message');},invJump);
   perSideOnce(add,sup,bol,(f,label,a,j)=>illegalTextCharFindings(f.illegalTextChars,j).forEach(t=>a('warn',`${label} — ${t}`,'message')),invJump);
   // MOA+131 / MOA+259 vs the ALC amounts: one side's own numbers, per side,
@@ -8799,6 +8837,7 @@ function invoiceOverviewHtml(inv,opts={}){
   if(noIdLines)qcAdd('warn',fkey('no-identifier')+`${noIdLines} line(s) have no EAN or item number at all.`);
   taxIssueFindings(inv.taxIssues).forEach(t=>qcAdd('warn',t));
   {const t=vatGroupNoTaxableFinding(inv);if(t)qcAdd(t.level,t.html,t.level==='info'?'info':'message');}
+  {const t=lineVatSplitFinding(inv);if(t)qcAdd(t.level,t.html,'message');}
   if(inv.taxRateEncodingMismatch)qcAdd('warn',taxRateEncodingMismatchText());
   illegalTextCharFindings(inv.illegalTextChars,jumpCall).forEach(t=>qcAdd('warn',t));
   {const f=gs1CheckDigitFinding(gs1CheckDigitIssues(inv.lines.map(l=>l.gtin),[]),jumpCall);if(f)qcAdd('warn',f);}

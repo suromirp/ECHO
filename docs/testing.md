@@ -539,6 +539,11 @@ actual test fixtures, don't just keep this list as prose:
   message are a Message check in Quick check and (bol side) in Compare; a
   file with correct counts says nothing. Fixtures need a correct UNT count
   (UNH to UNT, both included), or this check shows up in their results.
+- **Lines and VAT summary split differently** (`specs/invoic.spec.js`,
+  `invoic/line-vat-split.sup.edi`): a 9% line of 120.00 and a 0% line of
+  0.00 against a summary of 100.00 at 9% and 20.00 at 0%. A message check
+  in Compare and Quick check, with the VAT worked out from the lines in
+  More info; `multi-vat.sup.transusxml.xml` stays quiet.
 - **VAT group without a taxable amount** (`specs/invoic.spec.js`,
   `invoic/vat-group-no-taxable.sup.edi`): a 21% group with only MOA+124 is
   a Message check in Compare and Quick check; `finding-categories.sup.edi`

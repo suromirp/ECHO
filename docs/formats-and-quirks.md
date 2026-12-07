@@ -851,6 +851,18 @@ never as invalid.
   the envelope check: supplier in Compare, bol for ORDERS. Many synthetic
   fixtures had a UNT count off by a few; those were corrected when the
   check came in.
+- **Lines and VAT summary split the total differently** (`lineVatSplitFinding`,
+  key `line-vat-split`, INVOIC, both modes). A real supplier invoice had a
+  9% line whose amount held a 0% deposit (about 0.15 per can), with no ALC,
+  while the summary split the same total into a 9% group and a 0% group
+  (category E, no rate). Totals agree, the split per rate does not, so the
+  VAT worked out from the lines differs from the stated VAT. Only checked
+  when it can be done cleanly: every line has an amount and a known rate
+  (a zero category counts as 0%), every group a taxable amount, no
+  charges or allowances anywhere (they may sit in or outside a line
+  amount), and lines and groups add up to the same total. Tolerance per
+  rate: the larger of 1.00 and 0.5% of the total. Line TAX categories are
+  now kept on the line (`vatCat`) for this.
 - **VAT group without a taxable amount** (`vatGroupNoTaxableFinding`,
   key `vat-group-no-taxable`, INVOIC, both modes). A real supplier invoice
   had its 21% group in the summary as `TAX+7` with only the VAT amount; bol

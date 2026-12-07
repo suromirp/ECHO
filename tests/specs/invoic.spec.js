@@ -1277,3 +1277,25 @@ test('a file with several invoices starts with a table of them', async ({ page }
   await list.locator('tbody tr').nth(1).click();
   await expect(page.locator('#invDet1')).toHaveAttribute('open', '');
 });
+
+// Lines and VAT summary add up to the same total but split it over the
+// rates differently (a 0% amount inside a 9% line): a message check in
+// both modes. A clean multi-rate invoice stays quiet.
+test('lines and VAT summary that split the total differently per rate are noted, in both modes', async ({ page }) => {
+  const want = 'The VAT summary splits the amount over the rates differently from the lines: 9%: lines 120.00 EUR, summary 100.00 EUR; 0%: lines 0.00 EUR, summary 20.00 EUR';
+  await openApp(page);
+  await runCompareFixtures(page, path.join(FIX, 'line-vat-split.sup.edi'), path.join(FIX, 'finding-categories.bol.ubl.xml'));
+  const buckets = await invoiceFindingsByCategory(page);
+  expect(buckets.message.join('\n')).toContain(want);
+  expect(buckets.diff.join('\n')).not.toContain('splits the amount');
+
+  await openApp(page);
+  await runQuickFixture(page, path.join(FIX, 'line-vat-split.sup.edi'));
+  const ov = page.locator('#quickOverview');
+  await expect(ov).toContainText(want);
+  await expect(ov).toContainText('VAT worked out from the lines would be 10.80 EUR; the summary states 9.00 EUR');
+
+  await openApp(page);
+  await runQuickFixture(page, path.join(FIX, 'multi-vat.sup.transusxml.xml'));
+  await expect(page.locator('#quickOverview')).not.toContainText('splits the amount');
+});
