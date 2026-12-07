@@ -124,7 +124,12 @@ test('an invoice checked against its order: price, more than ordered, EAN not in
 
   await openApp(page);
   await runCompareFixtures(page, INV, INV);
+  // With a helper there, an invoice in Compare can fetch its order too.
+  await page.evaluate(() => { document.documentElement.dataset.pkgBridge = '1'; document.getElementById('tabQuickBtn').click(); document.getElementById('tabCompareBtn').click(); });
+  await expect(page.locator('#orderOptCompare #orderFetchBtn')).toBeVisible();
+  expect(await page.locator('#orderFetchBtn').getAttribute('data-order')).toBe('8123460');
   await page.locator('#orderInputCompare').setInputFiles(ORD);
+  await expect(page.locator('#orderFetchBtn')).toBeHidden();
   const res = page.locator('#invoiceResults');
   await expect(res).toContainText('Supplier — Net price differs from the order');
   await expect(res).toContainText('Supplier — Invoiced more than ordered');

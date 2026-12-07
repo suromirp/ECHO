@@ -961,7 +961,7 @@
           <span class="btn filebtn" title="Optional: the original bol order (ORDERS) for this message"><svg class="ic" aria-hidden="true"><use href="#i-clip"/></svg>Add the order (optional)…<input type="file" id="orderInputQuick" accept=".txt,.edi,.dat,.edifact,.xml,.zip"></span>
           <span class="fname hidden" id="orderNameQuick"></span>
           <button class="btn ghost hidden" id="orderClearQuick" type="button">Remove order</button>
-          <span class="dim" id="orderHintQuick" title="Checks an ORDRSP or DESADV against what was ordered: EANs, quantities and dates. For a DESADV the order response works too.">Checks against what was ordered.</span>
+          <span class="dim" id="orderHintQuick" title="Checks an order response, despatch advice or invoice against what was ordered: EANs, quantities and dates, and prices for an invoice. For a DESADV the order response works too.">Checks against what was ordered.</span>
         </div>
       <div class="actions">
         <button class="btn primary" id="quickFormatBtn">Analyze &amp; show</button>
@@ -1029,7 +1029,7 @@
           <button class="btn ghost hidden" id="orderFetchBtn" type="button" data-order="" title="Looks up the order of this message in Transus and adds it here">Get the order from Transus</button>
           <span class="fname hidden" id="orderNameCompare"></span>
           <button class="btn ghost hidden" id="orderClearCompare" type="button">Remove order</button>
-          <span class="dim" id="orderHintCompare" title="Checks an ORDRSP or DESADV against what was ordered: EANs, quantities and dates. For a DESADV the order response works too.">Checks against what was ordered.</span>
+          <span class="dim" id="orderHintCompare" title="Checks an order response, despatch advice or invoice against what was ordered: EANs, quantities and dates, and prices for an invoice. For a DESADV the order response works too.">Checks against what was ordered.</span>
         </div>
       <div class="actions">
         <button class="btn primary" id="compareBtn" disabled>Compare</button>
@@ -1816,6 +1816,8 @@ function showTab(which){
   }
   showTab.at=to;
   if(v==='side')sxEnter();
+  // (before the page has finished loading, there is nothing to sync yet)
+  try{pkgOrderSync();}catch(err){}
 }
 /* The marker behind the active tab: one pseudo-element on the tab bar that
    slides to wherever the active tab stands. Placed from the tab's own box,
@@ -10568,13 +10570,16 @@ async function handleZip(file,quiet){
       showTab('quick');
       document.getElementById('quickInput').value=text;
       quickPkg={name:file.name,text};
+      // A package from the list keeps its order here too, so it is checked
+      // against it without adding it again.
+      {const q=zipQ.find(x=>x.key===zipQActive&&x.name===file.name);if(q){orderState.quick=q.order||null;orderSetUi('quick');}}
       quickFormat();
       const banner=document.createElement('div');
       banner.className='note-inline';
       banner.style.cssText='color:var(--warn);border:1px solid var(--warn);border-radius:8px;padding:10px 12px;margin-bottom:12px;';
       const pmv=pkgMeta[file.name]||{};
       banner.innerHTML=pmv.validation||pmv.validationPending||/validation error/i.test(pmv.reason||'')
-        ?`! <strong>Stopped at Transus's validation.</strong> Transus didn't make a bol version of this message, so the package only holds the supplier's ("${esc(name)}") and there is nothing to compare. Shown here in Quick check, with the validation errors.`
+        ?`! <strong>Stopped at Transus's validation.</strong> Transus didn't make a bol version of this message, so the package only holds the supplier's ("${esc(name)}") and there is nothing to compare. Shown here in Quick check, with the validation errors. The order can still be added above, to check the message against what was ordered.`
         :`! <strong>Switched here automatically.</strong> The ZIP you dropped only contained one message ("${esc(name)}"), not a supplier/bol pair — so there was nothing to compare. Shown here in Quick check instead.`;
       const ov=document.getElementById('quickOverview');
       ov.insertBefore(banner,ov.firstChild);
@@ -10730,23 +10735,53 @@ function pkgMetaTake(){
 }
 // The order number of the message on screen, for a helper that can fetch
 // the matching order: kept on the button, shown only when a helper said
-// it is there (data-pkg-bridge on <html>).
+// it is there (data-pkg-bridge on <html>). The button goes where the
+// message is: Compare, or Quick check (a package Transus stopped at its
+// validation has no bol file and opens there). Order responses, despatch
+// advices and invoices all have something to check against the order.
+function msgOrderNos(text){
+  if(detectMsgType(text)==='INVOIC'){
+    const inv=parseInvoices(text)[0];
+    return inv?headerOrders(invoiceAsFacts(inv)):[];
+  }
+  const f=parseFactsList(text)[0];
+  return f&&(f.msgType==='ORDRSP'||f.msgType==='DESADV')?headerOrders(f):[];
+}
 function pkgOrderSync(){
   const btn=document.getElementById('orderFetchBtn');
+  const quick=document.getElementById('viewQuick').classList.contains('active');
   let no='';
-  if(cstate.sup&&!orderState.compare&&!document.getElementById('results').classList.contains('hidden')){
+  if(quick){
+    const raw=document.getElementById('quickInput').value;
+    if(raw.trim()&&!orderState.quick&&!document.getElementById('quickOrigPanel').classList.contains('hidden')){
+      try{no=msgOrderNos(raw)[0]||'';}catch(err){no='';}
+    }
+  }else if(cstate.sup&&!orderState.compare&&!(document.getElementById('results').classList.contains('hidden')&&document.getElementById('invoiceResults').classList.contains('hidden'))){
     // A supplier file can hold several documents (one interchange with 8
     // DESADVs): take the one Compare matched to bol's, not simply the first.
     try{
-      const sl=parseFactsList(cstate.sup.text),bl=cstate.bol?parseFactsList(cstate.bol.text):[];
-      const pr=bl.length?matchFactsPair(sl,bl).pairs.find(x=>x.sup):null;
-      const f=pr?pr.sup:sl[0];
-      if(f&&(f.msgType==='ORDRSP'||f.msgType==='DESADV'))no=headerOrders(f)[0]||'';
+      if(detectMsgType(cstate.sup.text)==='INVOIC')no=msgOrderNos(cstate.sup.text)[0]||'';
+      else{
+        const sl=parseFactsList(cstate.sup.text),bl=cstate.bol?parseFactsList(cstate.bol.text):[];
+        const pr=bl.length?matchFactsPair(sl,bl).pairs.find(x=>x.sup):null;
+        const f=pr?pr.sup:sl[0];
+        if(f&&(f.msgType==='ORDRSP'||f.msgType==='DESADV'))no=headerOrders(f)[0]||'';
+      }
     }catch(err){no='';}
   }
+  const home=document.getElementById(quick?'orderOptQuick':'orderOptCompare');
+  if(btn.parentElement!==home&&!btn.disabled)home.insertBefore(btn,document.getElementById(quick?'orderHintQuick':'orderHintCompare'));
   btn.dataset.order=no;
+  btn.title=no?`Looks up order ${no} in Transus and adds it here`:'';
   btn.classList.toggle('hidden',!no||document.documentElement.dataset.pkgBridge!=='1');
 }
+// The helper always hands a fetched order to Compare's order input; when
+// the button was clicked in Quick check, it belongs there.
+function orderFetchMode(mode){
+  return mode==='compare'&&document.getElementById('orderFetchBtn').closest('#orderOptQuick')?'quick':mode;
+}
+// Quick check redraws its overview for every message it shows.
+new MutationObserver(()=>pkgOrderSync()).observe(document.getElementById('quickOverview'),{childList:true});
 
 /* ---- Package list: several ZIPs at once, and a watched download folder ----
    Downloading each message package from Transus and importing it by hand
@@ -11576,7 +11611,7 @@ function orderSetUi(mode){
   nm.classList.toggle('hidden',!st);
   document.getElementById('orderClear'+M).classList.toggle('hidden',!st);
   document.getElementById('orderHint'+M).classList.toggle('hidden',!!st);
-  if(mode==='compare'&&typeof pkgOrderSync==='function')pkgOrderSync();
+  if(typeof pkgOrderSync==='function')pkgOrderSync();
 }
 function orderRerun(mode){
   if(mode==='compare'){if(cstate.bol&&cstate.sup&&!(document.getElementById('results').classList.contains('hidden')&&document.getElementById('invoiceResults').classList.contains('hidden')))runCompare();}
@@ -11588,7 +11623,8 @@ function orderLoad(mode,name,text){
   try{f=parseFactsList(text)[0];}catch(err){f=null;}
   if(!f||(f.msgType!=='ORDERS'&&f.msgType!=='ORDRSP')||!f.lines.length){say(`"${name}" isn't an order (ORDERS) or order response (ORDRSP) ECHO can read, so it wasn't added.`,true);return;}
   orderState[mode]={name,facts:f};
-  if(mode==='compare')pkgOrderAttach(orderState.compare);
+  // In Quick check only a package on screen has a place in the list to keep it.
+  if(mode==='compare'||quickPkgName())pkgOrderAttach(orderState[mode]);
   orderSetUi(mode);
   say(`${f.msgType==='ORDRSP'?'Order response':'Order'} ${f.docNumber||''} added: ${f.lines.length} line${f.lines.length===1?'':'s'}.`);
   orderRerun(mode);
@@ -11619,7 +11655,7 @@ async function orderLoadZip(mode,file){
 }
 function orderClear(mode){
   orderState[mode]=null;
-  if(mode==='compare'){const q=zipQ.find(x=>x.key===zipQActive);if(q){q.order=null;q.level=null;zipQRender();}}
+  if(mode==='compare'||quickPkgName()){const q=zipQ.find(x=>x.key===zipQActive);if(q){q.order=null;q.level=null;zipQRender();}}
   orderSetUi(mode);orderRerun(mode);
 }
 /* An order added in Compare goes with the open package, and with every
@@ -11638,7 +11674,7 @@ function pkgOrderAttach(st){
   zipQRender();
 }
 [['compare','Compare'],['quick','Quick']].forEach(([mode,M])=>{
-  document.getElementById('orderInput'+M).addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;(/\.zip$/i.test(f.name)?orderLoadZip(mode,f):readFileText(f).then(t=>orderLoad(mode,f.name,t)));e.target.value='';});
+  document.getElementById('orderInput'+M).addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const m=orderFetchMode(mode);(/\.zip$/i.test(f.name)?orderLoadZip(m,f):readFileText(f).then(t=>orderLoad(m,f.name,t)));e.target.value='';});
   document.getElementById('orderClear'+M).addEventListener('click',()=>orderClear(mode));
 });
 document.getElementById('resetBtn').addEventListener('click',()=>{orderState.compare=null;orderSetUi('compare');});

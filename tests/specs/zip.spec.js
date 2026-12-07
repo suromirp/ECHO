@@ -459,3 +459,31 @@ test('a package Transus could not place says ECHO could read it', async ({ page 
   await expect(help).toContainText("can't see Transus's own reason");
   await expect(page.locator('#quickOverview')).toContainText("GLN check digit doesn't match");
 });
+
+// A package Transus stopped at its validation holds only the supplier's
+// file and opens in Quick check. The order can still be fetched there,
+// for an invoice too, and lands in Quick check, not in Compare.
+test('a package stopped at validation can get its order in Quick check, an invoice too', async ({ page }) => {
+  const dir = path.join(__dirname, '..', 'fixtures');
+  await openApp(page);
+  await page.evaluate(() => {
+    document.documentElement.dataset.pkgBridge = '1';
+    document.getElementById('zipInput').dataset.pkgMeta = JSON.stringify({ 'invoice-stopped.zip': { reason: 'Validation error' } });
+  });
+  await page.locator('#zipInput').setInputFiles(path.join(dir, 'zip', 'invoice-stopped.zip'));
+  await expect(page.locator('#viewQuick')).toHaveClass(/active/, { timeout: 5000 });
+  await expect(page.locator('#quickOverview')).toContainText('Stopped at Transus');
+  const btn = page.locator('#orderFetchBtn');
+  await expect(btn).toBeVisible();
+  await expect(page.locator('#orderOptQuick #orderFetchBtn')).toHaveCount(1);
+  expect(await btn.getAttribute('data-order')).toBe('8123460');
+  // What the helper does with a fetched order: hand it to Compare's input.
+  await page.locator('#orderInputCompare').setInputFiles(path.join(dir, 'orders', 'for-invoice.edi'));
+  await expect(page.locator('#orderNameQuick')).toBeVisible();
+  await expect(page.locator('#orderNameCompare')).toBeHidden();
+  await expect(page.locator('#quickOverview')).toContainText('Invoiced more than ordered');
+  await expect(btn).toBeHidden();
+  // Back in Compare, the button goes home again.
+  await page.locator('#tabCompareBtn').click();
+  await expect(page.locator('#orderOptCompare #orderFetchBtn')).toHaveCount(1);
+});

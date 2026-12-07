@@ -839,6 +839,15 @@ validation"), with the Transus status and validation errors there too
 unchanged). A report dropped in Quick check goes with that package. Report
 all adds the validation errors under such a package.
 
+Such a message can still be checked against its order there. "Get the
+order from Transus" moves to wherever the message is (Compare or Quick
+check, `pkgOrderSync`), and works for invoices as well as order
+responses and despatch advices (`msgOrderNos`). The helper always hands
+the fetched order to Compare's order input; when the button sat in Quick
+check, ECHO puts it in Quick check (`orderFetchMode`), so the helper did
+not need to change. A package from the list keeps its order in Quick
+check too, and an order added there is kept with the package.
+
 When Transus's reason names validation errors but no report came along
 (a helper older than 3.11, or a package downloaded by hand), the Transus
 validation block says so: where the report is in Transus, that it can be

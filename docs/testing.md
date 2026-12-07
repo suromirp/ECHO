@@ -706,6 +706,12 @@ the actual test suite in the same commit as the fix.
   `Message_ID_100000001.zip` alone, as a package for a message stopped at
   validation (no bol version). `helper.spec.js`: it opens in Quick check
   with the "Stopped at Transus's validation" note and both errors.
+- `zip/invoice-stopped.zip` — `invoic/against-order.sup.edi` alone in a
+  package, for an invoice stopped at validation. `zip.spec.js`: it opens
+  in Quick check, "Get the order from Transus" shows there with the
+  invoice's order number, and the order the helper hands to Compare's
+  input lands in Quick check and is checked. `against-order.spec.js`: an
+  invoice in Compare shows the button too.
 - No fixture — `pwa.spec.js`: a file handed over through `launchQueue`
   while the page is still loading opens in Quick check, and a file the
   browser won't let ECHO read ends in a status line, not in silence. The
