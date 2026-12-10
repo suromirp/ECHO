@@ -1299,3 +1299,13 @@ test('lines and VAT summary that split the total differently per rate are noted,
   await runQuickFixture(page, path.join(FIX, 'multi-vat.sup.transusxml.xml'));
   await expect(page.locator('#quickOverview')).not.toContainText('splits the amount');
 });
+
+// PRI+AAA:250.00:::100:PCE is a price for 100 pieces. Read as a price per
+// piece, 20 x 250.00 gave a line amount 100 times too high.
+test('a price for 100 pieces (PRI unit price basis) is read per piece', async ({ page }) => {
+  await openApp(page);
+  await runQuickFixture(page, path.join(FIX, 'price-basis.sup.edi'));
+  const ov = page.locator('#quickOverview');
+  await expect(ov).toContainText('2.50');
+  await expect(ov).not.toContainText('quantity × net price gives');
+});

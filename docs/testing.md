@@ -712,6 +712,9 @@ the actual test suite in the same commit as the fix.
   invoice's order number, and the order the helper hands to Compare's
   input lands in Quick check and is checked. `against-order.spec.js`: an
   invoice in Compare shows the button too.
+- `invoic/price-basis.sup.edi` — `PRI+AAA:250.00:::100:PCE` on 20 pieces,
+  line amount 50.00. `invoic.spec.js`: the net price shows as 2.50 and no
+  quantity x price note appears.
 - No fixture — `pwa.spec.js`: a file handed over through `launchQueue`
   while the page is still loading opens in Quick check, and a file the
   browser won't let ECHO read ends in a status line, not in silence. The

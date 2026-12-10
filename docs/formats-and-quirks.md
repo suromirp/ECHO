@@ -1567,6 +1567,13 @@ never as invalid.
   finding instead of one per item, next to bol's own Message check. The
   synthetic fixtures model the pattern; no real pair with only the
   supplier lacking `RFF+ON` has been seen yet.
+- **`PRI` with a unit price basis**: `PRI+INV:3544.72:::100:PCE` is a
+  price for 100 pieces (C509 element 5284), seen in a real food-sector
+  invoice. ECHO read it as a price per piece, so quantity x price came out
+  100 times the line amount and a false arithmetic note followed. Prices
+  are now divided by the basis (`priBasis`) in the invoice and the
+  ORDRSP/DESADV parsers. XML `BaseQuantity` is not handled yet: no real
+  message has used it.
 - **Packing reference from `RFF+DQ`/`RFF+AAS` only**: the Header fields
   table read the packing reference from `RFF+BM` alone and showed "—" for
   a supplier that only sends a despatch note reference. It falls back to
