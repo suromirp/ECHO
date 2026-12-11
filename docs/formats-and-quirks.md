@@ -651,6 +651,18 @@ digits that aren't 8, 12, 13 or 14 long (all zeros skipped), as one
 grouped Message check in both modes, worded as observed ("N digits"),
 never as invalid.
 
+## Negative quantity on a line
+
+A supplier sent a partial cancellation as `QTY+182:-50` next to
+`QTY+12:50` (action 6). Transus rejected the order response with
+"Quantity is negative", and ECHO had no check that pointed at it: the
+error card said it saw nothing in the message. `checkNegativeQuantity`
+now names any line quantity below zero (any QTY qualifier) as a Message
+check, in Quick check and per side in Compare, and the Transus error
+"Quantity not accepted or negative" links to it (`qty-negative`). A
+cancelled or backorder quantity is the number of pieces itself, without a
+minus.
+
 ## Confirmed EDIFACT / qualifier-code quirks (real production data)
 
 - **An all-zeros EAN (`LIN+1++0000000000000:EN`) in bol's DESADV output**
