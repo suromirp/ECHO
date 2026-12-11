@@ -1077,3 +1077,26 @@ test('an X12 855 is read as an ORDRSP and paired with bol output on the order', 
   await expect(ov).toContainText('X12');
   await expect(page.locator('#quickOutput')).toContainText('BAK*00*AC*PO47101');
 });
+
+// A partial cancellation sent with a minus sign (QTY+182:-3). Transus
+// rejects it as "Quantity is negative"; ECHO names it in both modes and
+// links it from that error.
+test('a negative quantity is a Message check in both modes and explains the Transus error', async ({ page }) => {
+  const f = path.join(FIX, 'negative-cancelled-qty.edi');
+  await openApp(page);
+  await runQuickFixture(page, f);
+  const ov = page.locator('#quickOverview');
+  await expect(ov).toContainText('Negative quantity on a line');
+  await expect(ov).toContainText('QTY+182');
+  await expect(ov).toContainText('(1 line)');
+
+  await openApp(page);
+  await runCompareFixtures(page, f, f);
+  const buckets = await findingsByCategory(page);
+  expect(buckets.message.filter(t => t.includes('Negative quantity on a line'))).toHaveLength(1);
+  expect(buckets.diff.some(t => t.includes('Negative quantity'))).toBe(false);
+
+  await openApp(page);
+  await runQuickFixture(page, path.join(FIX, 'normal-accepted.edi'));
+  await expect(page.locator('#quickOverview')).not.toContainText('Negative quantity');
+});
