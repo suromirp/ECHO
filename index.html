@@ -1861,7 +1861,7 @@ const ACTION_TOOLTIP={
    quantity (ORDRSP QTY+12 is the confirmed one). */
 function qtyName(q,type){
   if(q==='12')return type==='DESADV'?'Despatched':'Confirmed';
-  return {'83':'Backorder','182':'Cancelled','47':'Quantity','59':'Quantity per pack','21':'Ordered'}[q]||('Qty '+q);
+  return {'18':'Original','83':'Backorder','182':'Cancelled','47':'Quantity','59':'Quantity per pack','21':'Ordered'}[q]||('Qty '+q);
 }
 function actionPillHtml(a,ctx){
   if(!a)return '—';
@@ -2014,6 +2014,7 @@ function parseFactsEdifact(raw){
       if(c[0]==='ON'&&c[1]){if(cur)cur.orders.add(c[1]);else f.orderRefsHeader.add(c[1]);}
       else if((c[0]==='DQ'||c[0]==='AAS')&&c[1]&&!cur){if(!f.deliveryNoteRefs.includes(c[1])){f.deliveryNoteRefs.push(c[1]);if(!f.deliveryNoteQual)f.deliveryNoteQual=c[0];}}
       else if(c[0]==='VA'&&c[1]&&lastParty&&f.parties[lastParty])f.parties[lastParty].vat=c[1];
+      else if(c[0]==='ADE'&&/^BACKORDER-?Y/i.test(c[1]||'')&&!cur)f.backorderAllowed=true;
       // EUDR due diligence references (RFF+DDR / RFF+DDV), per LIN in
       // bol's DESADV; kept per line, a header one on the message.
       else if((c[0]==='DDR'||c[0]==='DDV')&&c[1]){const o=cur?(cur.eudr=cur.eudr||{}):(f.eudrHeader=f.eudrHeader||{});const a=o[c[0]]=o[c[0]]||[];if(!a.includes(c[1]))a.push(c[1]);}
@@ -2046,6 +2047,15 @@ function parseFactsEdifact(raw){
   // the one bol's output always carries; 17/2 are older supplier-side
   // equivalents. Prefer 132 when present so both sides compare like for like.
   if(f.headerDtm['132'])f.arrivalDate=f.headerDtm['132'];
+  /* ORDCHG (bol's order change, used by very few suppliers) is read as an
+     order, so it works wherever an ORDERS does, the order check included.
+     Per line: LIN020 3 = changed, 4 = unchanged (not an ORDRSP action),
+     QTY+18 the original, QTY+21 the quantity now ordered, QTY+182 the
+     cancelled part. */
+  if(f.msgType==='ORDCHG'){
+    f.msgType='ORDERS';f.orderChange=true;
+    f.lines.forEach(l=>{l.changeInd=l.action;l.action=null;});
+  }
   if(f.docDate)f.docDate=normDate(f.docDate);
   if(f.arrivalDate)f.arrivalDate=normDate(f.arrivalDate);
   if(f.despatchDate)f.despatchDate=normDate(f.despatchDate);
@@ -3597,6 +3607,21 @@ function checkSomeLinesWithoutPrice(facts,label,add,jumpCall,skip){
    Compare, zeros only in bol's output while the supplier sent a real EAN on
    the same line number is a transformation question instead
    (compareZeroGtin). */
+/* An order change line whose original quantity (QTY+18) isn't the new
+   quantity (QTY+21) plus the cancelled part (QTY+182), as bol's ORDCHG
+   spec has it. The message's own arithmetic: both modes. */
+function checkOrderChangeQty(facts,label,add,jumpCall){
+  if(!facts.orderChange)return;
+  const off=facts.lines.filter(l=>{
+    const o=num(l.qty['18']),n=num(l.qty['21']),c=num(l.qty['182'])||0;
+    return o!==null&&n!==null&&Math.abs(o-(n+c))>1e-6;
+  });
+  if(!off.length)return;
+  const vals=off.map(l=>`${l.gtin||'Line '+(l.lineNo||'?')} · ${l.qty['18']} = ${l.qty['21']} + ${l.qty['182']||0}?`);
+  add('warn',fkey('ordchg-qty')+`${label?label+' — ':''}<strong>Original quantity is not the new plus the cancelled quantity</strong> <span class="seg">(QTY+18 / QTY+21 / QTY+182)</span> on ${off.length} line${off.length===1?'':'s'}.`
+    +valueTagsHtml(vals,null,'lines')
+    +moreInfo(`In an order change, the original quantity (QTY+18) is the new quantity (QTY+21) plus the cancelled part (QTY+182). On these lines the three don't add up, so it is unclear how many are still ordered.`),'message');
+}
 function checkZeroGtin(facts,label,add,jumpCall,skip){
   const affected=facts.lines.filter(l=>l.gtinZeroed&&!(skip&&skip.has(l)));
   if(!affected.length)return;
@@ -5649,6 +5674,7 @@ function compare(bol,sup){
     checkTestFlag(bol,'Bol',add);
     perSideOnce(add,sup,bol,checkDtmDuplicateQualifier,factsJump);
     perSideOnce(add,sup,bol,checkZeroGtin,factsJump);
+    perSideOnce(add,sup,bol,checkOrderChangeQty,factsJump);
     perSideOnce(add,sup,bol,(f,label,a,j)=>{const t=factsGs1Finding(f,j);if(t)a('warn',`${label} — ${t}`,'message');},factsJump);
     perSideOnce(add,sup,bol,(f,label,a,j)=>{const t=factsEanLengthFinding(f,j);if(t)a('warn',`${label} — ${t}`,'message');},factsJump);
     const tagList=(items,what)=>{
@@ -6833,7 +6859,9 @@ function detectMsgType(raw){
       if(s.startsWith('UNH')){
         const el=splitEsc(s,delims.elem,delims.rel);
         const mi=splitEsc(el[2]||'',delims.comp,delims.rel)[0];
-        if(mi)return mi;
+        // An order change (ORDCHG) is read as an order: its QTY+21 is the
+        // quantity now ordered (see parseFactsEdifact).
+        if(mi)return mi==='ORDCHG'?'ORDERS':mi;
       }
     }
   }catch(e){}
@@ -9154,6 +9182,7 @@ function factsOverviewHtml(facts){
   const lineChecks=type==='ORDRSP'||type==='DESADV'||type==='ORDERS';
   if(lineChecks)checkDtmDuplicateQualifier(facts,'This message',qcAdd,jumpCall);
   if(lineChecks)checkZeroGtin(facts,'This message',qcAdd,jumpCall);
+  checkOrderChangeQty(facts,'',qcAdd,jumpCall);
   if(type==='ORDRSP'||type==='DESADV')checkOrderNearMiss(facts,'',qcAdd,jumpCall);
   if(type==='ORDRSP'||type==='DESADV')checkOrderNotNumeric(facts,'',qcAdd,jumpCall);
   if(type==='ORDRSP'||type==='DESADV')checkOrderSomeLines(facts,'',qcAdd,jumpCall);
@@ -9200,11 +9229,12 @@ function factsOverviewHtml(facts){
   // Layout: header line → summary → Findings (Worth checking inside) →
   // fields → parties → actions → search → tables (docs/ui-conventions.md).
   let h='';
-  h+=`<div class="ov-head"><span class="ov-type">${esc(type)}</span>`;
+  const shown=facts.orderChange?'ORDCHG':type;
+  h+=`<div class="ov-head"><span class="ov-type">${esc(shown)}</span>`;
   if(facts.docNumber)h+=`<span class="ov-sub">no. <strong>${esc(facts.docNumber)}</strong></span>`;
   if(facts.docDate)h+=`<span class="ov-sub">${esc(showDate(facts.docDate))}</span>`;
   h+=`<span class="ov-sub">${esc(facts.format)}</span></div>`;
-  h+=quickSummaryHtml(qcFindings,wcNotices.length,`this ${esc(type)} (${facts.lines.length} line${facts.lines.length===1?'':'s'})`,!!(facts.unb&&facts.unb.test));
+  h+=quickSummaryHtml(qcFindings,wcNotices.length,`this ${esc(shown)} (${facts.lines.length} line${facts.lines.length===1?'':'s'})`,!!(facts.unb&&facts.unb.test));
   h+=quickFindingsHtml(qcFindings,wcNotices.length?worthCheckingHtml('',wcNotices,jumpCall):'',
     {title:type+' quick check',doc:`${type} ${facts.docNumber||''}`.trim(),party:facts.parties&&facts.parties.SU,extra:[createdLine(facts),facts.unb&&facts.unb.test?'Marked as a test message':''].filter(Boolean).join('\n')});
 
@@ -9229,6 +9259,11 @@ function factsOverviewHtml(facts){
   // ORDERS: the header's requested delivery date (DTM+2). When only the
   // lines state one (bol's own ORDERS), say so rather than leave it out.
   if(type==='ORDERS'){
+    if(facts.orderChange){
+      const ch=facts.lines.filter(l=>l.changeInd==='3').length;
+      f.push(fieldHtml('Order change',`${ch} of ${facts.lines.length} line${facts.lines.length===1?'':'s'} changed <span class="seg">ORDCHG, LIN code 3</span>`,null,true));
+    }
+    if(facts.backorderAllowed)f.push(fieldHtml('Backorder allowed','Yes <span class="seg">RFF+ADE</span>',null,true));
     const hdrReq=facts.headerDtm&&facts.headerDtm['2'];
     const lineReq=[...new Set(facts.lines.map(l=>l.dtm&&l.dtm['2']).filter(Boolean))];
     if(hdrReq)f.push(fieldHtml('Requested delivery',clickDateField(normDate(hdrReq)),null,true));
@@ -11640,7 +11675,7 @@ document.getElementById('resetBtn').addEventListener('click',()=>{document.getEl
 function orderSetUi(mode){
   const st=orderState[mode],M=mode==='compare'?'Compare':'Quick';
   const nm=document.getElementById('orderName'+M);
-  nm.textContent=st?`${st.facts.msgType==='ORDRSP'?'Order response':'Order'} ${st.facts.docNumber||'?'} · ${st.facts.lines.length} line${st.facts.lines.length===1?'':'s'} (${st.name})`:'';
+  nm.textContent=st?`${st.facts.msgType==='ORDRSP'?'Order response':st.facts.orderChange?'Order change':'Order'} ${st.facts.docNumber||'?'} · ${st.facts.lines.length} line${st.facts.lines.length===1?'':'s'} (${st.name})`:'';
   nm.classList.toggle('hidden',!st);
   document.getElementById('orderClear'+M).classList.toggle('hidden',!st);
   document.getElementById('orderHint'+M).classList.toggle('hidden',!!st);

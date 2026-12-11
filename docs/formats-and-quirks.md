@@ -633,6 +633,20 @@ line (`compareEudrLoss`, a Transformation difference: it needs both
 messages). The XML dialects' field for them isn't known yet; check the
 raw XML when a real one arrives.
 
+## Order change (ORDCHG) and the backorder flag
+
+bol's EDIFACT spec V5.0 (December 2026) has an ORDCHG: `BGM+230`, the
+order in `RFF+ON`, and per line `LIN+n+3` (changed) or `LIN+n+4`
+(unchanged), with `QTY+18` the original quantity, `QTY+21` the new one
+and `QTY+182` the cancelled part (a fully cancelled line: 21 = 0, 182 =
+18). Very few suppliers receive it, so ECHO keeps it small: it is read as
+an ORDERS (`orderChange` set, the LIN code kept as `changeInd`, not read as
+an ORDRSP action), so it works as "the order" when checking an ORDRSP,
+DESADV or invoice, with the new quantities. Quick check shows ORDCHG, how
+many lines changed, and a Message check (both modes) when 18 isn't
+21 + 182 on a line. ORDERS V5.0 adds `RFF+ADE:BACKORDER-Y` (header):
+shown as "Backorder allowed".
+
 ## Order number on only some lines
 
 With no `RFF+ON` in the header, a line without its own `RFF+ON` can't be
