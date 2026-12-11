@@ -876,7 +876,11 @@ screen.
 
 Worth checking in Compare follows the same rule as Message checks: an
 observation that reads the same on both sides is shown once, labelled
-"Supplier (passed on unchanged to bol)" (`worthCheckingBothHtml`). The
+"Supplier, same in the bol version" (`worthCheckingBothHtml`). The label
+used to read "Supplier (passed on unchanged to bol)", which left a
+specialist asking what to do with it. The new one says the point is in
+the supplier's message and bol's version carries it as it came, so it is
+something to raise with the supplier, not a mapping question. The
 "Order reference missing on N lines" observation is gone: with a header
 order number it is structural, without one `checkOrderSomeLines` reports
 it as a Message check.

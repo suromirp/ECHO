@@ -386,8 +386,8 @@ actual test fixtures, don't just keep this list as prose:
   original message only once there is one. The import block folds to one
   line while a Compare result is shown.
 - **ORDRSP/DESADV/INVOIC**: one finding per cause — a per-side Message
-  check carried unchanged by bol's output is reported once as "Supplier
-  (passed on unchanged to bol)"; an SSCC without PAC is one finding whose
+  check carried unchanged by bol's output is reported once as "Supplier,
+  same in the bol version"; an SSCC without PAC is one finding whose
   effect lines say the SSCCs aren't in bol's output and that the values are
   20 characters (no separate "only in the supplier message", bol "No SSCC"
   or SSCC-length finding, in either mode); ORDRSP's date-only action 6

@@ -492,11 +492,11 @@ test('an all-zeros EAN and an incomplete order number passed on unchanged are ea
   const buckets = await invoiceFindingsByCategory(page);
   const zero = buckets.message.filter(t => /EAN is all zeros/.test(t));
   expect(zero).toHaveLength(1);
-  expect(zero[0]).toContain('passed on unchanged to bol');
+  expect(zero[0]).toContain('Supplier, same in the bol version');
   expect(zero[0]).toContain('Line 20');
   const order = buckets.message.filter(t => /Order number looks incomplete/.test(t));
   expect(order).toHaveLength(1);
-  expect(order[0]).toContain('passed on unchanged to bol');
+  expect(order[0]).toContain('Supplier, same in the bol version');
   expect(order[0]).toContain('150201 → 6150201?');
   expect(order[0]).toContain('line 30');
   expect(buckets.diff.some(t => /zeros|Order/.test(t))).toBe(false);
@@ -551,7 +551,7 @@ test('qty x price is checked per line and per side; PRI+INV is a net-price fallb
   const buckets = await invoiceFindingsByCategory(page);
   const arith = buckets.message.filter(t => /quantity × net price/.test(t));
   expect(arith).toHaveLength(1);
-  expect(arith[0]).toContain('Supplier (passed on unchanged to bol)');
+  expect(arith[0]).toContain('Supplier, same in the bol version');
   expect(arith[0]).toContain('8710000000093');
   expect(arith[0]).toContain('gross price (16.709)');
   expect(buckets.message.some(t => /8710000000086/.test(t))).toBe(false);
@@ -583,7 +583,7 @@ test('one-side findings are Message checks, info notes are Good to know, absent-
   await expect(page.locator('#invoiceResults')).toBeVisible();
   const b = await invoiceFindingsByCategory(page);
   // The same count on both sides is reported once, as passed on unchanged.
-  expect(b.message.some(t => /Supplier \(passed on unchanged to bol\) — 1 line\(s\) without an EAN/.test(t))).toBe(true);
+  expect(b.message.some(t => /Supplier, same in the bol version — 1 line\(s\) without an EAN/.test(t))).toBe(true);
   expect(b.message.some(t => /Bol — 1 line\(s\) without an EAN/.test(t))).toBe(false);
   expect(b.message.some(t => /Supplier — Order reference is ambiguous on 1 EAN/.test(t) && t.includes('8710000000017'))).toBe(true);
   expect(b.diff.some(t => /without an EAN|ambiguous/.test(t))).toBe(false);
@@ -793,7 +793,7 @@ test('MOA+131 not matching the sum of the ALC amounts is a Message check, in bot
   const d = await invoiceFindingsByCategory(page);
   const df = d.message.filter(t => /MOA\+131/.test(t));
   expect(df).toHaveLength(1);
-  expect(df[0]).toContain('Supplier (passed on unchanged to bol)');
+  expect(df[0]).toContain('Supplier, same in the bol version');
 
   await openApp(page);
   await runQuickFixture(page, path.join(FIX, 'charge-total-mismatch.sup.edi'));
@@ -847,7 +847,7 @@ test('rounding gaps on several lines are one grouped finding with EAN tags, in C
   const b = await invoiceFindingsByCategory(page);
   const arith = b.message.filter(t => /quantity × net price/.test(t));
   expect(arith).toHaveLength(1);
-  expect(arith[0]).toContain('Supplier (passed on unchanged to bol) — Line amount differs from quantity × net price by a rounding difference on 3 lines');
+  expect(arith[0]).toContain('Supplier, same in the bol version — Line amount differs from quantity × net price by a rounding difference on 3 lines');
   expect(arith[0]).toContain('8712345001018: 123.20 EUR vs 123.00 EUR');
   expect(arith[0]).toContain('8712345001032');
   await expect(page.locator('#invVerdict .vwhere')).toContainText('Nothing to act on.');
@@ -887,7 +887,7 @@ test('a credit note without a reference to the original invoice is an info Messa
   const b = await invoiceFindingsByCategory(page);
   const f = b.message.filter(t => /Credit note without a reference to the original invoice/.test(t));
   expect(f).toHaveLength(1);
-  expect(f[0]).toContain('Supplier (passed on unchanged to bol)');
+  expect(f[0]).toContain('Supplier, same in the bol version');
   expect(b.diff.some(t => /original invoice/.test(t))).toBe(false);
   await expect(page.locator('#invoiceResults ul.findings li', { hasText: 'original invoice' })).toHaveClass(/f-info/);
 
@@ -958,7 +958,7 @@ test('MOA+259 not matching the charge ALC amounts is a Message check, in both mo
   const d = await invoiceFindingsByCategory(page);
   const df = d.message.filter(t => /MOA\+259/.test(t));
   expect(df).toHaveLength(1);
-  expect(df[0]).toContain('Supplier (passed on unchanged to bol)');
+  expect(df[0]).toContain('Supplier, same in the bol version');
 
   await openApp(page);
   await runQuickFixture(page, path.join(FIX, 'charge-total-259.sup.edi'));

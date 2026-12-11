@@ -4993,13 +4993,15 @@ function worthCheckingBothHtml(wcSup,wcBol,jumpFor){
 }
 /* One check, both sides: when bol's output carries exactly the supplier's
    finding (same text apart from the side label and jump targets), it was
-   passed on unchanged and is reported once, as "Supplier (passed on
-   unchanged to bol) — …", jumping to both sides. Otherwise each side gets
+   passed on unchanged and is reported once, as "Supplier, same in the
+   bol version — …", jumping to both sides. Otherwise each side gets
    its own. run(facts,label,add,jumpCall) is the per-side check;
    jumpFor(side) builds the jump call for 'sup' / 'bol' / 'both'. Used for
    every per-side Message check in Compare (docs/ui-conventions.md
    "One finding per cause"). */
-const PASSED_ON_LABEL='Supplier (passed on unchanged to bol)';
+// Says where to take it: the supplier sent it this way, and Transus passed
+// it on as it came, so it is a point for the supplier, not for the mapping.
+const PASSED_ON_LABEL='Supplier, same in the bol version';
 /* ---- Against the order (optional ORDERS file, both modes) ----
    A supplier's ORDRSP or DESADV checked against the bol order it answers.
    Real cases: a supplier sending the EAN of a box instead of the ordered
@@ -7589,7 +7591,7 @@ function compareInvoice(sup,bol){
   {
     const si=invoiceChargeTotalIssue(sup),bi=invoiceChargeTotalIssue(bol);
     const sig=i=>i?`${(i.segs||[]).join(',')}|${Math.abs(i.stated).toFixed(2)}|${Math.abs(i.sum).toFixed(2)}`:'';
-    if(si&&bi&&sig(si)===sig(bi))add('warn','Supplier (passed on unchanged to bol) — '+invoiceChargeTotalText(si,cur,v=>`jumpToInvSource('both',${jsQuote(v)})`),'message');
+    if(si&&bi&&sig(si)===sig(bi))add('warn',PASSED_ON_LABEL+' — '+invoiceChargeTotalText(si,cur,v=>`jumpToInvSource('both',${jsQuote(v)})`),'message');
     else{
       if(si)add('warn','Supplier — '+invoiceChargeTotalText(si,cur,v=>`jumpToInvSource(${jsQuote('sup')},${jsQuote(v)})`),'message');
       if(bi)add('warn','Bol — '+invoiceChargeTotalText(bi,cur,v=>`jumpToInvSource(${jsQuote('bol')},${jsQuote(v)})`),'message');
@@ -7636,16 +7638,16 @@ function compareInvoice(sup,bol){
     const bolSkip=new Set(bolF.lines.filter(l=>zeroPairs.has(l.__inv)));
     const supZ=supF.lines.filter(l=>l.gtinZeroed).length;
     const bolZ=bolF.lines.filter(l=>l.gtinZeroed&&!bolSkip.has(l)).length;
-    if(supZ&&supZ===bolZ)checkZeroGtin(supF,'Supplier (passed on unchanged to bol)',add,()=>`jumpToInvSource('both',${jsQuote('00000000')})`);
+    if(supZ&&supZ===bolZ)checkZeroGtin(supF,PASSED_ON_LABEL,add,()=>`jumpToInvSource('both',${jsQuote('00000000')})`);
     else{checkZeroGtin(supF,'Supplier',add,jSup);checkZeroGtin(bolF,'Bol',add,jBol,bolSkip);}
     const sm=orderNearMisses(supF).map(h=>h.short).join('|'),bm=orderNearMisses(bolF).map(h=>h.short).join('|');
-    if(sm&&sm===bm)checkOrderNearMiss(supF,'Supplier (passed on unchanged to bol)',add,v=>`jumpToInvSource('both',${jsQuote(v)})`);
+    if(sm&&sm===bm)checkOrderNearMiss(supF,PASSED_ON_LABEL,add,v=>`jumpToInvSource('both',${jsQuote(v)})`);
     else{checkOrderNearMiss(supF,'Supplier',add,v=>`jumpToInvSource(${jsQuote('sup')},${jsQuote(v)})`);checkOrderNearMiss(bolF,'Bol',add,v=>`jumpToInvSource(${jsQuote('bol')},${jsQuote(v)})`);}
     // Credit notes carry RMA/claim numbers in RFF+ON (bol's INVOIC spec), so
     // only invoices get the digits-only order number check.
     if(sup.docType!=='credit'&&bol.docType!=='credit'){
       const sx=orderRefsWithExtraText(supF).join('|'),bx=orderRefsWithExtraText(bolF).join('|');
-      if(sx&&sx===bx)checkOrderNotNumeric(supF,'Supplier (passed on unchanged to bol)',add,v=>`jumpToInvSource('both',${jsQuote(v)})`);
+      if(sx&&sx===bx)checkOrderNotNumeric(supF,PASSED_ON_LABEL,add,v=>`jumpToInvSource('both',${jsQuote(v)})`);
       else{checkOrderNotNumeric(supF,'Supplier',add,v=>`jumpToInvSource(${jsQuote('sup')},${jsQuote(v)})`);checkOrderNotNumeric(bolF,'Bol',add,v=>`jumpToInvSource(${jsQuote('bol')},${jsQuote(v)})`);}
     }
     checkLineAllowances(sup,'Supplier',add,v=>`jumpToInvSource(${jsQuote('sup')},${jsQuote(v)})`);
@@ -8023,7 +8025,7 @@ function compareInvoice(sup,bol){
     const bolE=invoiceArithmeticEntries(bol,v=>`jumpToInvSource(${jsQuote('bol')},${jsQuote(v)})`);
     const emit=(entries,prefix)=>invoiceArithmeticFindings(entries,cur,prefix,'Line comparison').forEach(f=>add(f.level,f.text,'message'));
     if(supE.length&&arithmeticSignature(supE)===arithmeticSignature(bolE))
-      emit(invoiceArithmeticEntries(sup,v=>`jumpToInvSource('both',${jsQuote(v)})`),'Supplier (passed on unchanged to bol) — ');
+      emit(invoiceArithmeticEntries(sup,v=>`jumpToInvSource('both',${jsQuote(v)})`),PASSED_ON_LABEL+' — ');
     else{emit(supE,'Supplier — ');emit(bolE,'Bol — ');}
   }
 
@@ -8119,8 +8121,8 @@ function scrollToFindingsSection(id){
   return false;
 }
 /* Which message a finding is about. Findings name their side in a label
-   prefix ("Supplier — ", "Bol — ", "Supplier (passed on unchanged to bol)
-   — ", "Neither message …"); f.side wins when a check sets it itself. */
+   prefix ("Supplier — ", "Bol — ", "Supplier, same in the bol
+   version — ", "Neither message …"); f.side wins when a check sets it itself. */
 function findingSide(f){
   if(f.side)return f.side;
   const t=stripHtml(f.text).slice(0,80);

@@ -964,7 +964,7 @@ never as invalid.
   same way (it now compares the set of distinct prices). The bol side was
   never checked in Compare while Quick check on bol's file was. In Compare
   the gaps are reported per side ("Supplier — ", "Bol — "), or once as
-  "Supplier (passed on unchanged to bol)" when bol's output carries exactly
+  "Supplier, same in the bol version" when bol's output carries exactly
   the same gaps. A gap equal to the line's own charges minus allowances is
   skipped (UBL `LineExtensionAmount` may include them).
 - **INVOIC findings about one side's own message are Message checks.**

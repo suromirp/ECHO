@@ -345,7 +345,7 @@ test('the pallet-level SSCC gap is also flagged in Compare, once when passed on 
   const buckets = await findingsByCategory(page);
   const wrapper = buckets.message.filter(t => /No SSCC at pallet level/i.test(t));
   expect(wrapper).toHaveLength(1);
-  expect(wrapper[0]).toContain('Supplier (passed on unchanged to bol) —');
+  expect(wrapper[0]).toContain('Supplier, same in the bol version —');
   expect(buckets.diff.some(t => /No SSCC at pallet level/i.test(t))).toBe(false);
 });
 
@@ -430,7 +430,7 @@ test('a Packing List Reference (RFF+BM) over 15 characters is flagged, once when
   const tooLong = buckets.message.filter(t => /Packing reference too long \(RFF\+BM\)/.test(t));
   // Same value on both sides: one finding about the supplier's message.
   expect(tooLong).toHaveLength(1);
-  expect(tooLong[0]).toContain('Supplier (passed on unchanged to bol) —');
+  expect(tooLong[0]).toContain('Supplier, same in the bol version —');
   tooLong.forEach(t => expect(t).toContain('17 characters'));
   // Never sent to Transus — it's a hard limit on the value itself, not a
   // mapping question.
@@ -665,7 +665,7 @@ test('several groups sharing one SSCC are compared as one pallet, and a near-mis
   // Same values on both sides: reported once, about the supplier's message.
   const near = buckets.message.filter(t => /Packing reference almost matches the document number/.test(t));
   expect(near).toHaveLength(1);
-  expect(near[0]).toContain('passed on unchanged');
+  expect(near[0]).toContain('Supplier, same in the bol version');
   expect(near[0]).toContain('PKB1000A');
 
   await openApp(page);
@@ -720,7 +720,7 @@ test('an EAN or SSCC with a wrong GS1 check digit is flagged, in Compare and Qui
   const hits = buckets.message.filter(t => /Check digit doesn't match/.test(t));
   // Same file on both sides: reported once, as passed on unchanged.
   expect(hits).toHaveLength(1);
-  expect(hits[0]).toContain('Supplier (passed on unchanged to bol) —');
+  expect(hits[0]).toContain('Supplier, same in the bol version —');
   expect(hits[0]).toContain('8700000000015');
   expect(hits[0]).toContain('387000000000000012');
   expect(hits[0]).not.toContain('8700000000025');
@@ -949,7 +949,7 @@ test('an order number missing its leading digit is flagged once, and the header 
   const buckets = await findingsByCategory(page);
   const hits = buckets.message.filter(t => /Order number looks incomplete/.test(t));
   expect(hits).toHaveLength(1);
-  expect(hits[0]).toContain('passed on unchanged');
+  expect(hits[0]).toContain('Supplier, same in the bol version');
   expect(hits[0]).toContain('700001 → 9700001?');
   expect(hits[0]).not.toContain('9700002 →');
   await expect(page.locator('#hdrFields tr', { hasText: 'Order' })).not.toHaveClass(/differ/);
@@ -971,7 +971,7 @@ test('the verdict is based on Transformation differences; Message checks alone g
   await runCompareFixtures(page, fixture, fixture);
   await expect(page.locator('#results')).toBeVisible();
   const buckets = await findingsByCategory(page);
-  expect(buckets.message.filter(t => /Supplier \(passed on unchanged to bol\) — Packing reference too long \(RFF\+BM\)/.test(t))).toHaveLength(1);
+  expect(buckets.message.filter(t => /Supplier, same in the bol version — Packing reference too long \(RFF\+BM\)/.test(t))).toHaveLength(1);
   expect(buckets.diff.some(t => /All compared values match/.test(t))).toBe(true);
   // Headline calm (the mapping looks right), but the icon shows the worst
   // level: RFF+BM too long is err, so ⚠ — never hidden behind "!".
@@ -1007,7 +1007,7 @@ test('Copy report uses neutral marks per section, not [ERROR]', async ({ page })
   expect(report).not.toContain('[ERROR]');
   expect(report).not.toContain('[WARNING]');
   // Section mark renamed from [CHECK] (the word "Check" meant three things).
-  expect(report).toMatch(/\[MESSAGE CHECK\] Supplier \(passed on unchanged to bol\) — Packing reference too long \(RFF\+BM\)/);
+  expect(report).toMatch(/\[MESSAGE CHECK\] Supplier, same in the bol version — Packing reference too long \(RFF\+BM\)/);
   expect(report).toMatch(/\[OK\] All compared values match/);
 
   await openApp(page);
@@ -1054,17 +1054,17 @@ test('pallet structure findings are grouped with tags, in Compare and Quick chec
   await runCompareFixtures(page, fixture, fixture);
   await expect(page.locator('#results')).toBeVisible();
   const buckets = await findingsByCategory(page);
-  const repeated = buckets.message.filter(t => /Supplier \(passed on unchanged to bol\) — Pallet EAN repeated as item/.test(t));
+  const repeated = buckets.message.filter(t => /Supplier, same in the bol version — Pallet EAN repeated as item/.test(t));
   expect(repeated).toHaveLength(1);
   expect(repeated[0]).toContain('on 2 lines');
   expect(repeated[0]).toContain('CPS 2 · 8712345000134 (qty 1)');
   expect(repeated[0]).toContain('CPS 3 · 8712345000158 (qty 1)');
-  const unlinked = buckets.message.filter(t => /Supplier \(passed on unchanged to bol\) — Item not linked to a pallet/.test(t));
+  const unlinked = buckets.message.filter(t => /Supplier, same in the bol version — Item not linked to a pallet/.test(t));
   expect(unlinked).toHaveLength(1);
   expect(unlinked[0]).toContain('on 2 lines');
   expect(unlinked[0]).toContain('8712345000011');
   expect(unlinked[0]).toContain('8712345000028');
-  const weight = page.locator('#findings li', { hasText: /Supplier \(passed on unchanged to bol\) — Shipment weight doesn't match the sum of its pallet weights/ });
+  const weight = page.locator('#findings li', { hasText: /Supplier, same in the bol version — Shipment weight doesn't match the sum of its pallet weights/ });
   await expect(weight).toContainText('100 KGM vs 80 KGM');
   await expect(weight.locator('details.f-more')).toContainText('CPS 1');
 
@@ -1158,7 +1158,7 @@ test('the SSCC length finding says when a value is "00" + a valid SSCC or valid 
   const fixture = path.join(FIX, 'sscc-length-hints.edi');
   await runCompareFixtures(page, fixture, fixture);
   await expect(page.locator('#results')).toBeVisible();
-  const f = page.locator('#findings li', { hasText: "Supplier (passed on unchanged to bol) — SSCC isn't 18 characters" });
+  const f = page.locator('#findings li', { hasText: "Supplier, same in the bol version — SSCC isn't 18 characters" });
   await expect(f).toContainText('00008712345000000013 (20 chars: "00" + a valid 18-digit SSCC)');
   await expect(f).toContainText('08712345000000020 (17 chars: valid as an SSCC with a leading 0)');
 
@@ -1243,7 +1243,7 @@ test('a consignment PAC count that differs from the pallet SSCCs is an info Mess
   const buckets = await findingsByCategory(page);
   const hits = buckets.message.filter(t => /Pallet count \(PAC\) differs from the number of pallet SSCCs/.test(t));
   expect(hits).toHaveLength(1);
-  expect(hits[0]).toContain('Supplier (passed on unchanged to bol)');
+  expect(hits[0]).toContain('Supplier, same in the bol version');
   expect(hits[0]).toContain('PAC on CPS 1 says 3, the message has 2 pallets with an SSCC');
   expect(hits[0]).toContain("2 nested units with their own SSCC aren't counted as pallets");
   expect(buckets.diff.some(t => /Pallet count/.test(t))).toBe(false);
