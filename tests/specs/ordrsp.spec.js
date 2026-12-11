@@ -35,7 +35,7 @@ test('action-6-without-backorder findings are grouped, not repeated per line', a
   // both sides, so it's reported once as passed on unchanged (it used to be
   // one block per side).
   expect(groupedLines).toHaveLength(1);
-  expect(groupedLines[0]).toContain('Supplier, same in the bol version —');
+  expect(groupedLines[0]).toContain('Sent by the supplier, not changed by Transus —');
   groupedLines.forEach(t => expect(t).toContain('(3 lines)'));
 
   // The grouped block lists every affected line as its own clickable tag.
@@ -199,7 +199,7 @@ test('a message with no net price on any accepted line is flagged, not read as a
 
   const buckets = await findingsByCategory(page);
   // bol's output has the same gap: one finding, as passed on unchanged.
-  const supFinding = buckets.message.filter(t => /none of the 3 accepted lines/i.test(t) && t.includes('Supplier, same in the bol version —'));
+  const supFinding = buckets.message.filter(t => /none of the 3 accepted lines/i.test(t) && t.includes('Sent by the supplier, not changed by Transus —'));
   const bolFinding = buckets.message.filter(t => /none of the 3 accepted lines/i.test(t) && t.includes('Bol —'));
   expect(supFinding).toHaveLength(1);
   expect(bolFinding).toHaveLength(0);
@@ -465,11 +465,11 @@ test('each ORDRSP action rule keeps its own level, in Compare and Quick check', 
   await runCompareFixtures(page, fixture, fixture);
   await expect(page.locator('#results')).toBeVisible();
   const levelOf = async (root, re) => page.locator(`${root} li`, { hasText: re }).first().getAttribute('class');
-  expect(await levelOf('#findings', /Supplier, same in the bol version — Action 5 without a delivery date \(DTM\+67\)/)).toBe('f-warn');
-  expect(await levelOf('#findings', /Supplier, same in the bol version — Action 5 with a backorder quantity/)).toBe('f-err');
-  expect(await levelOf('#findings', /Supplier, same in the bol version — Action 6 used as a delivery-date-only amendment/)).toBe('f-info');
+  expect(await levelOf('#findings', /Sent by the supplier, not changed by Transus — Action 5 without a delivery date \(DTM\+67\)/)).toBe('f-warn');
+  expect(await levelOf('#findings', /Sent by the supplier, not changed by Transus — Action 5 with a backorder quantity/)).toBe('f-err');
+  expect(await levelOf('#findings', /Sent by the supplier, not changed by Transus — Action 6 used as a delivery-date-only amendment/)).toBe('f-info');
   // Short headline visible, the explanation behind "More info".
-  const dateRule = page.locator('#findings li', { hasText: /Supplier, same in the bol version — Action 5 without a delivery date/ }).first();
+  const dateRule = page.locator('#findings li', { hasText: /Sent by the supplier, not changed by Transus — Action 5 without a delivery date/ }).first();
   await expect(dateRule.locator('details.f-more')).toContainText('normally states');
   const verdict = page.locator('#verdict');
   await expect(verdict.locator('.vplay')).toHaveText('Almost in sync.');
@@ -622,7 +622,7 @@ test('BGM+29 with a cancelled line is one grouped Message check; a date-only act
   const buckets = await findingsByCategory(page);
   const hdr = buckets.message.filter(t => /Header says 'accepted' but some lines are cancelled/.test(t));
   expect(hdr).toHaveLength(1);
-  expect(hdr[0]).toContain('Supplier, same in the bol version —');
+  expect(hdr[0]).toContain('Sent by the supplier, not changed by Transus —');
   expect(hdr[0]).toContain('(1 line)');
   expect(hdr[0]).toContain('8712345610029');
   expect(hdr[0]).not.toContain('8712345610012');
@@ -798,7 +798,7 @@ test('an order number with extra text next to the digits is a Message check in b
   const buckets = await findingsByCategory(page);
   const hits = buckets.message.filter(t => t.includes('Order number contains more than digits'));
   expect(hits).toHaveLength(1);
-  expect(hits[0]).toContain('Supplier, same in the bol version');
+  expect(hits[0]).toContain('Sent by the supplier, not changed by Transus');
   expect(hits[0]).toContain('8123456 REF27 ABCDEF');
   expect(hits[0]).toContain('3 lines');
   expect(buckets.diff.some(t => t.includes('Order number contains'))).toBe(false);
@@ -1029,7 +1029,7 @@ test('Worth checking: the same observation on both sides (passed on unchanged) i
   const wc = page.locator('#wcBody');
   const titles = await wc.locator('.wc-title').allTextContents();
   expect(titles.filter(t => t.includes('from the rest'))).toHaveLength(1);
-  expect(titles[0]).toContain('Supplier, same in the bol version');
+  expect(titles[0]).toContain('Sent by the supplier, not changed by Transus');
 });
 
 // A GLN whose GS1 check digit doesn't match, one digit away from the UNB

@@ -5012,15 +5012,15 @@ function worthCheckingBothHtml(wcSup,wcBol,jumpFor){
 }
 /* One check, both sides: when bol's output carries exactly the supplier's
    finding (same text apart from the side label and jump targets), it was
-   passed on unchanged and is reported once, as "Supplier, same in the
-   bol version — …", jumping to both sides. Otherwise each side gets
+   passed on unchanged and is reported once, as "Sent by the supplier, not
+   changed by Transus — …", jumping to both sides. Otherwise each side gets
    its own. run(facts,label,add,jumpCall) is the per-side check;
    jumpFor(side) builds the jump call for 'sup' / 'bol' / 'both'. Used for
    every per-side Message check in Compare (docs/ui-conventions.md
    "One finding per cause"). */
 // Says where to take it: the supplier sent it this way, and Transus passed
 // it on as it came, so it is a point for the supplier, not for the mapping.
-const PASSED_ON_LABEL='Supplier, same in the bol version';
+const PASSED_ON_LABEL='Sent by the supplier, not changed by Transus';
 /* ---- Against the order (optional ORDERS file, both modes) ----
    A supplier's ORDRSP or DESADV checked against the bol order it answers.
    Real cases: a supplier sending the EAN of a box instead of the ordered
@@ -8141,13 +8141,13 @@ function scrollToFindingsSection(id){
   return false;
 }
 /* Which message a finding is about. Findings name their side in a label
-   prefix ("Supplier — ", "Bol — ", "Supplier, same in the bol
-   version — ", "Neither message …"); f.side wins when a check sets it itself. */
+   prefix ("Supplier — ", "Bol — ", "Sent by the supplier, not
+   changed by Transus — ", "Neither message …"); f.side wins when a check sets it itself. */
 function findingSide(f){
   if(f.side)return f.side;
   const t=stripHtml(f.text).slice(0,80);
   if(/^Supplier and bol\b/i.test(t)||/^Neither\b/.test(t))return 'both';
-  if(/^Supplier\b/.test(t))return 'sup';
+  if(/^Supplier\b/.test(t)||/^Sent by the supplier\b/.test(t))return 'sup';
   if(/^Bol\b/.test(t))return 'bol';
   return null;
 }
