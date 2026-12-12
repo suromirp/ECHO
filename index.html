@@ -1927,7 +1927,7 @@ function parseFactsEdifact(raw){
     // used to fall back to the last element, so a BGM without a function
     // code read its document number as the function (ORDRSP's header-vs-
     // line action rules read this field).
-    else if(tag==='BGM'){f.bgmFunc=splitEsc(el[3]||'',delims.comp,delims.rel)[0]||null;f.docNumber=el[2]||null;}
+    else if(tag==='BGM'){f.bgmFunc=splitEsc(el[3]||'',delims.comp,delims.rel)[0]||null;f.docNumber=el[2]||null;f.bgmSeen=true;}
     else if(tag==='CPS'){
       push();cur=null;
       if(currentCps)f.pallets.push(currentCps);
@@ -1992,7 +1992,8 @@ function parseFactsEdifact(raw){
       else if(c[0]==='AAB'){const v=num(c[1]);if(v!==null)cur.grossPrice=v/b;}
     }
     else if(tag==='IMD'&&cur){const c=splitEsc(el[3]||'',delims.comp,delims.rel).filter(Boolean);const t=c.join(' ').trim();if(t)cur.desc=cur.desc?cur.desc+' '+t:t;}
-    else if(tag==='QTY'&&cur){const c=splitEsc(el[1]||'',delims.comp,delims.rel);cur.qty[c[0]]=c[1]!==undefined?c[1]:'';}
+    else if(tag==='QTY'&&cur){const c=splitEsc(el[1]||'',delims.comp,delims.rel);cur.qty[c[0]]=c[1]!==undefined?c[1]:'';
+      if(c[2]){if(!cur.qtyUnit)cur.qtyUnit={};cur.qtyUnit[c[0]]=c[2].trim().toUpperCase();}}
     else if(tag==='DTM'){const c=splitEsc(el[1]||'',delims.comp,delims.rel);
       if(cur){
         cur.dtm[c[0]]=c[1]!==undefined?c[1]:'';
@@ -3596,17 +3597,61 @@ function checkSomeLinesWithoutPrice(facts,label,add,jumpCall,skip){
   add('warn',fkey('price-some-lines')+`${label} — <strong>Net price (PRI+AAA) missing on some accepted lines</strong> <span class="dim">(${n} of ${accepted.length})</span>${n>20?`<details><summary>Show ${n} lines</summary>${ul}</details>`:ul}`+moreInfo(`The other accepted lines in this message carry a net price; these don't. bol's ORDRSP guidelines ask for PRI+AAA on every accepted line, and a downstream system that needs a price per confirmed line can report "Unit price is unknown" for these items. Worth checking whether the price should be there.`),'message');
 }
 
-/* An EAN made up entirely of zeros (e.g. LIN+1++0000000000000:EN) carries
-   no item identity at all. The parsers normalize it to '' so it never
-   becomes a phantom match key (docs/matching.md), and the identifier
-   cascade can still pair such lines via article code or SSCC — which made
-   a fully-zeroed message read as a clean "Match" with nothing said. A real
-   bol DESADV output had every LIN zeroed while the supplier's own message
-   carried valid EANs on every line. Single-message observation, so it runs
-   standalone in Quick check and per side in Compare (parity rule); in
-   Compare, zeros only in bol's output while the supplier sent a real EAN on
-   the same line number is a transformation question instead
-   (compareZeroGtin). */
+/* Line tags that jump to "LIN+<line>", as checkZeroGtin has them. */
+function linTagsHtml(lines,jumpCall,text){
+  return `<ul class="wc-affected" style="margin-top:7px;">${lines.map(l=>{
+    const jump=jumpCall?` onclick="${jumpCall('LIN+'+(l.lineNo||''))}"`:'';
+    return `<li><span class="clickable-val"${jump}>${esc(text(l))}</span></li>`;
+  }).join('')}</ul>`;
+}
+/* The same LIN number on more than one line. EDIFACT only: other dialects
+   number lines their own way. Generous (rule 7): a DESADV that starts its
+   numbering again in each package (CPS) isn't counted, only a number
+   repeated within one package or a message without packages. */
+function checkDuplicateLineNo(facts,label,add,jumpCall){
+  if(!facts||facts.format!=='EDIFACT')return;
+  const seen=new Map();
+  facts.lines.forEach(l=>{
+    if(!l.lineNo)return;
+    const cps=l.__cpsRef;
+    const k=l.lineNo+'|'+(cps?(cps.cps||cps.sscc||facts.lines.indexOf(l)):'');
+    if(!seen.has(k))seen.set(k,[]);
+    seen.get(k).push(l);
+  });
+  const dup=[...seen.values()].filter(a=>a.length>1);
+  if(!dup.length)return;
+  const lines=dup.map(a=>a[0]),count=new Map(dup.map(a=>[a[0],a.length]));
+  add('warn',fkey('lin-number-repeated')+`${label?label+' — ':''}<strong>Same line number on more than one line</strong> <span class="seg">(LIN)</span> <span class="dim">(${dup.length} number${dup.length===1?'':'s'})</span>`
+    +linTagsHtml(lines,jumpCall,l=>`Line ${l.lineNo} · ${count.get(l)}×`)
+    +moreInfo(`Each LIN usually has its own number (1, 2, 3, …). Here a number is used for more than one line. ECHO reads every line, but a system that goes by line number may take them as one line, or keep only one. Worth checking whether these are meant as separate lines.`),'message');
+}
+/* A BGM without a document number (BGM+231++9). EDIFACT only; the other
+   dialects show "Not found" in the overview already. A DESADV that has its
+   packing reference in RFF+BM is left alone: RFF+BM is the leading source
+   there, and an empty BGM next to it is a known, accepted shape. */
+function checkEmptyDocNumber(facts,label,add){
+  if(!facts||facts.format!=='EDIFACT'||!facts.bgmSeen||facts.docNumber)return;
+  if(facts.billOfLadingRef)return;
+  add('warn',fkey('bgm-no-number')+`${label?label+' — ':''}<strong>No document number</strong> <span class="seg">(BGM, element 2)</span>`
+    +moreInfo(`The BGM segment is there, but the place for the message's own number is empty. That number is how a message is found again later (for an order, it is the order number). Worth checking whether it was left out on purpose.`),'message');
+}
+/* A quantity in a unit that isn't pieces, e.g. QTY+12:100:KGM. Real case:
+   an ORDRSP in kilograms for an order in pieces. ECHO reads the number as
+   it is and converts nothing, so this only says what the unit is. Pieces
+   in any of their usual codes, or no unit at all, are left alone. */
+const PIECE_UNITS=new Set(['PCE','EA','C62','NAR','PCS','PC','ST','H87','NMB','UN','EACH','PIECE']);
+const UNIT_NAME={KGM:'kilogram',GRM:'gram',TNE:'tonne',LTR:'litre',MLT:'millilitre',MTR:'metre',CMT:'centimetre',MTK:'square metre',MTQ:'cubic metre'};
+function checkQuantityUnit(facts,label,add,jumpCall){
+  if(!facts||facts.format!=='EDIFACT')return;
+  const hits=facts.lines.filter(l=>l.qtyUnit&&Object.values(l.qtyUnit).some(u=>!PIECE_UNITS.has(u)));
+  if(!hits.length)return;
+  const units=[...new Set(hits.flatMap(l=>Object.values(l.qtyUnit).filter(u=>!PIECE_UNITS.has(u))))];
+  const named=units.map(u=>UNIT_NAME[u]?`${u} (${UNIT_NAME[u]})`:u).join(', ');
+  const n=hits.length;
+  add('info',fkey('qty-unit-not-pieces')+`${label?label+' — ':''}<strong>Quantity in ${esc(named)}</strong> <span class="seg">(QTY, element 3)</span> <span class="dim">(${n} line${n===1?'':'s'})</span>`
+    +linTagsHtml(hits,jumpCall,l=>{const q=Object.entries(l.qtyUnit).find(([,u])=>!PIECE_UNITS.has(u));return `Line ${l.lineNo||'?'}${l.gtin?' · '+l.gtin:''} · QTY+${q[0]}:${l.qty[q[0]]}:${q[1]}`;})
+    +moreInfo(`bol orders in pieces. These quantities carry another unit. ECHO shows the number as it is and doesn't convert it, so 100 ${esc(units[0])} counts as 100 in every comparison. Worth checking with the supplier whether pieces are meant.`),'message');
+}
 /* An order change line whose original quantity (QTY+18) isn't the new
    quantity (QTY+21) plus the cancelled part (QTY+182), as bol's ORDCHG
    spec has it. The message's own arithmetic: both modes. */
@@ -3622,6 +3667,17 @@ function checkOrderChangeQty(facts,label,add,jumpCall){
     +valueTagsHtml(vals,null,'lines')
     +moreInfo(`In an order change, the original quantity (QTY+18) is the new quantity (QTY+21) plus the cancelled part (QTY+182). On these lines the three don't add up, so it is unclear how many are still ordered.`),'message');
 }
+/* An EAN made up entirely of zeros (e.g. LIN+1++0000000000000:EN) carries
+   no item identity at all. The parsers normalize it to '' so it never
+   becomes a phantom match key (docs/matching.md), and the identifier
+   cascade can still pair such lines via article code or SSCC — which made
+   a fully-zeroed message read as a clean "Match" with nothing said. A real
+   bol DESADV output had every LIN zeroed while the supplier's own message
+   carried valid EANs on every line. Single-message observation, so it runs
+   standalone in Quick check and per side in Compare (parity rule); in
+   Compare, zeros only in bol's output while the supplier sent a real EAN on
+   the same line number is a transformation question instead
+   (compareZeroGtin). */
 function checkZeroGtin(facts,label,add,jumpCall,skip){
   const affected=facts.lines.filter(l=>l.gtinZeroed&&!(skip&&skip.has(l)));
   if(!affected.length)return;
@@ -5577,6 +5633,9 @@ function compare(bol,sup){
     perSideOnce(add,sup,bol,checkGlnCheckDigit,factsJump);
     perSideOnce(add,sup,bol,checkTestValues,factsJump);
     perSideOnce(add,sup,bol,checkNegativeQuantity,factsJump);
+    perSideOnce(add,sup,bol,checkDuplicateLineNo,factsJump);
+    perSideOnce(add,sup,bol,checkEmptyDocNumber,factsJump);
+    perSideOnce(add,sup,bol,checkQuantityUnit,factsJump);
     perSideOnce(add,sup,bol,(f,label,a,j)=>{const t=factsGs1Finding(f,j);if(t)a('warn',`${label} — ${t}`,'message');},factsJump);
     perSideOnce(add,sup,bol,(f,label,a,j)=>{const t=factsEanLengthFinding(f,j);if(t)a('warn',`${label} — ${t}`,'message');},factsJump);
     const bolZeroExplained=compareZeroGtin(sup,bol,add);
@@ -5675,6 +5734,9 @@ function compare(bol,sup){
     perSideOnce(add,sup,bol,checkDtmDuplicateQualifier,factsJump);
     perSideOnce(add,sup,bol,checkZeroGtin,factsJump);
     perSideOnce(add,sup,bol,checkOrderChangeQty,factsJump);
+    perSideOnce(add,sup,bol,checkDuplicateLineNo,factsJump);
+    perSideOnce(add,sup,bol,checkEmptyDocNumber,factsJump);
+    perSideOnce(add,sup,bol,checkQuantityUnit,factsJump);
     perSideOnce(add,sup,bol,(f,label,a,j)=>{const t=factsGs1Finding(f,j);if(t)a('warn',`${label} — ${t}`,'message');},factsJump);
     perSideOnce(add,sup,bol,(f,label,a,j)=>{const t=factsEanLengthFinding(f,j);if(t)a('warn',`${label} — ${t}`,'message');},factsJump);
     const tagList=(items,what)=>{
@@ -6598,7 +6660,11 @@ function parseInvoicBolXml(raw){
         art:(sellersId&&!/^0+$/.test(sellersId.trim()))?sellersId:null,
         desc:valOf(item||ln,['Description'])||valOf(item||ln,['Name']),
         qty:num(valOf(ln,['InvoicedQuantity'])),
-        netPrice:num(valOf(ln,['Price','PriceAmount'])),
+        // UBL's Price/BaseQuantity is the number of units the price is
+        // for (as PRI's unit price basis in EDIFACT): 250.00 for 100
+        // pieces is 2.50 a piece.
+        netPrice:(()=>{const v=num(valOf(ln,['Price','PriceAmount'])),b=num(valOf(ln,['Price','BaseQuantity']));return v===null?null:(b&&b>0?v/b:v);})(),
+        priceBasis:(()=>{const b=num(valOf(ln,['Price','BaseQuantity']));return b&&b>0&&b!==1?b:undefined;})(),
         grossPrice:null,
         lineAmount:num(valOf(ln,['LineExtensionAmount'])),
         vatPct:null,orders:[],despatch:[],charges:[],dtm:{},explicitOrders:[],explicitDespatch:[]
@@ -9182,6 +9248,9 @@ function factsOverviewHtml(facts){
   const lineChecks=type==='ORDRSP'||type==='DESADV'||type==='ORDERS';
   if(lineChecks)checkDtmDuplicateQualifier(facts,'This message',qcAdd,jumpCall);
   if(lineChecks)checkZeroGtin(facts,'This message',qcAdd,jumpCall);
+  if(lineChecks)checkDuplicateLineNo(facts,'',qcAdd,jumpCall);
+  if(lineChecks)checkEmptyDocNumber(facts,'',qcAdd);
+  if(lineChecks)checkQuantityUnit(facts,'',qcAdd,jumpCall);
   checkOrderChangeQty(facts,'',qcAdd,jumpCall);
   if(type==='ORDRSP'||type==='DESADV')checkOrderNearMiss(facts,'',qcAdd,jumpCall);
   if(type==='ORDRSP'||type==='DESADV')checkOrderNotNumeric(facts,'',qcAdd,jumpCall);

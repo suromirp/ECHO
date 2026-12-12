@@ -1100,3 +1100,25 @@ test('a negative quantity is a Message check in both modes and explains the Tran
   await runQuickFixture(page, path.join(FIX, 'normal-accepted.edi'));
   await expect(page.locator('#quickOverview')).not.toContainText('Negative quantity');
 });
+
+// Synthetic: BGM without a number, LIN 2 used twice, one line in KGM.
+// Message checks about the message itself, so in both modes.
+test('repeated LIN number, BGM without a number and a quantity in KGM', async ({ page }) => {
+  const F = path.join(__dirname, '..', 'fixtures', 'ordrsp', 'lin-bgm-unit.edi');
+  await openApp(page);
+  await runQuickFixture(page, F);
+  const ov = page.locator('#quickOverview');
+  await expect(ov).toContainText('Same line number on more than one line');
+  await expect(ov).toContainText('Line 2 · 2×');
+  await expect(ov).toContainText('No document number');
+  await expect(ov).toContainText('Quantity in KGM (kilogram)');
+  await expect(ov).toContainText('QTY+12:100:KGM');
+  await expect(ov).not.toContainText('PCE');
+
+  await openApp(page);
+  await runCompareFixtures(page, F, F);
+  const txt = await page.locator('#results').innerText();
+  expect(txt).toContain('Same line number on more than one line');
+  expect(txt).toContain('No document number');
+  expect(txt).toContain('Quantity in KGM (kilogram)');
+});

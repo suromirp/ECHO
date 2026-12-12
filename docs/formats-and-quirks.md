@@ -1598,8 +1598,17 @@ minus.
   invoice. ECHO read it as a price per piece, so quantity x price came out
   100 times the line amount and a false arithmetic note followed. Prices
   are now divided by the basis (`priBasis`) in the invoice and the
-  ORDRSP/DESADV parsers. XML `BaseQuantity` is not handled yet: no real
-  message has used it.
+  ORDRSP/DESADV parsers. UBL's `cac:Price/cbc:BaseQuantity` is read the
+  same way in the UBL invoice parser (built from a synthetic case; no real
+  message has used it yet). Other XML dialects: not handled.
+- **Quantity in kilograms (`QTY+12:100:KGM`)**: a real ORDRSP answered an
+  order in pieces with a quantity in KGM. ECHO converts nothing; it notes
+  the unit (`checkQuantityUnit`, Message check, both modes, `info` level).
+  Pieces in any usual code (PCE, EA, C62, NAR, …) or no unit are silent.
+- **Same LIN number twice / BGM without a number**: Message checks in both
+  modes (`checkDuplicateLineNo`, `checkEmptyDocNumber`), EDIFACT only. A
+  DESADV that restarts numbering per CPS isn't flagged, and an empty BGM
+  next to an `RFF+BM` packing reference is a known shape and stays quiet.
 - **Packing reference from `RFF+DQ`/`RFF+AAS` only**: the Header fields
   table read the packing reference from `RFF+BM` alone and showed "—" for
   a supplier that only sends a despatch note reference. It falls back to

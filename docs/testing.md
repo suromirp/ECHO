@@ -716,6 +716,11 @@ the actual test suite in the same commit as the fix.
   invoice's order number, and the order the helper hands to Compare's
   input lands in Quick check and is checked. `against-order.spec.js`: an
   invoice in Compare shows the button too.
+- `invoic/price-basis.bol.ubl.xml`: the same price for 100 pieces as UBL
+  `Price/BaseQuantity` (same test).
+- `ordrsp/lin-bgm-unit.edi` (`specs/ordrsp.spec.js`): an empty BGM
+  number, LIN 2 used twice and a line in KGM next to one in PCE; Quick
+  check and Compare both show the three Message checks.
 - `invoic/price-basis.sup.edi` — `PRI+AAA:250.00:::100:PCE` on 20 pieces,
   line amount 50.00. `invoic.spec.js`: the net price shows as 2.50 and no
   quantity x price note appears.

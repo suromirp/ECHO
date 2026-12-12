@@ -1308,4 +1308,10 @@ test('a price for 100 pieces (PRI unit price basis) is read per piece', async ({
   const ov = page.locator('#quickOverview');
   await expect(ov).toContainText('2.50');
   await expect(ov).not.toContainText('quantity × net price gives');
+
+  // UBL says the same with Price/BaseQuantity.
+  await openApp(page);
+  await runQuickFixture(page, path.join(FIX, 'price-basis.bol.ubl.xml'));
+  await expect(ov).toContainText('2.50');
+  await expect(ov).not.toContainText('quantity × net price gives');
 });
