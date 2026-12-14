@@ -721,6 +721,9 @@ the actual test suite in the same commit as the fix.
 - `ordrsp/lin-bgm-unit.edi` (`specs/ordrsp.spec.js`): an empty BGM
   number, LIN 2 used twice and a line in KGM next to one in PCE; Quick
   check and Compare both show the three Message checks.
+- `invoic/deposit-as-line.sup.edi` (`specs/invoic.spec.js`): the deposit
+  as its own LIN with the article's EAN; Quick check and Compare show
+  "Deposit sent as its own invoice line".
 - `invoic/price-basis.sup.edi` — `PRI+AAA:250.00:::100:PCE` on 20 pieces,
   line amount 50.00. `invoic.spec.js`: the net price shows as 2.50 and no
   quantity x price note appears.

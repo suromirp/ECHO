@@ -1315,3 +1315,20 @@ test('a price for 100 pieces (PRI unit price basis) is read per piece', async ({
   await expect(ov).toContainText('2.50');
   await expect(ov).not.toContainText('quantity × net price gives');
 });
+
+// Synthetic: the deposit as its own LIN with the article's EAN, instead of
+// ALC+C RAD on the article line. Totals add up; the line is still noted.
+test('a deposit sent as its own invoice line with the article EAN is a Message check, in both modes', async ({ page }) => {
+  const F = path.join(FIX, 'deposit-as-line.sup.edi');
+  await openApp(page);
+  await runQuickFixture(page, F);
+  const ov = page.locator('#quickOverview');
+  await expect(ov).toContainText('Deposit sent as its own invoice line');
+  await expect(ov).toContainText('It has the same EAN as an article line');
+  await expect(ov).toContainText('Line 2 · 8712345678906 · Statiegeld CAN');
+
+  await openApp(page);
+  await runCompareFixtures(page, F, F);
+  const txt = await page.locator('#invoiceResults').innerText();
+  expect(txt).toContain('Deposit sent as its own invoice line');
+});

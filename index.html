@@ -7117,6 +7117,29 @@ function checkLineAllowances(inv,label,add,jumpCall){
   }
   add('warn',fkey('line-allowance')+`${label?label+' — ':''}<strong>Discount sent as a line-level allowance</strong> <span class="seg">(ALC+A)</span> <span class="dim">(${n} line${n===1?'':'s'})</span>`+valueTagsHtml(items,jumpCall,'items')+moreInfo(`bol's invoice process doesn't carry line-level allowances through; only line-level charges are forwarded. bol then reads <span class="seg">PRI+AAA</span> as the net price per unit. If that is the price before discount, the price and line amounts on bol's side can differ from the order. bol's INVOIC guidance asks for a discount to be included in the net price instead.`),'message');
 }
+/* A deposit sent as its own invoice line (LIN) instead of a charge on the
+   article's line (ALC+C RAD). Real case: an invoice with the article on
+   LIN 1 and "Statiegeld CAN" on LIN 2, same EAN and article code, at 0%.
+   Totals and VAT reconciled, but anything that matches on EAN sees the
+   article twice. One side's own message: both modes. */
+function depositLines(inv){
+  return ((inv&&inv.lines)||[]).filter(l=>l.desc&&DEPOSIT_DESC.test(l.desc));
+}
+function checkDepositAsLine(inv,label,add,jumpCall){
+  const dl=depositLines(inv);
+  if(!dl.length)return;
+  const others=(inv.lines||[]).filter(l=>!dl.includes(l));
+  const sameEan=dl.filter(l=>l.gtin&&others.some(o=>o.gtin===l.gtin));
+  const n=dl.length;
+  const tags=`<ul class="wc-affected" style="margin-top:7px;">${dl.map(l=>{
+    const key=l.gtin||l.art||'';
+    const jump=jumpCall&&key?` onclick="${jumpCall(key)}"`:'';
+    return `<li><span class="clickable-val"${jump}>${esc(`Line ${l.lineNo||'?'}${l.gtin?' · '+l.gtin:''} · ${l.desc}`)}</span></li>`;
+  }).join('')}</ul>`;
+  const same=sameEan.length?` ${sameEan.length===n?(n===1?'It has':'They have'):sameEan.length+' of them have'} the same EAN as an article line.`:'';
+  add('warn',fkey('deposit-as-line')+`${label?label+' — ':''}<strong>Deposit sent as its own invoice line</strong> <span class="seg">(LIN)</span> <span class="dim">(${n} line${n===1?'':'s'})</span>.${same}`+tags
+    +moreInfo(`The description names a deposit, but it comes as a separate line instead of a charge on the article's line (ALC+C with code RAD and its amount in MOA+8).${sameEan.length?' With the same EAN on two lines, anything that matches on EAN sees the article twice: the invoiced quantity counts double, once at the article price and once at the deposit price.':''} The amounts themselves can still add up. Worth checking with the supplier.`),'message');
+}
 /* ---- Deposit (statiegeld) ----
    A refundable deposit on cans, bottles or crates, sent as a line charge
    (ALC+C with code RAD in real invoices, the amount in MOA+8, its own TAX
@@ -7776,6 +7799,7 @@ function compareInvoice(sup,bol){
     // Without a supplier deposit, bol's own (parity with Quick check).
     if(depositSummary(sup))checkDeposit(sup,'Supplier',add,bol);
     else checkDeposit(bol,'Bol',add);
+    perSideOnce(add,sup,bol,checkDepositAsLine,invJump);
     // Empty amount fields in bol's UBL: a mapping question for Transus.
     {const t=emptyAmountText(bol,'');if(t)add('warn',t,'diff');}
   }
@@ -9076,6 +9100,7 @@ function invoiceOverviewHtml(inv,opts={}){
     checkLineAllowances(inv,'',note,jumpCall);
     if(orderState.quick)checkInvoiceAgainstOrder(inv,orderState.quick,'',note,jumpCall);
     checkDeposit(inv,'',note);
+    checkDepositAsLine(inv,'',note,jumpCall);
     {const t=emptyAmountText(inv,'');if(t)note('warn',t);}
     checkDeliveryPartyIsBuyer(inv,'',note);
     if(inv.blankLinCount)note('warn',invoiceBlankLinText(inv.blankLinCount));

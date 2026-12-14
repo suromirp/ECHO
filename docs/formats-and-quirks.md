@@ -1077,6 +1077,14 @@ minus.
     and keeps it out of the deposit total (`isPackagingLevy`). When it sits
     in the line amount together with the deposit, the "included in the
     line amount" note still holds.
+- **Deposit as its own invoice line**: a real invoice sent the article on
+  LIN 1 and "Statiegeld CAN" on LIN 2, with the same EAN and article code,
+  the same quantity, 0% E, instead of `ALC+C++++RAD` on the article line.
+  Amounts and VAT added up, so ECHO said nothing; but anything that
+  matches on EAN sees the article twice (quantity double, a second price).
+  Now a Message check in both modes (`checkDepositAsLine`, key
+  `deposit-as-line`): a line whose description names a deposit
+  (`DEPOSIT_DESC`), with a note when its EAN is also on an article line.
 - **Empty amount field in bol's output**: a real bol UBL had
   `<cbc:TaxableAmount currencyID="EUR"></cbc:TaxableAmount>` on every
   invoice line and bol's invoice process answered "Couldn't parse XML
