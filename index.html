@@ -4509,12 +4509,6 @@ function createdLine(sup, bol, pair) {
  return s || b ? `Created — supplier: ${s || "not in the message"} · bol: ${b || "not in the message"}` : "";
 }
 
-function interchangeUnb(raw) {
- const {segs: segs, delims: delims} = splitSegments(raw);
- const seg = segs.find((x => splitEsc(x, delims.elem, delims.rel)[0] === "UNB"));
- return seg ? parseUnbElements(splitEsc(seg, delims.elem, delims.rel), delims) : null;
-}
-
 function esc(s) {
  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
@@ -4771,7 +4765,8 @@ function quickFactsPanelHtml(i) {
  let picker = "";
  if (list.length > 1) {
   const btns = list.map(((f, j) => `<button type="button" class="btn ${j === i ? "primary" : "ghost"}" onclick="quickShowFactsDoc(${j})">${esc((f.msgType || "Message") + " " + (f.docNumber || "#" + (j + 1)))}</button>`)).join(" ");
-  picker = `<div class="note-inline quick-doc-picker" style="margin-bottom:12px;">This file contains <strong>${list.length} separate messages</strong>, each read on its own rather than merged. Showing message ${i + 1} of ${list.length}:<div class="actions" style="margin-top:6px;">${btns}</div></div>`;
+  const open = otherOpenMessages(list, facts, "This file");
+  picker = `<div class="note-inline quick-doc-picker" style="margin-bottom:12px;">This file contains <strong>${list.length} separate messages</strong>, each read on its own rather than merged. Showing message ${i + 1} of ${list.length}:<div class="actions" style="margin-top:6px;">${btns}</div>${open ? `<div style="margin-top:8px;">! ${esc(open)}</div>` : ""}</div>`;
  }
  return `<div class="panel"><h2>Overview</h2>${picker}${xmlFileBannersHtml(facts, "This file")}${factsOverviewHtml(facts)}</div>`;
 }
@@ -6456,22 +6451,38 @@ function checkRepeatedDeliveryItem(facts, label, add, jumpCall) {
  add("info", `${label ? label + " — " : ""}<strong>Same delivery line listed more than once</strong> <span class="seg">(DeliveryItem)</span> on ${n} line${n === 1 ? "" : "s"}. <ul class="wc-affected" style="margin-top:7px;">${lis}</ul>` + moreInfo(`The message lists ${n === 1 ? "this DeliveryDocumentItem" : "these DeliveryDocumentItems"} more than once. ECHO takes the quantities per pallet and per EAN from what each handling unit holds (Load), so the repeat isn't counted twice here. A system that adds up the DeliveryItem list instead would count ${n === 1 ? "this line" : "these lines"} twice, which can show up as higher quantities in the despatch advice.`), "message");
 }
 
+const isEnvelopeTag = t => /^UN[BGEZ]$/.test(t);
+
 function splitEdifactMessages(raw) {
  const {segs: segs, delims: delims} = splitSegments(raw);
  const unaMatch = raw.replace(/^[\s\uFEFF]+/, "").match(/^UNA....../);
  const unaPrefix = unaMatch ? unaMatch[0] : "";
- const chunks = [];
- let cur = null;
+ const chunks = [], unbs = [];
+ let cur = null, unb = null;
+ const close = () => {
+  if (cur) {
+   chunks.push(join(cur));
+   unbs.push(unb);
+  }
+  cur = null;
+ };
+ const join = c => unaPrefix + c.map((s => s + delims.term)).join("");
  segs.forEach((seg => {
   const tag = seg.slice(0, 3);
-  if (tag === "UNH") cur = [];
-  if (cur) cur.push(seg);
-  if (tag === "UNT") {
-   if (cur) chunks.push(unaPrefix + cur.map((s => s + delims.term)).join(""));
-   cur = null;
+  if (isEnvelopeTag(tag)) close();
+  if (tag === "UNB") unb = parseUnbElements(splitEsc(seg, delims.elem, delims.rel), delims);
+  if (tag === "UNH") {
+   close();
+   cur = [];
   }
+  if (cur) cur.push(seg);
+  if (tag === "UNT") close();
  }));
- return chunks;
+ close();
+ return {
+  chunks: chunks,
+  unbs: unbs
+ };
 }
 
 const SEGXML_LAYOUT = {
@@ -6593,12 +6604,11 @@ function parseFactsList(raw) {
   } ];
  }
  if (/^"ENV"/.test(head)) return [ parseFactsCsv(raw) ];
- const chunks = splitEdifactMessages(raw);
+ const {chunks: chunks, unbs: unbs} = splitEdifactMessages(raw);
  if (chunks.length <= 1) return [ parseFactsEdifact(raw) ];
- const unb = interchangeUnb(raw);
- return chunks.map((c => {
+ return chunks.map(((c, i) => {
   const f = parseFactsEdifact(c);
-  if (!f.unb) f.unb = unb;
+  if (!f.unb) f.unb = unbs[i];
   return f;
  }));
 }
@@ -7803,6 +7813,7 @@ function countControl(m, tag, el, delims) {
  }
  if (m.__segN === undefined || m.__segN === null) return;
  m.__segN++;
+ if (!isEnvelopeTag(tag)) m.lastSeg = tag;
  if (tag === "LIN") m.linCount++; else if (tag === "CNT") {
   const c = splitEsc(el[1] || "", delims.comp, delims.rel);
   if (c[0] === "2" && /^\d+$/.test((c[1] || "").trim())) m.cnt2 = parseInt(c[1], 10);
@@ -7831,6 +7842,19 @@ function checkControlCounts(m, label, add) {
  const gaps = controlCountGaps(m);
  if (!gaps.length) return;
  add("warn", fkey("control-count") + `${label ? label + " — " : ""}<strong>Count in the message differs from what it contains</strong>: ${gaps.map((g => esc(g.text))).join("; ")}.` + moreInfo(`UNT element 1 is the number of segments from UNH to UNT, both included. CNT+2 is the number of lines (LIN). These counts are usually written by the sending system; a different number often means the file was edited by hand afterwards. A receiving system that checks them can refuse the message.`), "message");
+}
+
+const noMessageEnd = m => !!(m && m.hasUnh && !m.hasUnt);
+
+function otherOpenMessages(list, shown, where) {
+ const names = list.filter((m => m !== shown && noMessageEnd(m))).map((m => ((m.msgType || "Message") + " " + (m.docNumber || m.number || "")).trim()));
+ if (!names.length) return "";
+ return `${where} also holds ${names.join(", ")} without an end segment (UNT): ${names.length === 1 ? "that message" : "those messages"} may not be complete.`;
+}
+
+function checkMessageEnd(m, label, add) {
+ if (!noMessageEnd(m)) return;
+ add("warn", fkey("message-end") + `${label ? label + " — " : ""}<strong>This message may not be complete</strong>: it has no end segment <span class="seg">(UNT)</span>.` + moreInfo(`An EDIFACT message runs from UNH to UNT. Here the last segment is ${esc(m.lastSeg || "UNH")} and there is no UNT after it. The file or the copied text may have been cut off, or the sender left UNT out. Lines, quantities or totals that came after this point are not in what ECHO shows. Comparing it with the original file tells which one it is.`), "message");
 }
 
 function checkEnvelopeRefs(m, label, add) {
@@ -9255,6 +9279,8 @@ function compare(bol, sup) {
  }
  if (type === "ORDRSP" || type === "DESADV") {
   checkUnbSender(sup, "Supplier", add, factsJump("sup"));
+  checkMessageEnd(sup, "Supplier", add);
+  checkMessageEnd(bol, "Bol", add);
   checkEnvelopeRefs(sup, "Supplier", add);
   checkControlCounts(sup, "Supplier", add);
   checkTestFlag(sup, "Supplier", add);
@@ -9364,6 +9390,8 @@ function compare(bol, sup) {
  let ordersCompared = "";
  if (type === "ORDERS") {
   checkUnbSender(bol, "Bol", add, factsJump("bol"));
+  checkMessageEnd(sup, "Supplier", add);
+  checkMessageEnd(bol, "Bol", add);
   checkEnvelopeRefs(bol, "Bol", add);
   checkControlCounts(bol, "Bol", add);
   checkTestFlag(bol, "Bol", add);
@@ -9755,10 +9783,19 @@ function parseInvoicEdifact(raw) {
   const blank = !l.lineNo && !l.gtin && !l.gtinZeroed && !l.art && !l.desc && l.qty === null && l.lineAmount === null && l.netPrice === null && l.grossPrice === null && !(l.charges && l.charges.length);
   if (blank) cur.blankLinCount++; else cur.lines.push(l);
  };
+ const closeOpen = () => {
+  if (cur) {
+   pushLine();
+   curLine = null;
+   endMsg();
+  }
+ };
  segs.forEach((seg => {
   const el = splitEsc(seg, delims.elem, delims.rel);
   const tag = el[0];
+  if (isEnvelopeTag(tag)) closeOpen();
   if (tag === "UNH") {
+   closeOpen();
    const mi = splitEsc(el[2] || "", delims.comp, delims.rel)[0] || "";
    if (mi === "INVOIC") {
     startMsg(mi);
@@ -11836,6 +11873,8 @@ function compareInvoice(sup, bol) {
  }
  checkInvoiceRefDropped(sup, bol, add);
  checkUnbSender(sup, "Supplier", add, (v => `jumpToInvSource(${jsQuote("sup")},${jsQuote(v)})`));
+ checkMessageEnd(sup, "Supplier", add);
+ checkMessageEnd(bol, "Bol", add);
  if (sup.format === "EDIFACT") {
   checkEnvelopeRefs(sup, "Supplier", add);
   checkControlCounts(sup, "Supplier", add);
@@ -12605,7 +12644,7 @@ const ERROR_CATALOGUE = [ {
  types: [ "DESADV" ],
  meaning: "bol found no item lines in the despatch advice.",
  where: 'The item lines: <span class="seg">LIN</span> with <span class="seg">QTY+12</span> under each pallet (<span class="seg">CPS</span>).',
- keys: [ "blank-lin", "no-identifier", "format-unknown" ],
+ keys: [ "blank-lin", "no-identifier", "format-unknown", "message-end" ],
  elsewhere: "check the delivered file: an empty or cut-off message gives the same error."
 }, {
  id: "invalid-ean",
@@ -13469,6 +13508,7 @@ function invoiceOverviewHtml(inv, opts = {}) {
  }
  if (creditNoteWithoutInvoiceRef(inv)) qcAdd("info", creditNoteRefText(creditNoteRefSeg(inv)));
  checkUnbSender(inv, "", qcAdd, jumpCall);
+ checkMessageEnd(inv, "", qcAdd);
  checkEnvelopeRefs(inv, "", qcAdd);
  checkControlCounts(inv, "", qcAdd);
  checkTestFlag(inv, "", qcAdd);
@@ -13617,6 +13657,7 @@ function factsOverviewHtml(facts) {
  if (type === "ORDRSP" || type === "DESADV") checkOrderSomeLines(facts, "", qcAdd, jumpCall);
  if (type === "ORDRSP" || type === "DESADV") checkDeliveryPartyIsBuyer(facts, "", qcAdd);
  checkUnbSender(facts, "", qcAdd, jumpCall);
+ checkMessageEnd(facts, "", qcAdd);
  checkEnvelopeRefs(facts, "", qcAdd);
  checkControlCounts(facts, "", qcAdd);
  checkTestFlag(facts, "", qcAdd);
@@ -16326,6 +16367,10 @@ function runCompare() {
    const allNotes = [ ...notes ];
    if (pair.matchedOn) allNotes.push(`Matched on ${pair.matchedOn}: invoice ${pair.sup.number || "?"}.`);
    if (usable.length > 1) allNotes.push(`There are ${usable.length} matchable invoices; showing the first.`);
+   for (const [list, shown, where] of [ [ supList, pair.sup, "The supplier file" ], [ bolList, pair.bol, "Bol's file" ] ]) {
+    const t = otherOpenMessages(list, shown, where);
+    if (t) allNotes.push(t);
+   }
    const res = compareInvoice(pair.sup, pair.bol);
    renderInvoiceCompare(res, allNotes);
    cSetStatus("INVOIC comparison ready.");
@@ -16351,6 +16396,12 @@ function runCompare() {
    const empty = [];
    if (!nLines(supList) && nLines(bolList)) empty.push("the supplier file");
    if (!nLines(bolList) && nLines(supList)) empty.push("bol's file");
+   if (empty.length && (nLines(supList) ? bolList : supList).some(noMessageEnd)) {
+    document.getElementById("compareBanner").innerHTML = `<div class="note-inline" style="color:var(--warn);border:1px solid var(--warn);border-radius:8px;padding:10px 12px;margin-bottom:12px;">${fkey("message-end")}! <strong>${esc(empty[0][0].toUpperCase() + empty[0].slice(1))} may not be complete</strong>: it has no lines and no end segment (UNT), so there is nothing to compare yet. The file or the copied text may have been cut off before the first line. Comparing it with the original file shows whether it was.</div>`;
+    document.getElementById("results").classList.add("hidden");
+    cSetStatus(`No lines in ${empty[0]}, and no end segment (UNT).`, true);
+    return;
+   }
    if (empty.length) {
     document.getElementById("compareBanner").innerHTML = `<div class="note-inline xml-error-banner" style="color:var(--err);border:1px solid var(--err);border-radius:8px;padding:10px 12px;margin-bottom:12px;">${fkey("format-unknown")}⚠ <strong>ECHO couldn't read any lines from ${esc(empty[0])}.</strong> The file opens, but its structure isn't one ECHO recognises yet, so nothing can be compared. Check the file in "Show original messages", or ask for this format to be added to ECHO.</div>`;
     document.getElementById("results").classList.add("hidden");
@@ -16375,6 +16426,10 @@ function runCompare() {
   const allNotes = [ ...notes ];
   if (pair.matchedOn) allNotes.push(`Matched on ${pair.matchedOn}: document ${pair.sup.docNumber || "?"}.`);
   if (usable.length > 1) allNotes.push(`There are ${usable.length} matchable documents; showing the first.`);
+  for (const [list, shown, where] of [ [ supList, pair.sup, "The supplier file" ], [ bolList, pair.bol, "Bol's file" ] ]) {
+   const t = otherOpenMessages(list, shown, where);
+   if (t) allNotes.push(t);
+  }
   const result = compare(pair.bol, pair.sup);
   render(result, pair.bol, pair.sup, allNotes);
   cSetStatus("Comparison ready.");
