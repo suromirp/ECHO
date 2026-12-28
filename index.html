@@ -7886,6 +7886,10 @@ tbody tr {
   if (!orderNo) return "";
   return `<a href="https://purple.bol.io/app/trace-order/${encodeURIComponent(orderNo)}" target="_blank" rel="noopener" class="ext-link" title="Open in Purple" onclick="event.stopPropagation()">↗</a>`;
  }
+ function affectedList(items, what) {
+  const ul = `<ul class="wc-affected" style="margin-top:7px;">${items.join("")}</ul>`;
+  return items.length > 20 ? `<details><summary>Show ${items.length} ${what}</summary>${ul}</details>` : ul;
+ }
  function normalizeGtin(g) {
   const s = String(g == null ? "" : g).trim();
   if (!s) return s;
@@ -8041,9 +8045,9 @@ tbody tr {
   return st && st[1] === "855" ? "ORDRSP" : null;
  }
  function x12Gap(segs) {
-  const gapAt = (end, stated, found, what) => stated && stated !== found ? {
+  const gapAt = (end, stated2, found, what) => stated2 && stated2 !== found ? {
    end: end,
-   stated: stated,
+   stated: stated2,
    found: found,
    what: what
   } : null;
@@ -9967,8 +9971,8 @@ tbody tr {
    warn: 1
   };
   const CAP = 6;
-  const sorted = [ ...relevant ].sort((a, b) => order[a.level] - order[b.level]);
-  const shown = sorted.slice(0, CAP), rest = sorted.slice(CAP).reduce((n, f) => n + (f.count || 1), 0);
+  const sorted2 = [ ...relevant ].sort((a, b) => order[a.level] - order[b.level]);
+  const shown = sorted2.slice(0, CAP), rest = sorted2.slice(CAP).reduce((n, f) => n + (f.count || 1), 0);
   const lines = [];
   lines.push(wrap.greet);
   lines.push("");
@@ -13236,6 +13240,14 @@ tbody tr {
  function factsGs1Finding(facts, jumpCall) {
   return gs1CheckDigitFinding(gs1CheckDigitIssues(facts.lines.map(l => l.gtin), (facts.pallets || []).map(p => p.sscc).concat(facts.ssccs || [])), jumpCall);
  }
+ function checkGs1(facts, label, add, jumpCall) {
+  const text = factsGs1Finding(facts, jumpCall);
+  if (text) add("warn", `${label} — ${text}`, "message");
+ }
+ function checkEanLength(facts, label, add, jumpCall) {
+  const text = factsEanLengthFinding(facts, jumpCall);
+  if (text) add("warn", `${label} — ${text}`, "message");
+ }
  function creditNoteWithoutInvoiceRef(inv) {
   if (!inv) return false;
   const credit = inv.source === "EDIFACT" && inv.extras && inv.extras.bgmCode === "381" || inv.source === "bol XML (UBL)" && inv.docType === "credit";
@@ -13371,8 +13383,8 @@ tbody tr {
  function invoiceChargeTotalIssue(inv) {
   if (!inv || inv.source !== "EDIFACT") return null;
   const ex = inv.extras || {};
-  const stated = [ [ "MOA+131", ex.moa131 ], [ "MOA+259", ex.moa259 ] ].filter(([, v]) => v !== null && v !== void 0);
-  if (!stated.length) return null;
+  const stated2 = [ [ "MOA+131", ex.moa131 ], [ "MOA+259", ex.moa259 ] ].filter(([, v]) => v !== null && v !== void 0);
+  if (!stated2.length) return null;
   const alcs = [ ...inv.charges || [], ...inv.lines.flatMap(l => l.charges || []) ];
   if (!alcs.length || alcs.some(c => c.amount === null || c.amount === void 0)) return null;
   const sumOf = k => Math.round(alcs.filter(c => c.kind === k).reduce((s, c) => s + c.amount, 0) * 100) / 100;
@@ -13383,7 +13395,7 @@ tbody tr {
   cands.push(Math.abs(hsum("charge") - hsum("allowance")), Math.abs(hsum("charge") + hsum("allowance")));
   const cands259 = [ Math.abs(ch), ...cands ];
   const TOL = .015;
-  const off = stated.filter(([seg, v]) => !(seg === "MOA+259" ? cands259 : cands).some(c => Math.abs(c - Math.abs(v)) < TOL));
+  const off = stated2.filter(([seg, v]) => !(seg === "MOA+259" ? cands259 : cands).some(c => Math.abs(c - Math.abs(v)) < TOL));
   if (!off.length) return null;
   const only259 = off.every(([seg]) => seg === "MOA+259");
   const sum = only259 ? ch : Math.round((ch - al) * 100) / 100;
@@ -14264,7 +14276,7 @@ tbody tr {
    ok: "✓"
   };
   const li = f => `<li class="f-${f.level}"><span class="fi">${fi[f.level]}</span><span>${f.text}</span></li>`;
-  const sorted = list => [ ...list ].sort((a, b) => order[a.level] - order[b.level]);
+  const sorted2 = list => [ ...list ].sort((a, b) => order[a.level] - order[b.level]);
   let body = "";
   if (findings.some(f => f.cat)) {
    [ {
@@ -14278,9 +14290,9 @@ tbody tr {
    } ].forEach(c => {
     const items = findings.filter(f => (f.cat || "message") === c.key);
     if (!items.length) return;
-    body += `<li class="findings-cat" title="${esc(c.hint)}">${esc(c.title)}</li>` + sorted(items).map(li).join("");
+    body += `<li class="findings-cat" title="${esc(c.hint)}">${esc(c.title)}</li>` + sorted2(items).map(li).join("");
    });
-  } else body = sorted(findings).map(li).join("");
+  } else body = sorted2(findings).map(li).join("");
   let copy = "";
   if (report && findings.length) {
    const p = report.party || {};
@@ -14850,8 +14862,8 @@ tbody tr {
    const jump = jumpCall ? ` onclick="${jumpCall("CPS+" + (p.cps || ""))}"` : "";
    return `<li><span class="clickable-val"${jump}>CPS ${esc(p.cps || "?")}</span></li>`;
   }).join("");
-  const tagList = `<ul class="wc-affected" style="margin-top:7px;">${lis}</ul>`;
-  return list.length > 20 ? `<details><summary>Show ${list.length} ${what || "affected pallets"}</summary>${tagList}</details>` : tagList;
+  const tagList2 = `<ul class="wc-affected" style="margin-top:7px;">${lis}</ul>`;
+  return list.length > 20 ? `<details><summary>Show ${list.length} ${what || "affected pallets"}</summary>${tagList2}</details>` : tagList2;
  }
  function checkNoSsccAnywhere(facts, label, add, jumpCall, opts) {
   const o = opts || {};
@@ -14864,8 +14876,8 @@ tbody tr {
   if (!facts.pallets || !facts.pallets.length) return;
   const flatNoSscc = opts && opts.skipNoSscc ? [] : noSsccPallets(facts);
   const tagListHtml = (lis, n, what) => {
-   const tagList = `<ul class="wc-affected" style="margin-top:7px;">${lis}</ul>`;
-   return n > 20 ? `<details><summary>Show ${n} affected ${what}</summary>${tagList}</details>` : tagList;
+   const tagList2 = `<ul class="wc-affected" style="margin-top:7px;">${lis}</ul>`;
+   return n > 20 ? `<details><summary>Show ${n} affected ${what}</summary>${tagList2}</details>` : tagList2;
   };
   const bodyFor = list => cpsTagListHtml(list, jumpCall);
   if (flatNoSscc.length) {
@@ -16618,146 +16630,140 @@ tbody tr {
    if (b && !zipQBusy) zipQOpen(zipQ[+b.dataset.i]);
   });
  }
- function compareInvoice(sup, bol) {
-  const findings = [];
-  const add = (level, text, cat) => findings.push({
-   level: level,
-   text: text,
-   cat: cat || "diff"
-  });
-  const cur = bol.currency || sup.currency || "";
-  const bolLooksNegative = bol.totals.payable !== null && bol.totals.payable < 0 || bol.totals.lineTotal !== null && bol.totals.lineTotal < 0;
-  const bolEffectiveDocType = sup.docType === "credit" && bol.docType !== "credit" && bolLooksNegative ? "credit" : bol.docType;
-  const isCredit = sup.docType === "credit" && bolEffectiveDocType === "credit";
-  if (isCredit) add("info", "This is a <strong>credit note</strong>; amounts are compared without their sign." + moreInfo(`The supplier and bol may express the same credit with different signs (bol's UBL credit notes have come with negative and with positive amounts), so quantities and monetary totals are compared by magnitude.`), "info");
-  perSideOnce(add, sup, bol, (f, label, a) => taxIssueFindings(f.taxIssues).forEach(t => a("warn", `${label} — ${t}`, "message")), invJump);
-  perSideOnce(add, sup, bol, (f, label, a) => {
-   const t = vatGroupNoTaxableFinding(f);
-   if (t) a(t.level, `${label} — ${t.html}`, t.level === "info" ? "info" : "message");
-  }, invJump);
-  perSideOnce(add, sup, bol, (f, label, a) => {
-   const t = lineVatSplitFinding(f);
-   if (t) a(t.level, `${label} — ${t.html}`, "message");
-  }, invJump);
-  perSideOnce(add, sup, bol, (f, label, a) => {
-   if (f.taxRateEncodingMismatch) a("warn", `${label} — ${taxRateEncodingMismatchText()}`, "message");
-  }, invJump);
-  perSideOnce(add, sup, bol, (f, label, a, j) => illegalTextCharFindings(f.illegalTextChars, j).forEach(t => a("warn", `${label} — ${t}`, "message")), invJump);
-  {
-   const si = invoiceChargeTotalIssue(sup), bi = invoiceChargeTotalIssue(bol);
-   const sig = i => i ? `${(i.segs || []).join(",")}|${Math.abs(i.stated).toFixed(2)}|${Math.abs(i.sum).toFixed(2)}` : "";
-   if (si && bi && sig(si) === sig(bi)) add("warn", PASSED_ON_LABEL + " — " + invoiceChargeTotalText(si, cur, v => `jumpToInvSource('both',${jsQuote(v)})`), "message"); else {
-    if (si) add("warn", "Supplier — " + invoiceChargeTotalText(si, cur, v => `jumpToInvSource(${jsQuote("sup")},${jsQuote(v)})`), "message");
-    if (bi) add("warn", "Bol — " + invoiceChargeTotalText(bi, cur, v => `jumpToInvSource(${jsQuote("bol")},${jsQuote(v)})`), "message");
-   }
-  }
-  perSideOnce(add, sup, bol, (f, label, a, j) => {
-   const t = gs1CheckDigitFinding(gs1CheckDigitIssues(f.lines.map(l => l.gtin), []), j);
-   if (t) a("warn", `${label} — ${t}`, "message");
-  }, invJump);
-  perSideOnce(add, sup, bol, (f, label, a, j) => {
-   const t = eanLengthFinding(f.lines.map(l => l.gtin), j);
-   if (t) a("warn", `${label} — ${t}`, "message");
-  }, invJump);
-  {
-   const sNo = creditNoteWithoutInvoiceRef(sup), bNo = creditNoteWithoutInvoiceRef(bol);
-   if (sNo && bNo) add("info", PASSED_ON_LABEL + " — " + creditNoteRefText([ ...new Set([ creditNoteRefSeg(sup), creditNoteRefSeg(bol) ]) ].join(" / ")), "message"); else if (sNo) add("info", "Supplier — " + creditNoteRefText(creditNoteRefSeg(sup)), "message");
-  }
-  checkInvoiceRefDropped(sup, bol, add);
-  checkUnbSender(sup, "Supplier", add, v => `jumpToInvSource(${jsQuote("sup")},${jsQuote(v)})`);
-  checkMessageEnd(sup, "Supplier", add);
-  checkMessageEnd(bol, "Bol", add);
-  if (sup.format === "EDIFACT") {
-   checkEnvelopeRefs(sup, "Supplier", add);
-   checkControlCounts(sup, "Supplier", add);
-  }
-  checkTestFlag(sup, "Supplier", add);
-  perSideOnce(add, sup, bol, (f, label, a) => {
-   if (f.blankLinCount) a("warn", `${label} — ` + invoiceBlankLinText(f.blankLinCount), "message");
-  }, invJump);
-  {
-   const so = invoiceHasOrder(sup) || !sup.lines.length, bo = invoiceHasOrder(bol) || !bol.lines.length;
-   if (!so && !bo) add("warn", fkey("order-missing") + "<strong>Neither message has an order number</strong> anywhere." + INVOICE_NO_ORDER_INFO, "message"); else {
-    if (!so) add("warn", fkey("order-missing") + "Supplier — <strong>no order number</strong> anywhere in this message." + INVOICE_NO_ORDER_INFO, "message");
-    if (!bo) add("warn", fkey("order-missing") + "Bol — <strong>no order number</strong> anywhere in this message." + INVOICE_NO_ORDER_INFO, "message");
-   }
-  }
-  const zeroPairs = invoiceZeroPairs(sup, bol);
-  {
-   const supF = invoiceAsFacts(sup), bolF = invoiceAsFacts(bol);
-   const jSup = invoiceZeroJump(sup, v => `jumpToInvSource(${jsQuote("sup")},${jsQuote(v)})`);
-   const jBol = invoiceZeroJump(bol, v => `jumpToInvSource(${jsQuote("bol")},${jsQuote(v)})`);
-   if (zeroPairs.size) {
-    const n = zeroPairs.size;
-    const tags = [ ...zeroPairs ].map(([b, s]) => `<li><span class="clickable-val" onclick="jumpToInvSource(${jsQuote("sup")},${jsQuote(s.gtin)})">Line ${esc(b.lineNo || "?")} · ${esc(s.gtin)}</span></li>`).join("");
-    add("warn", fkey("ean-zeroed-in-output") + `<strong>EAN replaced by zeros in bol's output</strong> on ${n} line${n === 1 ? "" : "s"}. <ul class="wc-affected" style="margin-top:7px;">${tags}</ul>` + moreInfo(`The supplier sent a valid EAN (shown as bol's line · supplier's EAN), but bol's output says 0000000000000 on the same line, so the item can't be identified by EAN there. The lines are still compared using the supplier's EAN. On DESADV this was a setting in Transus's data source for that supplier.`), "diff");
-   }
-   const bolSkip = new Set(bolF.lines.filter(l => zeroPairs.has(l.__inv)));
-   const supZ = supF.lines.filter(l => l.gtinZeroed).length;
-   const bolZ = bolF.lines.filter(l => l.gtinZeroed && !bolSkip.has(l)).length;
-   if (supZ && supZ === bolZ) checkZeroGtin(supF, PASSED_ON_LABEL, add, () => `jumpToInvSource('both',${jsQuote("00000000")})`); else {
-    checkZeroGtin(supF, "Supplier", add, jSup);
-    checkZeroGtin(bolF, "Bol", add, jBol, bolSkip);
-   }
-   const sm = orderNearMisses(supF).map(h => h.short).join("|"), bm = orderNearMisses(bolF).map(h => h.short).join("|");
-   if (sm && sm === bm) checkOrderNearMiss(supF, PASSED_ON_LABEL, add, v => `jumpToInvSource('both',${jsQuote(v)})`); else {
-    checkOrderNearMiss(supF, "Supplier", add, v => `jumpToInvSource(${jsQuote("sup")},${jsQuote(v)})`);
-    checkOrderNearMiss(bolF, "Bol", add, v => `jumpToInvSource(${jsQuote("bol")},${jsQuote(v)})`);
-   }
-   if (sup.docType !== "credit" && bol.docType !== "credit") {
-    const sx2 = orderRefsWithExtraText(supF).join("|"), bx = orderRefsWithExtraText(bolF).join("|");
-    if (sx2 && sx2 === bx) checkOrderNotNumeric(supF, PASSED_ON_LABEL, add, v => `jumpToInvSource('both',${jsQuote(v)})`); else {
-     checkOrderNotNumeric(supF, "Supplier", add, v => `jumpToInvSource(${jsQuote("sup")},${jsQuote(v)})`);
-     checkOrderNotNumeric(bolF, "Bol", add, v => `jumpToInvSource(${jsQuote("bol")},${jsQuote(v)})`);
-    }
-   }
-   checkLineAllowances(sup, "Supplier", add, v => `jumpToInvSource(${jsQuote("sup")},${jsQuote(v)})`);
-   if (orderState.compare) checkInvoiceAgainstOrder(sup, orderState.compare, "Supplier", add, invJump("sup"));
-   perSideOnce(add, sup, bol, checkDeliveryPartyIsBuyer, invJump);
-   perSideOnce(add, sup, bol, checkSupplierIsBuyer, invJump);
-   perSideOnce(add, sup, bol, checkGlnNotNumeric, invJump);
-   perSideOnce(add, sup, bol, checkGlnCheckDigit, invJump);
-   perSideOnce(add, sup, bol, checkTestValues, invJump);
-   checkLineAllowances(bol, "Bol", add, v => `jumpToInvSource(${jsQuote("bol")},${jsQuote(v)})`);
-   if (depositSummary(sup)) checkDeposit(sup, "Supplier", add, bol); else checkDeposit(bol, "Bol", add);
-   perSideOnce(add, sup, bol, checkDepositAsLine, invJump);
-   {
-    const t = emptyAmountText(bol, "", "bol");
-    if (t) add("warn", t, "diff");
-   }
-  }
-  const hdr = [];
-  const hrow = (label, s, b, opts = {}) => {
-   const same = opts.cmp ? opts.cmp(s, b) : String(s ?? "") === String(b ?? "");
-   const empty = v => v === null || v === void 0 || v === "";
-   const onlyOne = empty(s) !== empty(b);
-   let status = "ok";
-   if (!same) status = opts.soft ? "info" : "diff";
-   if (onlyOne && opts.soft) status = "info";
-   if (empty(s) && empty(b)) status = "na";
-   hdr.push({
+ function compareTotals({bol: bol, sup: sup, add: add, isCredit: isCredit, cur: cur}) {
+  const totRows = [];
+  const compareTotal = (label, key) => {
+   const s = sup.totals[key], b = bol.totals[key];
+   if (s === null && b === null) return;
+   let status;
+   if (s === null || b === null) status = "na"; else status = (isCredit ? amtEq(Math.abs(s), Math.abs(b)) : amtEq(s, b)) ? "ok" : "diff";
+   totRows.push({
     label: label,
     sup: s,
     bol: b,
-    status: status,
-    infoText: opts.infoText || null
+    status: status
    });
-   return status;
+   if (status === "diff") add("err", `<strong>${label}</strong> differs — supplier <span class="val-sup">${fmtAmt(s, cur)}</span> vs bol <span class="val-bol">${fmtAmt(b, cur)}</span>.`);
   };
-  hrow("Document type", sup.docType === "credit" ? "Credit note" : "Invoice", bolEffectiveDocType === "credit" ? "Credit note" : "Invoice");
+  compareTotal("Total line amounts", "lineTotal");
+  compareTotal("Taxable amount", "taxable");
+  compareTotal("VAT amount", "tax");
+  compareTotal("Total charges", "charges");
+  compareTotal("Total allowances", "allowances");
+  compareTotal("Payable amount", "payable");
+  return totRows;
+ }
+ function compareVatRates({bol: bol, sup: sup, add: add}) {
+  if (sup.taxRates.length || bol.taxRates.length) {
+   const zeroCats = new Set([ "E", "Z", "AE", "K", "G", "O" ]);
+   const supRates = sup.taxRates.slice();
+   if (!supRates.includes(0) && bol.taxRates.includes(0) && (sup.taxIssues || []).some(t => t.ref === "the invoice summary" && zeroCats.has(t.category))) supRates.push(0);
+   if (sup.taxRates.length && bol.taxRates.length && !sameSet(supRates, bol.taxRates)) add("err", fkey("vat-diff") + `VAT rates differ — supplier [${sup.taxRates.join(", ")}] vs bol [${bol.taxRates.join(", ")}].`);
+  }
+ }
+ function compareCharges({bol: bol, sup: sup, add: add, isCredit: isCredit, cur: cur, zeroPairs: zeroPairs}) {
+  const supCharges = chargesByKey(chargeList(sup, zeroPairs)), bolCharges = chargesByKey(chargeList(bol, zeroPairs));
+  const rows = [ ...new Set([ ...supCharges.keys(), ...bolCharges.keys() ]) ].map(k => chargeRow(supCharges.get(k), bolCharges.get(k), isCredit));
+  addChargeFindings(rows.filter(r => r.status === "diff").map(r => chargeText(r, cur)), add);
+  return rows;
+ }
+ var cents = v => Math.round(v * 100) / 100;
+ function chargeList(inv, zeroPairs) {
+  const all = [ ...inv.charges ];
+  inv.lines.forEach(l => {
+   const g = zeroPairs.has(l) ? zeroPairs.get(l).gtin : l.gtin;
+   (l.charges || []).forEach(c => all.push({
+    ...c,
+    lineGtin: (g ? normalizeGtin(g) : null) || l.art || null
+   }));
+  });
+  return all;
+ }
+ var chargeKey = c => `${c.kind}|${(c.code || "").trim()}|${c.level}${c.level === "line" ? "|" + (c.lineGtin || c.lineRef || "") : ""}`;
+ function chargesByKey(charges) {
+  const m = new Map;
+  charges.forEach(c => {
+   const k = chargeKey(c);
+   if (!m.has(k)) m.set(k, {
+    kind: c.kind,
+    code: c.code,
+    desc: c.desc,
+    level: c.level,
+    lineRef: c.lineRef,
+    amount: 0,
+    hasAmount: false,
+    n: 0
+   });
+   const e = m.get(k);
+   if (c.amount !== null && c.amount !== void 0) {
+    e.amount += c.amount;
+    e.hasAmount = true;
+   }
+   e.n++;
+  });
+  return m;
+ }
+ function chargeRow(s, b, isCredit) {
+  const ref = s || b;
+  const sAmt = s && s.hasAmount ? cents(s.amount) : null;
+  const bAmt = b && b.hasAmount ? cents(b.amount) : null;
+  return {
+   kind: ref.kind,
+   code: ref.code,
+   desc: ref.desc,
+   level: ref.level,
+   lineRef: ref.lineRef,
+   sup: sAmt,
+   bol: bAmt,
+   onlyIn: !b ? "sup" : !s ? "bol" : null,
+   status: chargeStatus(s, b, isCredit)
+  };
+ }
+ function chargeStatus(s, b, isCredit) {
+  if (s && b) {
+   const size = v => isCredit ? Math.abs(cents(v)) : cents(v);
+   return amtEq(size(s.amount), size(b.amount)) ? "ok" : "diff";
+  }
+  if (!s) return "diff";
+  if (s.kind === "allowance" && s.level === "line") return "expected";
+  if (!s.hasAmount || cents(s.amount) === 0) return "empty";
+  return "diff";
+ }
+ function chargeText(r, cur) {
+  const amount = v => v === null ? "—" : fmtAmt(v, cur);
+  const level = r.level === "line" ? "line level" + (r.lineRef ? ", line " + r.lineRef : "") : "message level";
+  const name = `${r.kind === "charge" ? "Charge" : "Allowance"}${r.code ? " " + r.code : ""} (${level})`;
+  if (r.onlyIn === "sup") return `${name} of <span class="val-sup">${amount(r.sup)}</span> is only present in the supplier message.`;
+  if (r.onlyIn === "bol") return `${name} of <span class="val-bol">${amount(r.bol)}</span> is only present in the bol output.`;
+  return `${name}: amount differs — supplier <span class="val-sup">${amount(r.sup)}</span> vs bol <span class="val-bol">${amount(r.bol)}</span>.`;
+ }
+ var CHARGE_FINDING_CAP = 5;
+ function addChargeFindings(chargeFindings, add) {
+  chargeFindings.slice(0, CHARGE_FINDING_CAP).forEach(t => add("err", t));
+  if (chargeFindings.length > CHARGE_FINDING_CAP) {
+   const rest = chargeFindings.length - CHARGE_FINDING_CAP;
+   add("err", `<strong>${rest} more charge/allowance difference(s)</strong> — see Charges & allowances below for the full list.`);
+  }
+ }
+ function compareInvoiceHeader({bol: bol, sup: sup, bolDocType: bolDocType, add: add}) {
+  const hdr = [];
+  const hrow = (label, s, b, opts = {}) => hdr.push({
+   label: label,
+   sup: s,
+   bol: b,
+   status: rowStatus(s, b, opts),
+   infoText: opts.infoText || null
+  });
+  hrow("Document type", sup.docType === "credit" ? "Credit note" : "Invoice", bolDocType === "credit" ? "Credit note" : "Invoice");
   hrow("Invoice number", sup.number, bol.number);
   hrow("Invoice date", showDate(sup.date), showDate(bol.date));
   hrow("Currency", sup.currency, bol.currency);
-  {
-   const coOnly = inv => inv.orders.length > 0 && inv.orders.every(o => (inv.orderQuals || {})[o] === "CO");
-   const softCo = !bol.orders.length && coOnly(sup);
-   const infoText = softCo ? fkey("order-co-only") + `<strong>Order(s)</strong>: supplier <span class="val-sup">${esc(sup.orders.join(", "))}</span> (RFF+CO), bol <span class="val-bol">—</span>.` + moreInfo(`The supplier states ${sup.orders.length === 1 ? "this reference" : "these references"} as RFF+CO (buyer's order number), not RFF+ON, and bol's output carries no order reference at all. Whether bol's output is expected to carry an RFF+CO reference can't be told from these two messages.`) : null;
-   hrow("Order(s)", sup.orders.join(", ") || null, bol.orders.join(", ") || null, {
-    cmp: () => sameSet(sup.orders, bol.orders),
-    soft: softCo,
-    infoText: infoText
-   });
-  }
+  const infoText = orderCoOnlyText(sup, bol);
+  hrow("Order(s)", sup.orders.join(", ") || null, bol.orders.join(", ") || null, {
+   cmp: () => sameSet(sup.orders, bol.orders),
+   soft: !!infoText,
+   infoText: infoText
+  });
   hrow("Packing reference(s)", sup.despatchNotes.join(", ") || null, bol.despatchNotes.join(", ") || null, {
    cmp: () => sameSet(sup.despatchNotes, bol.despatchNotes)
   });
@@ -16789,229 +16795,22 @@ tbody tr {
   hdr.forEach(h => {
    if (h.status === "diff") add("err", (h.label === "Order(s)" ? fkey("order-diff") : "") + `<strong>${h.label}</strong> differs — supplier <span class="val-sup">${esc(h.sup ?? "—")}</span> vs bol <span class="val-bol">${esc(h.bol ?? "—")}</span>.`); else if (h.status === "info" && h.infoText) add("info", h.infoText, "info");
   });
-  const keyOf = l => {
-   const borrowed = zeroPairs.get(l);
-   if (borrowed) return "G:" + normalizeGtin(borrowed.gtin);
-   if (l.gtin && String(l.gtin).trim()) return "G:" + normalizeGtin(l.gtin);
-   if (l.art && String(l.art).trim()) return "A:" + String(l.art).trim();
-   return null;
-  };
-  const group = lines => {
-   const m = new Map;
-   const noKey = [];
-   lines.forEach(l => {
-    const k = keyOf(l);
-    if (!k) {
-     noKey.push(l);
-     return;
-    }
-    if (!m.has(k)) m.set(k, []);
-    m.get(k).push(l);
-   });
-   return {
-    m: m,
-    noKey: noKey
-   };
-  };
-  const gs = group(sup.lines), gb = group(bol.lines);
-  const keys = [ ...new Set([ ...gs.m.keys(), ...gb.m.keys() ]) ];
-  const bolHas = f => bol.lines.some(l => l[f] !== null && l[f] !== void 0 && l[f] !== "");
-  const supHas = f => sup.lines.some(l => l[f] !== null && l[f] !== void 0 && l[f] !== "");
-  const fieldState = {};
-  [ "qty", "netPrice", "grossPrice", "lineAmount", "vatPct" ].forEach(f => {
-   fieldState[f] = {
-    bol: bolHas(f),
-    sup: supHas(f)
-   };
-  });
-  const sumBy = (arr, f) => {
-   let any = false, t = 0;
-   arr.forEach(l => {
-    if (l[f] !== null && l[f] !== void 0) {
-     any = true;
-     t += l[f];
-    }
-   });
-   return any ? Math.round(t * 1e3) / 1e3 : null;
-  };
-  const firstOf = (arr, f) => {
-   for (const l of arr) if (l[f] !== null && l[f] !== void 0 && l[f] !== "") return l[f];
-   return null;
-  };
-  const rows = [];
-  keys.forEach(k => {
-   const S = gs.m.get(k) || null, B = gb.m.get(k) || null;
-   const ref = S && S[0] || B && B[0];
-   const row = {
-    key: k,
-    gtin: (ref.gtin || "").trim(),
-    art: firstOf(S || B || [], "art"),
-    desc: firstOf(S || B || [], "desc"),
-    missingSup: !S,
-    missingBol: !B,
-    cells: [],
-    status: "ok",
-    supCount: S ? S.length : 0,
-    bolCount: B ? B.length : 0
-   };
-   if (!S || !B) {
-    row.status = "diff";
-    rows.push(row);
-    return;
-   }
-   if (B.some(l => zeroPairs.has(l))) {
-    row.bolEanZeroed = true;
-    row.status = "diff";
-   }
-   const cmpField = (label, f, fmt, absCompare) => {
-    if (!fieldState[f].bol || !fieldState[f].sup) {
-     const val = fieldState[f].sup ? sumBy(S, f) : sumBy(B, f);
-     row.cells.push({
-      label: label,
-      sup: fieldState[f].sup ? fmt(sumBy(S, f)) : null,
-      bol: fieldState[f].bol ? fmt(sumBy(B, f)) : null,
-      status: "na"
-     });
-     return;
-    }
-    const sv = sumBy(S, f), bv = sumBy(B, f);
-    const absOrNull = v => v === null ? null : Math.abs(v);
-    const ok = absCompare && isCredit ? amtEq(absOrNull(sv), absOrNull(bv)) : amtEq(sv, bv);
-    row.cells.push({
-     label: label,
-     sup: fmt(sv),
-     bol: fmt(bv),
-     status: ok ? "ok" : "diff"
-    });
-    if (!ok) row.status = "diff";
-   };
-   cmpField("Quantity", "qty", v => fmtQty(v), true);
-   const cmpPrice = (label, f) => {
-    const vals = arr => [ ...new Set(arr.map(l => l[f]).filter(v => v !== null && v !== void 0).map(v => Math.round((isCredit ? Math.abs(v) : v) * 1e5) / 1e5)) ].sort((a, b) => a - b);
-    const sv = vals(S), bv = vals(B);
-    const show = v => v.length ? v.map(x => fmtAmt(x, cur)).join(", ") : null;
-    if (!fieldState[f].bol || !fieldState[f].sup) {
-     row.cells.push({
-      label: label,
-      sup: fieldState[f].sup ? show(sv) : null,
-      bol: fieldState[f].bol ? show(bv) : null,
-      status: "na"
-     });
-     return;
-    }
-    const ok = sv.length === bv.length && sv.every((x, i) => amtEq(x, bv[i]));
-    row.cells.push({
-     label: label,
-     sup: show(sv),
-     bol: show(bv),
-     status: ok ? "ok" : "diff"
-    });
-    if (!ok) row.status = "diff";
-   };
-   cmpPrice("Net price", "netPrice");
-   cmpPrice("Gross price", "grossPrice");
-   if (!fieldState.lineAmount.bol || !fieldState.lineAmount.sup) {
-    row.cells.push({
-     label: "Line amount",
-     sup: fieldState.lineAmount.sup ? fmtAmt(sumBy(S, "lineAmount"), cur) : null,
-     bol: fieldState.lineAmount.bol ? fmtAmt(sumBy(B, "lineAmount"), cur) : null,
-     status: "na"
-    });
-   } else {
-    const sv = sumBy(S, "lineAmount"), bv = sumBy(B, "lineAmount");
-    const absOrNull = v => v === null ? null : Math.abs(v);
-    let ok = isCredit ? amtEq(absOrNull(sv), absOrNull(bv)) : amtEq(sv, bv);
-    if (!ok && sv !== null && bv !== null) {
-     const lineChargeSum = arr => (arr || []).flatMap(l => l.charges || []).filter(c => c.kind === "charge" && c.level === "line" && c.amount !== null).reduce((s, c) => s + c.amount, 0);
-     const supCh = lineChargeSum(S), bolCh = lineChargeSum(B);
-     const lineAllowSum = arr => (arr || []).flatMap(l => l.charges || []).filter(c => c.kind === "allowance" && c.level === "line" && c.amount !== null).reduce((s, c) => s + Math.abs(c.amount), 0);
-     const supAl = lineAllowSum(S), bolAl = lineAllowSum(B);
-     if (supCh || bolCh || supAl || bolAl) {
-      const a = Math.abs(sv), b = Math.abs(bv), r = v => Math.round(v * 100) / 100;
-      const fits = (ch, al) => (ch || al) && (amtEq(r(a + ch - al), b) || amtEq(a, r(b + ch - al)));
-      ok = [ [ supCh, 0 ], [ 0, supAl ], [ supCh, supAl ], [ bolCh, 0 ], [ 0, bolAl ], [ bolCh, bolAl ] ].some(([ch, al]) => fits(ch, al));
-     }
-    }
-    row.cells.push({
-     label: "Line amount",
-     sup: fmtAmt(sv, cur),
-     bol: fmtAmt(bv, cur),
-     status: ok ? "ok" : "diff"
-    });
-    if (!ok) row.status = "diff";
-   }
-   if (fieldState.vatPct.bol && fieldState.vatPct.sup) {
-    const sv = [ ...new Set(S.map(l => l.vatPct).filter(v => v !== null)) ];
-    const bv = [ ...new Set(B.map(l => l.vatPct).filter(v => v !== null)) ];
-    const ok = sameSet(sv, bv);
-    row.cells.push({
-     label: "VAT %",
-     sup: sv.join(", ") || null,
-     bol: bv.join(", ") || null,
-     status: ok ? "ok" : "diff"
-    });
-    if (!ok) row.status = "diff";
-   } else {
-    const sv = [ ...new Set(S.map(l => l.vatPct).filter(v => v !== null)) ];
-    const bv = [ ...new Set(B.map(l => l.vatPct).filter(v => v !== null)) ];
-    row.cells.push({
-     label: "VAT %",
-     sup: sv.join(", ") || null,
-     bol: bv.join(", ") || null,
-     status: "na"
-    });
-   }
-   const scopeLbl = {
-    line: "line level",
-    header: "message level"
-   };
-   const buildRefCell = (label, effField, scopeField) => {
-    const sAmbig = S.some(l => l[scopeField] === "ambiguous"), bAmbig = B.some(l => l[scopeField] === "ambiguous");
-    const sVals = [ ...new Set(S.flatMap(l => l[effField] || [])) ], bVals = [ ...new Set(B.flatMap(l => l[effField] || [])) ];
-    if (!sVals.length && !bVals.length && !sAmbig && !bAmbig) return null;
-    if (sAmbig || bAmbig) {
-     return {
-      label: label,
-      sup: sAmbig ? "ambiguous (multiple message-level references)" : sVals.join(", ") || null,
-      bol: bAmbig ? "ambiguous (multiple message-level references)" : bVals.join(", ") || null,
-      status: "warn",
-      ambiguous: true,
-      supAmbig: sAmbig,
-      bolAmbig: bAmbig
-     };
-    }
-    const ok = sameSet(sVals, bVals);
-    const scopeOf = arr => {
-     const sc2 = [ ...new Set(arr.map(l => l[scopeField]).filter(s => s === "line" || s === "header")) ];
-     return sc2.length === 1 ? scopeLbl[sc2[0]] : null;
-    };
-    return {
-     label: label,
-     sup: sVals.join(", ") || null,
-     bol: bVals.join(", ") || null,
-     status: ok ? "ok" : sVals.length && bVals.length ? "diff" : "na",
-     supScope: scopeOf(S),
-     bolScope: scopeOf(B)
-    };
-   };
-   const orderCell = buildRefCell("Order", "effectiveOrders", "orderScope");
-   if (orderCell) {
-    row.cells.push(orderCell);
-    if (orderCell.status === "diff") row.status = "diff"; else if (orderCell.ambiguous && row.status === "ok") row.status = "warn";
-   }
-   const pakbonCell = buildRefCell("Packing reference", "effectiveDespatch", "despatchScope");
-   if (pakbonCell) {
-    row.cells.push(pakbonCell);
-    if (pakbonCell.status === "diff") row.status = "diff"; else if (pakbonCell.ambiguous && row.status === "ok") row.status = "warn";
-   }
-   rows.push(row);
-  });
-  const FINDING_CAP = 5;
-  const addCapped = (level, items, formatOne, summaryText) => {
-   if (!items.length) return;
-   items.slice(0, FINDING_CAP).forEach(it => add(level, formatOne(it), "diff"));
-   if (items.length > FINDING_CAP) add(level, summaryText(items.length - FINDING_CAP), "diff");
-  };
+  return hdr;
+ }
+ function rowStatus(s, b, opts) {
+  const same = opts.cmp ? opts.cmp(s, b) : String(s ?? "") === String(b ?? "");
+  const empty = v => v === null || v === void 0 || v === "";
+  if (empty(s) && empty(b)) return "na";
+  if (empty(s) !== empty(b) && opts.soft) return "info";
+  if (same) return "ok";
+  return opts.soft ? "info" : "diff";
+ }
+ function orderCoOnlyText(sup, bol) {
+  const coOnly = sup.orders.length > 0 && sup.orders.every(o => (sup.orderQuals || {})[o] === "CO");
+  if (bol.orders.length || !coOnly) return null;
+  return fkey("order-co-only") + `<strong>Order(s)</strong>: supplier <span class="val-sup">${esc(sup.orders.join(", "))}</span> (RFF+CO), bol <span class="val-bol">—</span>.` + moreInfo(`The supplier states ${sup.orders.length === 1 ? "this reference" : "these references"} as RFF+CO (buyer's order number), not RFF+ON, and bol's output carries no order reference at all. Whether bol's output is expected to carry an RFF+CO reference can't be told from these two messages.`);
+ }
+ function addInvoiceRowFindings(ctx, {rows: rows, fieldState: fieldState, noKey: noKey}) {
   const missingRows = [], cellDiffs = new Map, ambig = new Map;
   rows.forEach(r => {
    const label = r.gtin || r.art || r.key.replace(/^[GA]:/, "");
@@ -17041,163 +16840,326 @@ tbody tr {
     });
    }
   });
+  addMissingLines(ctx, missingRows);
+  addCellDifferences(ctx, cellDiffs);
+  ambig.forEach(g => addAmbiguousRef(ctx, g));
+  addLinesWithoutKey(ctx, noKey);
+  addFieldsNotCompared(ctx, fieldState);
+ }
+ function addMissingLines({addCapped: addCapped}, missingRows) {
   addCapped("err", missingRows, m => fkey("item-one-side") + `EAN <code>${esc(m.label)}</code> is present in the ${m.where}.`, rest => fkey("item-one-side") + `<strong>${rest} more EAN(s) are missing on one side</strong> — see Line comparison below for the full list.`);
-  const cellKey = field => /^VAT/.test(field) ? fkey("vat-diff") : field === "Order" ? fkey("order-diff") : "";
+ }
+ var cellKey = field => /^VAT/.test(field) ? fkey("vat-diff") : field === "Order" ? fkey("order-diff") : "";
+ function addCellDifferences({addCapped: addCapped}, cellDiffs) {
   cellDiffs.forEach((items, field) => addCapped("err", items, ({label: label, c: c}) => cellKey(field) + `EAN <code>${esc(label)}</code>: <strong>${c.label}</strong> differs — supplier <span class="val-sup">${esc(c.sup ?? "—")}</span> vs bol <span class="val-bol">${esc(c.bol ?? "—")}</span>.`, rest => cellKey(field) + `<strong>${rest} more EAN(s) also show a ${esc(/^VAT/.test(field) ? field : field.toLowerCase())} difference</strong> — see Line comparison below for the full list.`));
-  ambig.forEach(g => {
-   const n = g.items.length;
-   const sideTxt = {
-    sup: "Supplier",
-    bol: "Bol",
-    both: "Supplier and bol"
-   }[g.side];
-   const tags = g.items.map(e => `<li><span class="clickable-val" onclick="jumpToInvSource(${jsQuote(g.side)},${jsQuote(e)})">${esc(e)}</span></li>`).join("");
-   add("warn", (g.ref === "Order" ? fkey("order-ambiguous") : "") + `${sideTxt} — <strong>${esc(g.ref)} reference is ambiguous</strong> on ${n} EAN${n === 1 ? "" : "s"}, no automatic match made. <ul class="wc-affected" style="margin-top:7px;">${tags}</ul>` + moreInfo(`The message has several message-level ${esc(g.ref.toLowerCase())} references and none on ${n === 1 ? "this line" : "these lines"}, so it can't be determined which one belongs to ${n === 1 ? "it" : "each line"}.`), "message");
-  });
-  const noKeyN = g => g.noKey.filter(l => !l.gtinZeroed).length;
-  perSideOnce(add, sup, bol, (f, label, a) => {
-   const n = noKeyN(f === sup ? gs : gb);
+ }
+ function addAmbiguousRef({add: add}, g) {
+  const n = g.items.length;
+  const sideTxt = {
+   sup: "Supplier",
+   bol: "Bol",
+   both: "Supplier and bol"
+  }[g.side];
+  const tags = g.items.map(e => `<li><span class="clickable-val" onclick="jumpToInvSource(${jsQuote(g.side)},${jsQuote(e)})">${esc(e)}</span></li>`).join("");
+  add("warn", (g.ref === "Order" ? fkey("order-ambiguous") : "") + `${sideTxt} — <strong>${esc(g.ref)} reference is ambiguous</strong> on ${n} EAN${n === 1 ? "" : "s"}, no automatic match made. <ul class="wc-affected" style="margin-top:7px;">${tags}</ul>` + moreInfo(`The message has several message-level ${esc(g.ref.toLowerCase())} references and none on ${n === 1 ? "this line" : "these lines"}, so it can't be determined which one belongs to ${n === 1 ? "it" : "each line"}.`), "message");
+ }
+ function addLinesWithoutKey({sup: sup, perSide: perSide}, noKey) {
+  perSide((f, label, a) => {
+   const n = (f === sup ? noKey.sup : noKey.bol).filter(l => !l.gtinZeroed).length;
    if (n) a("warn", fkey("no-identifier") + `${label} — ${n} line(s) without an EAN or item number — these could not be matched.`, "message");
-  }, invJump);
-  const naNotes = [];
-  const labelOf = {
-   qty: "quantity",
-   netPrice: "net price",
-   grossPrice: "gross price",
-   lineAmount: "line amount",
-   vatPct: "VAT percentage"
-  };
+  });
+ }
+ var FIELD_NAMES = {
+  qty: "quantity",
+  netPrice: "net price",
+  grossPrice: "gross price",
+  lineAmount: "line amount",
+  vatPct: "VAT percentage"
+ };
+ function addFieldsNotCompared({add: add}, fieldState) {
   Object.keys(fieldState).forEach(f => {
-   if (fieldState[f].sup && !fieldState[f].bol) naNotes.push(`${labelOf[f]} is only present in the supplier message`); else if (!fieldState[f].sup && fieldState[f].bol) naNotes.push(`${labelOf[f]} is only present in the bol output`);
+   const {sup: sup, bol: bol} = fieldState[f];
+   if (sup === bol) return;
+   add("info", `Not compared: ${FIELD_NAMES[f]} is only present in the ${sup ? "supplier message" : "bol output"} — this field isn't sent on the other side.`, "info");
   });
-  naNotes.forEach(n => add("info", `Not compared: ${n} — this field isn't sent on the other side.`, "info"));
-  const chargeList = inv => {
-   const all = [ ...inv.charges ];
-   inv.lines.forEach(l => {
-    const g = zeroPairs.has(l) ? zeroPairs.get(l).gtin : l.gtin;
-    (l.charges || []).forEach(c => all.push({
-     ...c,
-     lineGtin: (g ? normalizeGtin(g) : null) || l.art || null
-    }));
-   });
-   return all;
-  };
-  const sc = chargeList(sup), bc = chargeList(bol);
-  const chargeRows = [];
-  const chKey = c => `${c.kind}|${(c.code || "").trim()}|${c.level}${c.level === "line" ? "|" + (c.lineGtin || c.lineRef || "") : ""}`;
-  const chMap = arr => {
-   const m = new Map;
-   arr.forEach(c => {
-    const k = chKey(c);
-    if (!m.has(k)) m.set(k, {
-     kind: c.kind,
-     code: c.code,
-     desc: c.desc,
-     level: c.level,
-     lineRef: c.lineRef,
-     amount: 0,
-     hasAmount: false,
-     n: 0
-    });
-    const e = m.get(k);
-    if (c.amount !== null && c.amount !== void 0) {
-     e.amount += c.amount;
-     e.hasAmount = true;
-    }
-    e.n++;
-   });
-   return m;
-  };
-  const scm = chMap(sc), bcm = chMap(bc);
-  const chargeFindings = [];
-  [ ...new Set([ ...scm.keys(), ...bcm.keys() ]) ].forEach(k => {
-   const s = scm.get(k), b = bcm.get(k);
-   const ref = s || b;
-   const ok = s && b ? amtEq(isCredit ? Math.abs(Math.round(s.amount * 100) / 100) : Math.round(s.amount * 100) / 100, isCredit ? Math.abs(Math.round(b.amount * 100) / 100) : Math.round(b.amount * 100) / 100) : false;
-   const expectedDrop = ref.kind === "allowance" && ref.level === "line" && s && !b;
-   const sAmt = s && s.hasAmount ? Math.round(s.amount * 100) / 100 : null;
-   const bAmt = b && b.hasAmount ? Math.round(b.amount * 100) / 100 : null;
-   const emptyDrop = !expectedDrop && s && !b && (sAmt === null || sAmt === 0);
-   chargeRows.push({
-    kind: ref.kind,
-    code: ref.code,
-    desc: ref.desc,
-    level: ref.level,
-    lineRef: ref.lineRef,
-    sup: sAmt,
-    bol: bAmt,
-    status: expectedDrop ? "expected" : emptyDrop ? "empty" : s && b ? ok ? "ok" : "diff" : "diff"
-   });
-   if (expectedDrop || emptyDrop) return;
-   const nm = `${ref.kind === "charge" ? "Charge" : "Allowance"}${ref.code ? " " + ref.code : ""} (${ref.level === "line" ? "line level" + (ref.lineRef ? ", line " + ref.lineRef : "") : "message level"})`;
-   if (s && !b) chargeFindings.push(`${nm} of <span class="val-sup">${sAmt === null ? "—" : fmtAmt(sAmt, cur)}</span> is only present in the supplier message.`); else if (b && !s) chargeFindings.push(`${nm} of <span class="val-bol">${bAmt === null ? "—" : fmtAmt(bAmt, cur)}</span> is only present in the bol output.`); else if (!ok) chargeFindings.push(`${nm}: amount differs — supplier <span class="val-sup">${sAmt === null ? "—" : fmtAmt(sAmt, cur)}</span> vs bol <span class="val-bol">${bAmt === null ? "—" : fmtAmt(bAmt, cur)}</span>.`);
+ }
+ function addInvoiceMessageChecks(ctx) {
+  const {bol: bol, sup: sup, add: add, perSide: perSide} = ctx;
+  addVatChecks(ctx);
+  perSide((f, label, a, j) => illegalTextCharFindings(f.illegalTextChars, j).forEach(t => a("warn", `${label} — ${t}`, "message")));
+  addChargeTotals(ctx);
+  perSide((f, label, a, j) => {
+   const t = gs1CheckDigitFinding(gs1CheckDigitIssues(f.lines.map(l => l.gtin), []), j);
+   if (t) a("warn", `${label} — ${t}`, "message");
   });
-  const CHARGE_FINDING_CAP = 5;
-  chargeFindings.slice(0, CHARGE_FINDING_CAP).forEach(t => add("err", t));
-  if (chargeFindings.length > CHARGE_FINDING_CAP) {
-   const rest = chargeFindings.length - CHARGE_FINDING_CAP;
-   add("err", `<strong>${rest} more charge/allowance difference(s)</strong> — see Charges & allowances below for the full list.`);
+  perSide((f, label, a, j) => {
+   const t = eanLengthFinding(f.lines.map(l => l.gtin), j);
+   if (t) a("warn", `${label} — ${t}`, "message");
+  });
+  addMissingInvoiceRef(ctx);
+  checkInvoiceRefDropped(sup, bol, add);
+  checkUnbSender(sup, "Supplier", add, invJump("sup"));
+  checkMessageEnd(sup, "Supplier", add);
+  checkMessageEnd(bol, "Bol", add);
+  perSide(checkEnvelopeRefs);
+  perSide(checkControlCounts);
+  checkTestFlag(sup, "Supplier", add);
+  perSide((f, label, a) => {
+   if (f.blankLinCount) a("warn", `${label} — ` + invoiceBlankLinText(f.blankLinCount), "message");
+  });
+  addNoOrderNumber(ctx);
+  addIdentifierChecks(ctx);
+  checkLineAllowances(sup, "Supplier", add, invJump("sup"));
+  if (orderState.compare) checkInvoiceAgainstOrder(sup, orderState.compare, "Supplier", add, invJump("sup"));
+  perSide(checkDeliveryPartyIsBuyer);
+  perSide(checkSupplierIsBuyer);
+  perSide(checkGlnNotNumeric);
+  perSide(checkGlnCheckDigit);
+  perSide(checkTestValues);
+  checkLineAllowances(bol, "Bol", add, invJump("bol"));
+  if (depositSummary(sup)) checkDeposit(sup, "Supplier", add, bol); else checkDeposit(bol, "Bol", add);
+  perSide(checkDepositAsLine);
+ }
+ function addVatChecks({perSide: perSide}) {
+  perSide((f, label, a) => taxIssueFindings(f.taxIssues).forEach(t => a("warn", `${label} — ${t}`, "message")));
+  perSide((f, label, a) => {
+   const t = vatGroupNoTaxableFinding(f);
+   if (t) a(t.level, `${label} — ${t.html}`, t.level === "info" ? "info" : "message");
+  });
+  perSide((f, label, a) => {
+   const t = lineVatSplitFinding(f);
+   if (t) a(t.level, `${label} — ${t.html}`, "message");
+  });
+  perSide((f, label, a) => {
+   if (f.taxRateEncodingMismatch) a("warn", `${label} — ${taxRateEncodingMismatchText()}`, "message");
+  });
+ }
+ function onceOrPerSide({sup: sup, bol: bol}, same, run) {
+  if (same) run(sup, PASSED_ON_LABEL, "both"); else {
+   run(sup, "Supplier", "sup");
+   run(bol, "Bol", "bol");
   }
-  {
-   const supE = invoiceArithmeticEntries(sup, v => `jumpToInvSource(${jsQuote("sup")},${jsQuote(v)})`);
-   const bolE = invoiceArithmeticEntries(bol, v => `jumpToInvSource(${jsQuote("bol")},${jsQuote(v)})`);
-   const emit = (entries, prefix) => invoiceArithmeticFindings(entries, cur, prefix, "Line comparison").forEach(f => add(f.level, f.text, "message"));
-   if (supE.length && arithmeticSignature(supE) === arithmeticSignature(bolE)) emit(invoiceArithmeticEntries(sup, v => `jumpToInvSource('both',${jsQuote(v)})`), PASSED_ON_LABEL + " — "); else {
-    emit(supE, "Supplier — ");
-    emit(bolE, "Bol — ");
-   }
+ }
+ function addChargeTotals(ctx) {
+  const {bol: bol, sup: sup, add: add, cur: cur} = ctx;
+  const signature = i => i ? `${(i.segs || []).join(",")}|${Math.abs(i.stated).toFixed(2)}|${Math.abs(i.sum).toFixed(2)}` : "";
+  const inSup = signature(invoiceChargeTotalIssue(sup));
+  const same = inSup !== "" && inSup === signature(invoiceChargeTotalIssue(bol));
+  onceOrPerSide(ctx, same, (inv, label, side) => {
+   const issue = invoiceChargeTotalIssue(inv);
+   if (issue) add("warn", `${label} — ${invoiceChargeTotalText(issue, cur, invJump(side))}`, "message");
+  });
+ }
+ function addMissingInvoiceRef({bol: bol, sup: sup, add: add}) {
+  const sNo = creditNoteWithoutInvoiceRef(sup), bNo = creditNoteWithoutInvoiceRef(bol);
+  if (sNo && bNo) add("info", PASSED_ON_LABEL + " — " + creditNoteRefText([ ...new Set([ creditNoteRefSeg(sup), creditNoteRefSeg(bol) ]) ].join(" / ")), "message"); else if (sNo) add("info", "Supplier — " + creditNoteRefText(creditNoteRefSeg(sup)), "message");
+ }
+ function addNoOrderNumber({bol: bol, sup: sup, add: add}) {
+  const so = invoiceHasOrder(sup) || !sup.lines.length, bo = invoiceHasOrder(bol) || !bol.lines.length;
+  if (!so && !bo) add("warn", fkey("order-missing") + "<strong>Neither message has an order number</strong> anywhere." + INVOICE_NO_ORDER_INFO, "message"); else {
+   const note = label => add("warn", fkey("order-missing") + `${label} — <strong>no order number</strong> anywhere in this message.` + INVOICE_NO_ORDER_INFO, "message");
+   if (!so) note("Supplier");
+   if (!bo) note("Bol");
   }
-  const totRows = [];
-  const tcmp = (label, key, soft) => {
-   const s = sup.totals[key], b = bol.totals[key];
-   if (s === null && b === null) return;
-   let status;
-   if (s === null || b === null) status = "na"; else status = (isCredit ? amtEq(Math.abs(s), Math.abs(b)) : amtEq(s, b)) ? "ok" : "diff";
-   totRows.push({
-    label: label,
-    sup: s,
-    bol: b,
-    status: status
-   });
-   if (status === "diff") add("err", `<strong>${label}</strong> differs — supplier <span class="val-sup">${fmtAmt(s, cur)}</span> vs bol <span class="val-bol">${fmtAmt(b, cur)}</span>.`);
-  };
-  tcmp("Total line amounts", "lineTotal");
-  tcmp("Taxable amount", "taxable");
-  tcmp("VAT amount", "tax");
-  tcmp("Total charges", "charges");
-  tcmp("Total allowances", "allowances");
-  tcmp("Payable amount", "payable");
-  if (sup.taxRates.length || bol.taxRates.length) {
-   const zeroCats = new Set([ "E", "Z", "AE", "K", "G", "O" ]);
-   const supRates = sup.taxRates.slice();
-   if (!supRates.includes(0) && bol.taxRates.includes(0) && (sup.taxIssues || []).some(t => t.ref === "the invoice summary" && zeroCats.has(t.category))) supRates.push(0);
-   if (sup.taxRates.length && bol.taxRates.length && !sameSet(supRates, bol.taxRates)) add("err", fkey("vat-diff") + `VAT rates differ — supplier [${sup.taxRates.join(", ")}] vs bol [${bol.taxRates.join(", ")}].`);
+ }
+ function addIdentifierChecks(ctx) {
+  const {bol: bol, sup: sup, add: add, zeroPairs: zeroPairs} = ctx;
+  const supF = invoiceAsFacts(sup), bolF = invoiceAsFacts(bol);
+  const factsOf = inv => inv === sup ? supF : bolF;
+  if (zeroPairs.size) addZeroedInOutput(zeroPairs, add);
+  const bolSkip = new Set(bolF.lines.filter(l => zeroPairs.has(l.__inv)));
+  const supZ = supF.lines.filter(l => l.gtinZeroed).length;
+  const bolZ = bolF.lines.filter(l => l.gtinZeroed && !bolSkip.has(l)).length;
+  if (supZ && supZ === bolZ) checkZeroGtin(supF, PASSED_ON_LABEL, add, () => `jumpToInvSource('both',${jsQuote("00000000")})`); else {
+   checkZeroGtin(supF, "Supplier", add, invoiceZeroJump(sup, invJump("sup")));
+   checkZeroGtin(bolF, "Bol", add, invoiceZeroJump(bol, invJump("bol")), bolSkip);
   }
-  let verdict = "ok";
-  if (findings.some(f => f.level === "err")) verdict = "err"; else if (findings.some(f => f.level === "warn")) verdict = "warn";
-  if (verdict === "ok") add("ok", "All compared values match: invoice details, lines, charges/allowances and totals.");
-  const matchedLines = rows.filter(r => !r.missingSup && !r.missingBol).length;
-  const depositHtml = depositSummary(sup) ? depositCardHtml(sup, v => `jumpToInvSource(${jsQuote("sup")},${jsQuote(v)})`, bol) : depositCardHtml(bol, v => `jumpToInvSource(${jsQuote("bol")},${jsQuote(v)})`);
+  const misses = f => orderNearMisses(f).map(h => h.short).join("|");
+  onceOrPerSide(ctx, misses(supF) && misses(supF) === misses(bolF), (inv, label, side) => checkOrderNearMiss(factsOf(inv), label, add, invJump(side)));
+  if (sup.docType !== "credit" && bol.docType !== "credit") {
+   const extra = f => orderRefsWithExtraText(f).join("|");
+   onceOrPerSide(ctx, extra(supF) && extra(supF) === extra(bolF), (inv, label, side) => checkOrderNotNumeric(factsOf(inv), label, add, invJump(side)));
+  }
+ }
+ function addZeroedInOutput(zeroPairs, add) {
+  const n = zeroPairs.size;
+  const tags = [ ...zeroPairs ].map(([b, s]) => `<li><span class="clickable-val" onclick="jumpToInvSource(${jsQuote("sup")},${jsQuote(s.gtin)})">Line ${esc(b.lineNo || "?")} · ${esc(s.gtin)}</span></li>`).join("");
+  add("warn", fkey("ean-zeroed-in-output") + `<strong>EAN replaced by zeros in bol's output</strong> on ${n} line${n === 1 ? "" : "s"}. <ul class="wc-affected" style="margin-top:7px;">${tags}</ul>` + moreInfo(`The supplier sent a valid EAN (shown as bol's line · supplier's EAN), but bol's output says 0000000000000 on the same line, so the item can't be identified by EAN there. The lines are still compared using the supplier's EAN. On DESADV this was a setting in Transus's data source for that supplier.`), "diff");
+ }
+ function addArithmeticChecks(ctx) {
+  const {bol: bol, sup: sup, add: add, cur: cur} = ctx;
+  const entries = (inv, side) => invoiceArithmeticEntries(inv, invJump(side));
+  const inSup = entries(sup, "sup");
+  const same = inSup.length > 0 && arithmeticSignature(inSup) === arithmeticSignature(entries(bol, "bol"));
+  onceOrPerSide(ctx, same, (inv, label, side) => invoiceArithmeticFindings(entries(inv, side), cur, label + " — ", "Line comparison").forEach(f => add(f.level, f.text, "message")));
+ }
+ function groupLines(lines, zeroPairs) {
+  const byKey = new Map;
+  const noKey = [];
+  lines.forEach(l => {
+   const k = lineKey(l, zeroPairs);
+   if (!k) noKey.push(l); else if (byKey.has(k)) byKey.get(k).push(l); else byKey.set(k, [ l ]);
+  });
   return {
-   type: "INVOIC",
-   verdict: verdict,
-   findings: findings,
-   hdr: hdr,
+   byKey: byKey,
+   noKey: noKey
+  };
+ }
+ function lineKey(l, zeroPairs) {
+  const borrowed = zeroPairs.get(l);
+  if (borrowed) return "G:" + normalizeGtin(borrowed.gtin);
+  if (l.gtin && String(l.gtin).trim()) return "G:" + normalizeGtin(l.gtin);
+  if (l.art && String(l.art).trim()) return "A:" + String(l.art).trim();
+  return null;
+ }
+ var stated = v => v !== null && v !== void 0;
+ function sumBy(arr, f) {
+  const values = arr.map(l => l[f]).filter(stated);
+  return values.length ? Math.round(values.reduce((t, v) => t + v, 0) * 1e3) / 1e3 : null;
+ }
+ function firstOf(arr, f) {
+  const l = arr.find(x => stated(x[f]) && x[f] !== "");
+  return l ? l[f] : null;
+ }
+ var distinct = values => [ ...new Set(values) ];
+ function fieldsInUse(sup, bol) {
+  const has = (inv, f) => inv.lines.some(l => stated(l[f]) && l[f] !== "");
+  const fieldState = {};
+  [ "qty", "netPrice", "grossPrice", "lineAmount", "vatPct" ].forEach(f => {
+   fieldState[f] = {
+    bol: has(bol, f),
+    sup: has(sup, f)
+   };
+  });
+  return fieldState;
+ }
+ function invoiceRows(ctx) {
+  const {bol: bol, sup: sup, zeroPairs: zeroPairs} = ctx;
+  const supLines = groupLines(sup.lines, zeroPairs), bolLines = groupLines(bol.lines, zeroPairs);
+  const fieldState = fieldsInUse(sup, bol);
+  const keys = distinct([ ...supLines.byKey.keys(), ...bolLines.byKey.keys() ]);
+  const rows = keys.map(k => invoiceRow(k, supLines.byKey.get(k) || null, bolLines.byKey.get(k) || null, {
+   ...ctx,
+   fieldState: fieldState
+  }));
+  return {
    rows: rows,
-   chargeRows: chargeRows,
-   totRows: totRows,
-   depositHtml: depositHtml,
-   stats: {
-    linesSup: sup.lines.length,
-    linesBol: bol.lines.length,
-    matched: matchedLines,
-    keys: rows.length,
-    currency: cur,
-    srcSup: sup.source,
-    srcBol: bol.source
-   },
-   sup: sup,
-   bol: bol
+   fieldState: fieldState,
+   noKey: {
+    sup: supLines.noKey,
+    bol: bolLines.noKey
+   }
+  };
+ }
+ function invoiceRow(k, S, B, ctx) {
+  const ref = S && S[0] || B && B[0];
+  const row = {
+   key: k,
+   gtin: (ref.gtin || "").trim(),
+   art: firstOf(S || B || [], "art"),
+   desc: firstOf(S || B || [], "desc"),
+   missingSup: !S,
+   missingBol: !B,
+   cells: [],
+   status: "ok",
+   supCount: S ? S.length : 0,
+   bolCount: B ? B.length : 0
+  };
+  if (!S || !B) {
+   row.status = "diff";
+   return row;
+  }
+  row.cells = [ quantityCell(S, B, ctx), priceCell("Net price", "netPrice", S, B, ctx), priceCell("Gross price", "grossPrice", S, B, ctx), lineAmountCell(S, B, ctx), vatCell(S, B, ctx), refCell("Order", "effectiveOrders", "orderScope", S, B), refCell("Packing reference", "effectiveDespatch", "despatchScope", S, B) ].filter(Boolean);
+  if (row.cells.some(c => c.status === "diff")) row.status = "diff"; else if (row.cells.some(c => c.ambiguous)) row.status = "warn";
+  if (B.some(l => ctx.zeroPairs.has(l))) {
+   row.bolEanZeroed = true;
+   row.status = "diff";
+  }
+  return row;
+ }
+ var notCompared = (label, state, sup, bol) => ({
+  label: label,
+  sup: state.sup ? sup : null,
+  bol: state.bol ? bol : null,
+  status: "na"
+ });
+ var compared = (label, sup, bol, ok) => ({
+  label: label,
+  sup: sup,
+  bol: bol,
+  status: ok ? "ok" : "diff"
+ });
+ var sameAmount = (s, b, isCredit) => {
+  const size = v => v === null || !isCredit ? v : Math.abs(v);
+  return amtEq(size(s), size(b));
+ };
+ function quantityCell(S, B, {fieldState: fieldState, isCredit: isCredit}) {
+  const sv = sumBy(S, "qty"), bv = sumBy(B, "qty");
+  if (!fieldState.qty.bol || !fieldState.qty.sup) return notCompared("Quantity", fieldState.qty, fmtQty(sv), fmtQty(bv));
+  return compared("Quantity", fmtQty(sv), fmtQty(bv), sameAmount(sv, bv, isCredit));
+ }
+ function priceCell(label, f, S, B, {fieldState: fieldState, isCredit: isCredit, cur: cur}) {
+  const vals = arr => distinct(arr.map(l => l[f]).filter(stated).map(v => Math.round((isCredit ? Math.abs(v) : v) * 1e5) / 1e5)).sort((a, b) => a - b);
+  const sv = vals(S), bv = vals(B);
+  const show = v => v.length ? v.map(x => fmtAmt(x, cur)).join(", ") : null;
+  if (!fieldState[f].bol || !fieldState[f].sup) return notCompared(label, fieldState[f], show(sv), show(bv));
+  const ok = sv.length === bv.length && sv.every((x, i) => amtEq(x, bv[i]));
+  return compared(label, show(sv), show(bv), ok);
+ }
+ function lineAmountCell(S, B, {fieldState: fieldState, isCredit: isCredit, cur: cur}) {
+  const sv = sumBy(S, "lineAmount"), bv = sumBy(B, "lineAmount");
+  const state = fieldState.lineAmount;
+  if (!state.bol || !state.sup) return notCompared("Line amount", state, fmtAmt(sv, cur), fmtAmt(bv, cur));
+  const ok = sameAmount(sv, bv, isCredit) || sv !== null && bv !== null && differsByLineCharges(sv, bv, S, B);
+  return compared("Line amount", fmtAmt(sv, cur), fmtAmt(bv, cur), ok);
+ }
+ var lineChargeSum = (arr, kind) => arr.flatMap(l => l.charges || []).filter(c => c.kind === kind && c.level === "line" && c.amount !== null).reduce((s, c) => s + (kind === "allowance" ? Math.abs(c.amount) : c.amount), 0);
+ function differsByLineCharges(sv, bv, S, B) {
+  const a = Math.abs(sv), b = Math.abs(bv), r = v => Math.round(v * 100) / 100;
+  const fits = (ch, al) => (ch || al) && (amtEq(r(a + ch - al), b) || amtEq(a, r(b + ch - al)));
+  return [ S, B ].some(lines => {
+   const ch = lineChargeSum(lines, "charge"), al = lineChargeSum(lines, "allowance");
+   return fits(ch, 0) || fits(0, al) || fits(ch, al);
+  });
+ }
+ function vatCell(S, B, {fieldState: fieldState}) {
+  const rates = arr => distinct(arr.map(l => l.vatPct).filter(v => v !== null));
+  const sv = rates(S), bv = rates(B);
+  const cell = compared("VAT %", sv.join(", ") || null, bv.join(", ") || null, sameSet(sv, bv));
+  if (!fieldState.vatPct.bol || !fieldState.vatPct.sup) cell.status = "na";
+  return cell;
+ }
+ var SCOPE_LABEL = {
+  line: "line level",
+  header: "message level"
+ };
+ function refCell(label, effField, scopeField, S, B) {
+  const sAmbig = S.some(l => l[scopeField] === "ambiguous"), bAmbig = B.some(l => l[scopeField] === "ambiguous");
+  const sVals = distinct(S.flatMap(l => l[effField] || [])), bVals = distinct(B.flatMap(l => l[effField] || []));
+  if (!sVals.length && !bVals.length && !sAmbig && !bAmbig) return null;
+  if (sAmbig || bAmbig) {
+   return {
+    label: label,
+    sup: sAmbig ? "ambiguous (multiple message-level references)" : sVals.join(", ") || null,
+    bol: bAmbig ? "ambiguous (multiple message-level references)" : bVals.join(", ") || null,
+    status: "warn",
+    ambiguous: true,
+    supAmbig: sAmbig,
+    bolAmbig: bAmbig
+   };
+  }
+  const ok = sameSet(sVals, bVals);
+  const scopeOf = arr => {
+   const sc = [ ...new Set(arr.map(l => l[scopeField]).filter(s => s === "line" || s === "header")) ];
+   return sc.length === 1 ? SCOPE_LABEL[sc[0]] : null;
+  };
+  return {
+   label: label,
+   sup: sVals.join(", ") || null,
+   bol: bVals.join(", ") || null,
+   status: ok ? "ok" : sVals.length && bVals.length ? "diff" : "na",
+   supScope: scopeOf(S),
+   bolScope: scopeOf(B)
   };
  }
  function priceMissingFindings(entries) {
@@ -17323,150 +17285,16 @@ tbody tr {
    };
   });
  }
- function lostHeaderFields(sup, bol, type) {
-  if (!sup || !bol || bol.format !== "EDIFACT") return [];
-  const isD = type === "DESADV";
-  const gln = r => f => f.parties && f.parties[r] && f.parties[r].gln;
-  const rows = [ isD && [ "Packing reference", f => f.billOfLadingRef || f.deliveryNoteRefs && f.deliveryNoteRefs[0] || null ], [ "Document number", f => f.docNumber ], [ "Document date", f => f.docDate, true ], isD && [ "Despatch date", f => f.despatchDate, true ], isD && [ "Expected delivery", f => f.arrivalDate, true ], [ "Supplier GLN", gln("SU") ], [ "Buyer GLN", gln("BY") ], [ "Delivery address GLN", gln("DP") ] ].filter(Boolean);
-  return rows.map(([label, get, isDate]) => {
-   const sv = get(sup), bv = get(bol);
-   return sv && !bv ? `${label}: ${isDate ? showDate(sv) : sv}` : null;
-  }).filter(Boolean);
- }
- function headerFieldsHtml(sup, bol, type) {
-  const isD = type === "DESADV";
-  const arrSeg = f => f.headerDtm && f.headerDtm["132"] ? "DTM+132" : f.headerDtm && f.headerDtm["17"] ? "DTM+17" : "DTM+2";
-  const rows = [ isD && [ "Packing reference", f => f.billOfLadingRef || f.deliveryNoteRefs && f.deliveryNoteRefs[0] || null, f => f.billOfLadingRef ? "RFF+BM" : packRefRffQual(f), [ "PackingSlipNumber" ] ], [ "Document number", f => f.docNumber, () => "BGM", [ "DespatchAdviceNumber", "OrderResponseNumber", "DocumentNumber" ] ], [ "Order", f => headerOrders(f).join(", ") || null, () => "RFF+ON", [ "OrderNumberBuyer" ] ], [ "Document date", f => f.docDate, () => "DTM+137", [ "DocumentDate", "DespatchAdviceDate", "OrderResponseDate" ] ], isD && [ "Despatch date", f => f.despatchDate, () => "DTM+11", [ "DespatchDate" ] ], isD && [ "Expected delivery", f => f.arrivalDate, arrSeg, [ "ArrivalDate", "DeliveryDate" ] ], [ "Supplier GLN", f => f.parties && f.parties.SU && f.parties.SU.gln, () => "NAD+SU", [ "SupplierGLN", "Supplier" ] ], [ "Buyer GLN", f => f.parties && f.parties.BY && f.parties.BY.gln, () => "NAD+BY", [ "BuyerGLN", "Buyer" ] ], [ "Delivery address GLN", f => f.parties && f.parties.DP && f.parties.DP.gln, () => "NAD+DP", [ "DeliveryPartyGLN", "DeliveryParty" ] ], [ "Sent by", f => f.unb && f.unb.sender, () => "UNB", [ "UNB" ] ] ].filter(Boolean);
-  const isDate = l => /date|delivery/i.test(l);
-  let differ = 0, shown = 0;
-  const cell = (f, side, label, get, ediSeg, xmlTags) => {
-   const v = get(f);
-   if (!v) return {
-    v: null,
-    html: '<span class="dim">—</span>'
-   };
-   const disp = isDate(label) ? showDate(v) : v;
-   const jumpVal = isDate(label) ? String(v).replace(/-/g, "") : String(v).split(", ")[0];
-   const src = `<span class="src">${esc(headerSrcLabel(f, ediSeg(f), xmlTags, label))}</span>`;
-   const parts = label === "Order" ? String(v).split(", ") : [];
-   if (parts.length > 20) {
-    const list = parts.map(o => `<span class="clickable-val" onclick="jumpToFactsSource(${jsQuote(side)},${jsQuote(o)})">${esc(o)}</span>`).join(", ");
-    return {
-     v: v,
-     html: `<details><summary>${parts.length} orders</summary>${list}</details>${src}`
-    };
-   }
-   return {
-    v: v,
-    html: `<span class="clickable-val" onclick="jumpToFactsSource(${jsQuote(side)},${jsQuote(jumpVal)})">${esc(disp)}</span>${src}`
-   };
-  };
-  const body = rows.map(([label, get, ediSeg, xmlTags]) => {
-   const s = cell(sup, "sup", label, get, ediSeg, xmlTags), b = cell(bol, "bol", label, get, ediSeg, xmlTags);
-   if (!s.v && !b.v) return "";
-   shown++;
-   let st, cls = "";
-   if (s.v && b.v) {
-    if (String(s.v) === String(b.v)) st = '<span style="color:var(--ok)">✓</span>'; else {
-     st = '<span style="color:var(--warn)">≠</span>';
-     cls = ' class="differ"';
-     differ++;
-    }
-   } else st = '<span class="dim" title="Only present on one side — formats differ in what they carry">·</span>';
-   return `<tr${cls}><td>${esc(label)}</td><td>${s.html}</td><td>${b.html}</td><td class="st">${st}</td></tr>`;
-  }).join("");
-  if (!shown) return "";
-  const sum = differ ? `<span class="dim">(${differ} differ${differ === 1 ? "s" : ""})</span>` : '<span class="dim">(all shared fields match)</span>';
-  return `<details class="hdr-fields"><summary>Header fields ${sum}</summary><table class="hdr-tbl"><thead><tr><th>Field</th><th>Supplier</th><th>bol</th><th></th></tr></thead><tbody>${body}</tbody></table></details>`;
- }
- function compare(bol, sup) {
-  const findings = [];
-  const add = (l, t, cat, count, extra) => findings.push(Object.assign({
-   level: l,
-   text: t,
-   cat: cat || null,
-   count: count || 1
-  }, extra || {}));
-  if (bol.msgType !== sup.msgType && bol.msgType && sup.msgType) add("warn", `Message types differ: supplier <code>${esc(sup.msgType || "?")}</code> vs bol <code>${esc(bol.msgType || "?")}</code>.`, "diff");
-  const type = bol.msgType || sup.msgType;
-  const keyFn = buildKeyResolver(bol, sup);
-  const ba = aggregate(bol, keyFn), sa = aggregate(sup, keyFn);
-  const keys = [ ...new Set([ ...ba.keys(), ...sa.keys() ]) ].sort();
-  const supHasAnyOrder = headerOrders(sup).length > 0, bolHasAnyOrder = headerOrders(bol).length > 0;
-  const supOrdersOnlyOnBol = !supHasAnyOrder && bolHasAnyOrder;
-  const rows = [];
-  let anyQtyDiff = false, anyActionDiff = false, anyMissing = false;
-  const noActionSide = !!(sup.noActionField || bol.noActionField);
-  const zeroLines = new Set;
-  let palletDiffSsccs = new Set;
-  keys.forEach(k => {
-   const b = ba.get(k), s = sa.get(k);
-   const row = {
-    key: k,
-    art: b && b.art || s && s.art || "",
-    gtin: b && b.gtin || s && s.gtin || ""
-   };
-   const quals = [ ...new Set([ ...b ? Object.keys(b.qty) : [], ...s ? Object.keys(s.qty) : [] ]) ].filter(q => q === "12" || q === "83" || q === "182" || type === "ORDERS" && q === "21");
-   const effVal = v => {
-    if (v === void 0 || v === null || v === "") return 0;
-    const n = parseInt(v, 10);
-    return isNaN(n) ? v : n;
-   };
-   row.qtys = quals.map(q => {
-    const bv = b ? b.qty[q] : void 0, sv = s ? s.qty[q] : void 0;
-    const diff = effVal(bv) !== effVal(sv);
-    return {
-     q: q,
-     bol: bv,
-     sup: sv,
-     diff: diff
-    };
-   }).filter(x => !(effVal(x.bol) === 0 && effVal(x.sup) === 0));
-   row.qtyDiff = row.qtys.some(x => x.diff);
-   row.bolActions = b ? [ ...b.actions ] : [];
-   row.supActions = s ? [ ...s.actions ] : [];
-   const bucketOrRaw = arr => [ ...new Set(arr.map(a => actionBucket(a) || "raw:" + a)) ].sort().join(",");
-   row.actionDiff = !noActionSide && bucketOrRaw(row.bolActions) !== bucketOrRaw(row.supActions);
-   row.dateOnlyRemap = false;
-   if (type === "ORDRSP" && row.actionDiff && b && s) {
-    const only = (arr, code) => arr.length > 0 && arr.every(a => a === code);
-    const noBackCancel = x => effVal(x.qty["83"]) === 0 && effVal(x.qty["182"]) === 0;
-    const conf = effVal(s.qty["12"]);
-    const dates = x => [ ...x.dtm67 ].sort().join(",");
-    if (only(row.supActions, "6") && only(row.bolActions, "5") && noBackCancel(s) && noBackCancel(b) && typeof conf === "number" && conf > 0 && conf === effVal(b.qty["12"]) && !row.qtyDiff && dates(s) === dates(b)) {
-     row.actionDiff = false;
-     row.dateOnlyRemap = true;
-    }
-   }
-   row.code3Remap = false;
-   if (type === "ORDRSP" && row.actionDiff && b && s && !row.qtyDiff) {
-    const only = (arr, code) => arr.length > 0 && arr.every(a => a === code);
-    const dates = x => [ ...x.dtm67 ].sort().join(",");
-    if (only(row.supActions, "3") && only(row.bolActions, "6") && dates(s) === dates(b)) {
-     row.actionDiff = false;
-     row.code3Remap = true;
-    }
-   }
-   row.bolOrders = b ? [ ...b.orders ] : [];
-   row.supOrders = s ? [ ...s.orders ] : [];
-   row.orderDiff = row.bolOrders.slice().sort().join(",") !== row.supOrders.slice().sort().join(",");
-   row.orderOnlyBol = row.orderDiff && supOrdersOnlyOnBol;
-   row.missing = !b || !s;
-   if (row.qtyDiff) anyQtyDiff = true;
-   if (row.actionDiff && type === "ORDRSP") anyActionDiff = true;
-   if (row.missing) anyMissing = true;
-   row.status = row.missing || row.qtyDiff || row.actionDiff && type === "ORDRSP" || row.orderDiff && !row.orderOnlyBol ? "diff" : "ok";
-   rows.push(row);
-  });
-  const FINDING_CAP = 5;
-  const addCapped = (level, items, formatOne, summaryText) => {
-   if (!items.length) return;
-   items.slice(0, FINDING_CAP).forEach(it => add(level, formatOne(it), "diff"));
-   if (items.length > FINDING_CAP) add(level, summaryText(items.length - FINDING_CAP), "diff", items.length - FINDING_CAP);
-  };
+ var FINDING_CAP = 5;
+ var cappedAdder = add => (level, items, formatOne, summaryText) => {
+  if (!items.length) return;
+  items.slice(0, FINDING_CAP).forEach(it => add(level, formatOne(it), "diff"));
+  if (items.length > FINDING_CAP) add(level, summaryText(items.length - FINDING_CAP), "diff", items.length - FINDING_CAP);
+ };
+ function addMissingItems({type: type, addCapped: addCapped, bolItems: bolItems, supItems: supItems, keys: keys}) {
   const missingItems = [];
   keys.forEach(k => {
-   const b = ba.get(k), s = sa.get(k);
+   const b = bolItems.get(k), s = supItems.get(k);
    const ref = b || s;
    const label = ref && (ref.art || ref.gtin) || k.replace(/^K:/, "");
    if (!b) {
@@ -17481,6 +17309,9 @@ tbody tr {
    });
   });
   addCapped("err", missingItems, m => fkey("item-one-side") + `Item <code>${esc(m.label)}</code> is present in the ${m.onlyIn}.`, rest => fkey("item-one-side") + `<strong>${rest} more item(s) are missing on one side</strong> — see the Line comparison below for the full list.`);
+ }
+ function addRowDifferences(ctx) {
+  const {bol: bol, sup: sup, type: type, add: add, addCapped: addCapped, keyFn: keyFn, rows: rows} = ctx;
   const orderShiftRuns = findOrderShiftRuns(sup.lines, bol.lines, keyFn);
   const orderShiftKeys = new Set(orderShiftRuns.flatMap(run => run.lines.map(x => keyFn(x.line))));
   orderShiftFindings(orderShiftRuns).forEach(f => add("err", f.text, "diff", f.n));
@@ -17505,46 +17336,204 @@ tbody tr {
   });
   addCapped("err", qtyDiffs, ({label: label, x: x}) => `Item <code>${esc(label)}</code>: ${esc(qtyName(x.q, type).toLowerCase())} quantity <span class="seg">(QTY+${esc(x.q)})</span> differs — supplier <span class="val-sup">${esc(x.sup ?? "—")}</span> vs bol <span class="val-bol">${esc(x.bol ?? "—")}</span>.`, rest => `<strong>${rest} more item(s) also show a quantity difference</strong> — see the Line comparison below for the full list.`);
   addCapped("err", actionDiffs, ({label: label, r: r}) => `Item <code>${esc(label)}</code>: action codes differ — supplier [${esc(r.supActions.join(", ") || "—")}] vs bol [${esc(r.bolActions.join(", ") || "—")}].`, rest => `<strong>${rest} more item(s) also show an action code difference</strong> — see the Line comparison below for the full list.`);
+  addRemapNotes(ctx);
+  addOrderDifferences(ctx, orderDiffs);
+  if (type !== "ORDERS" && (sup.lines.length || bol.lines.length)) addNoOrderAnywhere(ctx, orderDiffs);
+ }
+ function addRemapNotes({sup: sup, add: add, rows: rows}) {
   const remapped3 = rows.filter(r => r.code3Remap);
   if (remapped3.length) {
    const n = remapped3.length;
-   const lis = remapped3.map(r => {
-    const v = r.gtin || r.art || "";
-    return `<li><span class="clickable-val" onclick="jumpToFactsSource('both',${jsQuote(v)})">${esc(r.art || r.gtin || "?")}</span></li>`;
-   }).join("");
-   const ul = `<ul class="wc-affected" style="margin-top:7px;">${lis}</ul>`;
-   add("info", `<strong>Action 3 (changed) carried as action 6 in bol's output</strong> on ${n} item${n === 1 ? "" : "s"}. ${n > 20 ? `<details><summary>Show ${n} items</summary>${ul}</details>` : ul}` + moreInfo(`The supplier sent action 3, the general EDIFACT code for 'changed', which bol's ORDRSP guidelines don't use. bol's output carries these lines as action 6 (accepted with amendment) with the same quantities and delivery date, so nothing was lost. A structural difference, not a mapping question.`), "info");
+   add("info", `<strong>Action 3 (changed) carried as action 6 in bol's output</strong> on ${n} item${n === 1 ? "" : "s"}. ${remappedItems(remapped3)}` + moreInfo(`The supplier sent action 3, the general EDIFACT code for 'changed', which bol's ORDRSP guidelines don't use. bol's output carries these lines as action 6 (accepted with amendment) with the same quantities and delivery date, so nothing was lost. A structural difference, not a mapping question.`), "info");
   }
   const remapped = rows.filter(r => r.dateOnlyRemap);
   if (remapped.length) {
    const n = remapped.length;
-   const lis = remapped.map(r => {
-    const v = r.gtin || r.art || "";
-    return `<li><span class="clickable-val" onclick="jumpToFactsSource('both',${jsQuote(v)})">${esc(r.art || r.gtin || "?")}</span></li>`;
-   }).join("");
-   const ul = `<ul class="wc-affected" style="margin-top:7px;">${lis}</ul>`;
-   add("info", `<strong>Action 6 date-only amendment carried as action 5 in bol's output</strong> on ${n} item${n === 1 ? "" : "s"}. ${n > 20 ? `<details><summary>Show ${n} items</summary>${ul}</details>` : ul}` + moreInfo(`Only the delivery date changed: no backorder, no cancellation, full quantity confirmed. Transus turns that into action 5 on purpose, with the same quantity and date. Nothing to do.${ordrspRuleCtx(sup).bgm === "29" ? " The header's BGM+29 fits action 5 too." : ""}`), "info");
+   add("info", `<strong>Action 6 date-only amendment carried as action 5 in bol's output</strong> on ${n} item${n === 1 ? "" : "s"}. ${remappedItems(remapped)}` + moreInfo(`Only the delivery date changed: no backorder, no cancellation, full quantity confirmed. Transus turns that into action 5 on purpose, with the same quantity and date. Nothing to do.${ordrspRuleCtx(sup).bgm === "29" ? " The header's BGM+29 fits action 5 too." : ""}`), "info");
   }
+ }
+ var remappedItems = rows => affectedList(rows.map(r => {
+  const v = r.gtin || r.art || "";
+  return `<li><span class="clickable-val" onclick="jumpToFactsSource('both',${jsQuote(v)})">${esc(r.art || r.gtin || "?")}</span></li>`;
+ }), "items");
+ function addOrderDifferences({add: add, addCapped: addCapped, supHasAnyOrder: supHasAnyOrder, bolHasAnyOrder: bolHasAnyOrder}, orderDiffs) {
   if (supHasAnyOrder && !bolHasAnyOrder && orderDiffs.length) {
    const n = orderDiffs.length;
    const supOrds = [ ...new Set(orderDiffs.flatMap(({r: r}) => r.supOrders)) ].sort();
    add("err", fkey("order-diff") + `<strong>No order number in bol's output</strong> on ${n} item${n === 1 ? "" : "s"}; the supplier message has:` + valueTagsHtml(supOrds, v => `jumpToFactsSource('sup',${jsQuote(v)})`, "order numbers") + moreInfo(`The supplier message states an order number (RFF+ON) for ${n === 1 ? "this item" : "these items"}; bol's output has none in the header or on any line. bol links the message to its purchase order through this number. The Line comparison below shows it per item.`), "diff", n);
   } else addCapped("err", orderDiffs, ({label: label, r: r}) => fkey("order-diff") + `Item <code>${esc(label)}</code>: order numbers differ — supplier [${esc(r.supOrders.join(", ") || "—")}] vs bol [${esc(r.bolOrders.join(", ") || "—")}].`, rest => fkey("order-diff") + `<strong>${rest} more item(s) also show an order-number difference</strong> — see the Line comparison below for the full list.`);
-  if (type !== "ORDERS" && (sup.lines.length || bol.lines.length)) {
-   if (!supHasAnyOrder && !bolHasAnyOrder) {
-    add("warn", fkey("order-missing") + "Neither message references an order number (RFF+ON) anywhere — worth checking whether that's expected for this delivery.", "message");
-   } else if (!supHasAnyOrder && sup.lines.length) {
-    checkNoOrderAnywhere("Supplier", add, {
-     otherHtml: `<div style="margin-top:6px">bol's output has:${valueTagsHtml(headerOrders(bol), v => `jumpToFactsSource('bol',${jsQuote(v)})`, "order numbers")}</div>`,
-     otherInfo: `bol's output does carry an order number. It isn't in the supplier message, so it isn't counted as a transformation difference.`
-    });
-   } else if (!bolHasAnyOrder && bol.lines.length && !(supHasAnyOrder && orderDiffs.length)) {
-    checkNoOrderAnywhere("Bol", add);
-   }
+ }
+ function addNoOrderAnywhere({bol: bol, sup: sup, add: add, supHasAnyOrder: supHasAnyOrder, bolHasAnyOrder: bolHasAnyOrder}, orderDiffs) {
+  if (!supHasAnyOrder && !bolHasAnyOrder) {
+   add("warn", fkey("order-missing") + "Neither message references an order number (RFF+ON) anywhere — worth checking whether that's expected for this delivery.", "message");
+  } else if (!supHasAnyOrder && sup.lines.length) {
+   checkNoOrderAnywhere("Supplier", add, {
+    otherHtml: `<div style="margin-top:6px">bol's output has:${valueTagsHtml(headerOrders(bol), v => `jumpToFactsSource('bol',${jsQuote(v)})`, "order numbers")}</div>`,
+    otherInfo: `bol's output does carry an order number. It isn't in the supplier message, so it isn't counted as a transformation difference.`
+   });
+  } else if (!bolHasAnyOrder && bol.lines.length && !(supHasAnyOrder && orderDiffs.length)) {
+   checkNoOrderAnywhere("Bol", add);
   }
-  perSideOnce(add, sup, bol, (f, label, a) => {
-   if (f.blankLinCount) a("warn", fkey("blank-lin") + `${label} — ${f.blankLinCount} blank LIN segment${f.blankLinCount === 1 ? "" : "s"} found, skipped here.` + moreInfo(`A LIN segment with no EAN, action or line number carries no data. ECHO skips it, but a receiving system may read it as a blank item line. Likely a message-generation issue upstream, worth flagging to whoever produces this feed.`), "message");
-  }, factsJump);
+ }
+ function compareInvoice(sup, bol) {
+  const findings = [];
+  const add = (level, text, cat) => findings.push({
+   level: level,
+   text: text,
+   cat: cat || "diff"
+  });
+  const cur = bol.currency || sup.currency || "";
+  const {isCredit: isCredit, bolDocType: bolDocType} = creditNote(sup, bol);
+  if (isCredit) add("info", "This is a <strong>credit note</strong>; amounts are compared without their sign." + moreInfo(`The supplier and bol may express the same credit with different signs (bol's UBL credit notes have come with negative and with positive amounts), so quantities and monetary totals are compared by magnitude.`), "info");
+  const ctx = {
+   bol: bol,
+   sup: sup,
+   add: add,
+   addCapped: cappedAdder(add),
+   perSide: check => perSideOnce(add, sup, bol, check, invJump),
+   cur: cur,
+   isCredit: isCredit,
+   bolDocType: bolDocType,
+   zeroPairs: invoiceZeroPairs(sup, bol)
+  };
+  addInvoiceMessageChecks(ctx);
+  const emptyAmounts = emptyAmountText(bol, "", "bol");
+  if (emptyAmounts) add("warn", emptyAmounts, "diff");
+  const hdr = compareInvoiceHeader(ctx);
+  const lines = invoiceRows(ctx);
+  addInvoiceRowFindings(ctx, lines);
+  const chargeRows = compareCharges(ctx);
+  addArithmeticChecks(ctx);
+  const totRows = compareTotals(ctx);
+  compareVatRates(ctx);
+  let verdict = "ok";
+  if (findings.some(f => f.level === "err")) verdict = "err"; else if (findings.some(f => f.level === "warn")) verdict = "warn";
+  if (verdict === "ok") add("ok", "All compared values match: invoice details, lines, charges/allowances and totals.");
+  const depositHtml = depositSummary(sup) ? depositCardHtml(sup, invJump("sup"), bol) : depositCardHtml(bol, invJump("bol"));
+  return {
+   type: "INVOIC",
+   verdict: verdict,
+   findings: findings,
+   hdr: hdr,
+   rows: lines.rows,
+   chargeRows: chargeRows,
+   totRows: totRows,
+   depositHtml: depositHtml,
+   stats: {
+    linesSup: sup.lines.length,
+    linesBol: bol.lines.length,
+    matched: lines.rows.filter(r => !r.missingSup && !r.missingBol).length,
+    keys: lines.rows.length,
+    currency: cur,
+    srcSup: sup.source,
+    srcBol: bol.source
+   },
+   sup: sup,
+   bol: bol
+  };
+ }
+ function creditNote(sup, bol) {
+  const bolLooksNegative = bol.totals.payable !== null && bol.totals.payable < 0 || bol.totals.lineTotal !== null && bol.totals.lineTotal < 0;
+  const bolDocType = sup.docType === "credit" && bol.docType !== "credit" && bolLooksNegative ? "credit" : bol.docType;
+  return {
+   bolDocType: bolDocType,
+   isCredit: sup.docType === "credit" && bolDocType === "credit"
+  };
+ }
+ function addDesadvFindings({bol: bol, sup: sup, add: add, perSide: perSide, keyFn: keyFn}, pacEffects) {
+  const supNoSscc = !sup.ssccs.length && sup.lines.length > 0, bolNoSscc = !bol.ssccs.length && bol.lines.length > 0;
+  const noSsccAnywhere = !bol.ssccs.length && !sup.ssccs.length;
+  perSide((f, label, a, j) => checkPalletStructure(f, label, a, j, {
+   skipNoSscc: noSsccAnywhere || (f === sup ? supNoSscc : bolNoSscc)
+  }));
+  perSide(checkPackingReferenceLength);
+  perSide(checkConsignmentPalletCount);
+  perSide(checkNoExpectedDelivery);
+  perSide(checkArrivalBeforeDocDate);
+  perSide(checkArrivalFarAhead);
+  perSide(checkArrivalIsDespatchDay);
+  compareDesadvDates(sup, bol, add);
+  compareEudrLoss(sup, bol, add);
+  perSide(checkEudrRefs);
+  perSide(checkPackingRefNearMatch);
+  perSide(checkRepeatedDeliveryItem);
+  const pacCoveredSup = checkMissingPacWithSscc(sup, "Supplier", add, factsJump("sup"), {
+   effects: pacEffects
+  });
+  const pacCoveredBol = checkMissingPacWithSscc(bol, "Bol", add, factsJump("bol"));
+  if (!pacCoveredSup.size && !pacCoveredBol.size) perSide(checkSsccLength); else {
+   checkSsccLength(sup, "Supplier", add, factsJump("sup"), pacCoveredSup);
+   checkSsccLength(bol, "Bol", add, factsJump("bol"), pacCoveredBol);
+  }
+  const palletDiffSsccs = comparePalletMapping(bol, sup, add, keyFn);
+  perSide((f, label, a) => {
+   if (f.lines.length && !hasPackingRef(f)) a("info", `${label} — no packing reference found in this message.`, "message");
+  });
+  return palletDiffSsccs;
+ }
+ function lostHeaderFields(sup, bol, type) {
+  if (!sup || !bol || bol.format !== "EDIFACT") return [];
+  const isD = type === "DESADV";
+  const gln = r => f => f.parties && f.parties[r] && f.parties[r].gln;
+  const rows = [ isD && [ "Packing reference", f => f.billOfLadingRef || f.deliveryNoteRefs && f.deliveryNoteRefs[0] || null ], [ "Document number", f => f.docNumber ], [ "Document date", f => f.docDate, true ], isD && [ "Despatch date", f => f.despatchDate, true ], isD && [ "Expected delivery", f => f.arrivalDate, true ], [ "Supplier GLN", gln("SU") ], [ "Buyer GLN", gln("BY") ], [ "Delivery address GLN", gln("DP") ] ].filter(Boolean);
+  return rows.map(([label, get, isDate]) => {
+   const sv = get(sup), bv = get(bol);
+   return sv && !bv ? `${label}: ${isDate ? showDate(sv) : sv}` : null;
+  }).filter(Boolean);
+ }
+ var effVal = v => {
+  if (v === void 0 || v === null || v === "") return 0;
+  const n = parseInt(v, 10);
+  return isNaN(n) ? v : n;
+ };
+ var onlyAction = (actions, code) => actions.length > 0 && actions.every(a => a === code);
+ var deliveryDates = item => [ ...item.dtm67 ].sort().join(",");
+ var sorted = list => list.slice().sort().join(",");
+ var bucketOrRaw = arr => [ ...new Set(arr.map(a => actionBucket(a) || "raw:" + a)) ].sort().join(",");
+ function isDateOnlyRemap(row, bol, sup) {
+  const noBackCancel = x => effVal(x.qty["83"]) === 0 && effVal(x.qty["182"]) === 0;
+  const conf = effVal(sup.qty["12"]);
+  return onlyAction(row.supActions, "6") && onlyAction(row.bolActions, "5") && noBackCancel(sup) && noBackCancel(bol) && typeof conf === "number" && conf > 0 && conf === effVal(bol.qty["12"]) && !row.qtyDiff && deliveryDates(sup) === deliveryDates(bol);
+ }
+ var isCode3Remap = (row, bol, sup) => !row.qtyDiff && onlyAction(row.supActions, "3") && onlyAction(row.bolActions, "6") && deliveryDates(sup) === deliveryDates(bol);
+ function rowQuantities(b, s, type) {
+  const quals = [ ...new Set([ ...b ? Object.keys(b.qty) : [], ...s ? Object.keys(s.qty) : [] ]) ].filter(q => q === "12" || q === "83" || q === "182" || type === "ORDERS" && q === "21");
+  return quals.map(q => {
+   const bv = b ? b.qty[q] : void 0, sv = s ? s.qty[q] : void 0;
+   const diff = effVal(bv) !== effVal(sv);
+   return {
+    q: q,
+    bol: bv,
+    sup: sv,
+    diff: diff
+   };
+  }).filter(x => !(effVal(x.bol) === 0 && effVal(x.sup) === 0));
+ }
+ function orderRow(key, b, s, {type: type, noActionSide: noActionSide, supOrdersOnlyOnBol: supOrdersOnlyOnBol}) {
+  const row = {
+   key: key,
+   art: b && b.art || s && s.art || "",
+   gtin: b && b.gtin || s && s.gtin || ""
+  };
+  row.qtys = rowQuantities(b, s, type);
+  row.qtyDiff = row.qtys.some(x => x.diff);
+  row.bolActions = b ? [ ...b.actions ] : [];
+  row.supActions = s ? [ ...s.actions ] : [];
+  row.actionDiff = !noActionSide && bucketOrRaw(row.bolActions) !== bucketOrRaw(row.supActions);
+  row.dateOnlyRemap = type === "ORDRSP" && row.actionDiff && !!b && !!s && isDateOnlyRemap(row, b, s);
+  if (row.dateOnlyRemap) row.actionDiff = false;
+  row.code3Remap = type === "ORDRSP" && row.actionDiff && !!b && !!s && isCode3Remap(row, b, s);
+  if (row.code3Remap) row.actionDiff = false;
+  row.bolOrders = b ? [ ...b.orders ] : [];
+  row.supOrders = s ? [ ...s.orders ] : [];
+  row.orderDiff = sorted(row.bolOrders) !== sorted(row.supOrders);
+  row.orderOnlyBol = row.orderDiff && supOrdersOnlyOnBol;
+  row.missing = !b || !s;
+  row.status = row.missing || row.qtyDiff || row.actionDiff && type === "ORDRSP" || row.orderDiff && !row.orderOnlyBol ? "diff" : "ok";
+  return row;
+ }
+ function compareSsccs(ctx) {
+  const {bol: bol, sup: sup, type: type} = ctx;
   const bSscc = new Set(bol.ssccs), sSscc = new Set(sup.ssccs);
   const ssccResult = {
    onlyBol: [ ...bSscc ].filter(x => !sSscc.has(x)),
@@ -17559,361 +17548,329 @@ tbody tr {
    const m = ssccResult.onlySup.length;
    pacEffects.push(`${m === pacLessSup.size ? m === 1 ? "This SSCC isn't" : "None of these SSCCs is" : `${m} of them aren't`} in bol's output${pacExplainsBolNone ? ", which has no SSCC at all" : ""}.`);
   }
-  if (bol.ssccs.length || sup.ssccs.length) {
-   const ssccTags = (list, side) => {
-    const lis = list.map(s => `<li><span class="clickable-val" onclick="jumpToFactsSource(${jsQuote(side)},${jsQuote(s)})">${esc(s)}</span></li>`).join("");
-    const ul = `<ul class="wc-affected" style="margin-top:7px;">${lis}</ul>`;
-    return list.length > 20 ? `<details><summary>Show ${list.length} SSCCs</summary>${ul}</details>` : ul;
-   };
-   const ssccHead = (n, where) => fkey("sscc-one-side") + `<strong>${n} SSCC${n === 1 ? "" : "s"} only in the ${where}</strong>`;
-   const supLacksSscc = type === "DESADV" && !sup.ssccs.length && sup.lines.length > 0;
-   if (supLacksSscc) {
-    checkNoSsccAnywhere(sup, "Supplier", add, v => `jumpToFactsSource('sup',${jsQuote(v)})`, {
-     otherHtml: `<div style="margin-top:6px">bol's output has ${ssccResult.onlyBol.length} SSCC${ssccResult.onlyBol.length === 1 ? "" : "s"}:${ssccTags(ssccResult.onlyBol, "bol")}</div>`,
-     otherInfo: `bol's output does carry SSCCs. They aren't in the supplier message, so they aren't counted as a transformation difference.`
+  if (bol.ssccs.length || sup.ssccs.length) addSsccDifferences(ctx, {
+   ssccResult: ssccResult,
+   pacExplainsOnlySup: pacExplainsOnlySup,
+   pacExplainsBolNone: pacExplainsBolNone
+  }); else if (type === "DESADV" && (sup.lines.length || bol.lines.length)) addNeitherHasSscc(ctx);
+  return {
+   ssccResult: ssccResult,
+   pacExplainsOnlySup: pacExplainsOnlySup,
+   pacEffects: pacEffects
+  };
+ }
+ var ssccTags = (list, side) => affectedList(list.map(s => `<li><span class="clickable-val" onclick="jumpToFactsSource(${jsQuote(side)},${jsQuote(s)})">${esc(s)}</span></li>`), "SSCCs");
+ var ssccHead = (n, where) => fkey("sscc-one-side") + `<strong>${n} SSCC${n === 1 ? "" : "s"} only in the ${where}</strong>`;
+ function addSsccDifferences({bol: bol, sup: sup, type: type, add: add}, {ssccResult: ssccResult, pacExplainsOnlySup: pacExplainsOnlySup, pacExplainsBolNone: pacExplainsBolNone}) {
+  const supLacksSscc = type === "DESADV" && !sup.ssccs.length && sup.lines.length > 0;
+  if (supLacksSscc) {
+   checkNoSsccAnywhere(sup, "Supplier", add, v => `jumpToFactsSource('sup',${jsQuote(v)})`, {
+    otherHtml: `<div style="margin-top:6px">bol's output has ${ssccResult.onlyBol.length} SSCC${ssccResult.onlyBol.length === 1 ? "" : "s"}:${ssccTags(ssccResult.onlyBol, "bol")}</div>`,
+    otherInfo: `bol's output does carry SSCCs. They aren't in the supplier message, so they aren't counted as a transformation difference.`
+   });
+  }
+  if (type === "DESADV" && !bol.ssccs.length && bol.lines.length && !pacExplainsBolNone) checkNoSsccAnywhere(bol, "Bol", add, v => `jumpToFactsSource('bol',${jsQuote(v)})`);
+  const internalHu = new Set(sup.internalHuIds || []);
+  const bolInternal = ssccResult.onlyBol.filter(v => internalHu.has(v));
+  const internalEff = bolInternal.length ? `<div class="f-effects"><div>↳ ${bolInternal.map(v => esc(v)).join(", ")} ${bolInternal.length === 1 ? "is the supplier's internal handling-unit number" : "are the supplier's internal handling-unit numbers"} (HandlingUnit ID_Type F), not an SSCC.</div></div>` : "";
+  if (ssccResult.onlyBol.length && !supLacksSscc) add("err", ssccHead(ssccResult.onlyBol.length, "bol output") + ssccTags(ssccResult.onlyBol, "bol") + internalEff, "diff");
+  if (ssccResult.onlySup.length && !pacExplainsOnlySup) add("err", ssccHead(ssccResult.onlySup.length, "supplier message") + ssccTags(ssccResult.onlySup, "sup"), "diff");
+  if (!ssccResult.onlyBol.length && !ssccResult.onlySup.length) add("ok", `All ${ssccResult.common.length} SSCCs are present in both messages.`, "diff");
+ }
+ function addNeitherHasSscc({bol: bol, sup: sup, add: add}) {
+  const sNo = noSsccPallets(sup), bNo = noSsccPallets(bol);
+  const part = (list, who, side) => list.length ? `<div style="margin-top:6px">${who}: ${list.length} pallet group${list.length === 1 ? "" : "s"} without SSCC${cpsTagListHtml(list, v => `jumpToFactsSource(${jsQuote(side)},${jsQuote(v)})`, `${who.toLowerCase()} pallet groups`)}</div>` : "";
+  add("warn", fkey("sscc-none") + '<strong>Neither message contains an SSCC</strong> <span class="seg">(GIN+BJ)</span>' + part(sNo, "Supplier", "sup") + part(bNo, "Bol", "bol") + moreInfo("So pallet-level mapping couldn't be checked between the two; only the item quantities were compared."), "message");
+ }
+ function addOrdersFindings(ctx) {
+  const {bol: bol, sup: sup, add: add, rows: rows} = ctx;
+  addOrdersChecks(ctx);
+  if (bol.docNumber && sup.docNumber && bol.docNumber !== sup.docNumber) add("err", fkey("order-diff") + `<strong>Order number differs</strong> <span class="seg">(BGM)</span>: bol <span class="val-bol">${esc(bol.docNumber)}</span> vs supplier's copy <span class="val-sup">${esc(sup.docNumber)}</span>.`, "diff");
+  compareHeaderDates(bol, sup, add);
+  const {dateDiffs: dateDiffs, priceDiffs: priceDiffs, datesSeen: datesSeen, pricesSeen: pricesSeen} = compareDatesAndPrices(ctx);
+  if (dateDiffs.length) add("err", `<strong>Requested delivery date</strong> <span class="seg">(DTM+2)</span> <strong>differs</strong> on ${dateDiffs.length} item${dateDiffs.length === 1 ? "" : "s"} (bol → supplier).` + tagList(dateDiffs, "items") + moreInfo(`The date bol asks delivery on, per item: the DTM+2 on the line, or the header's when the line has none. The first value is bol's order, the second the copy the supplier received.`), "diff", dateDiffs.length);
+  if (priceDiffs.length) add("err", `<strong>Price differs</strong> on ${priceDiffs.length} item${priceDiffs.length === 1 ? "" : "s"} (bol → supplier).` + tagList(priceDiffs, "items") + moreInfo(`Net price (PRI+AAA) against net, gross (PRI+AAB) against gross, per item. The first value is bol's order, the second the copy the supplier received.`), "diff", priceDiffs.length);
+  const hit = new Set([ ...dateDiffs, ...priceDiffs ].map(d => d.key));
+  rows.forEach(r => {
+   if (hit.has(r.key)) r.status = "diff";
+  });
+  return (datesSeen ? ", requested delivery dates" : "") + (pricesSeen ? ", prices" : "");
+ }
+ function addOrdersChecks({bol: bol, sup: sup, add: add, perSide: perSide}) {
+  checkUnbSender(bol, "Bol", add, factsJump("bol"));
+  checkMessageEnd(sup, "Supplier", add);
+  checkMessageEnd(bol, "Bol", add);
+  checkEnvelopeRefs(bol, "Bol", add);
+  checkControlCounts(bol, "Bol", add);
+  checkTestFlag(bol, "Bol", add);
+  perSide(checkDtmDuplicateQualifier);
+  perSide(checkZeroGtin);
+  perSide(checkOrderChangeQty);
+  perSide(checkDuplicateLineNo);
+  perSide(checkEmptyDocNumber);
+  perSide(checkQuantityUnit);
+  perSide(checkGs1);
+  perSide(checkEanLength);
+ }
+ var tagList = (items, what) => affectedList(items.map(d => `<li><span class="clickable-val" onclick="jumpToFactsSource('both',${jsQuote(d.jump)})">${esc(d.label)}: ${esc(d.bol)} → ${esc(d.sup)}</span></li>`), what);
+ var HEADER_DATES = {
+  10: "requested shipment",
+  11: "despatch",
+  17: "estimated delivery",
+  63: "latest delivery",
+  64: "earliest delivery",
+  69: "promised delivery"
+ };
+ function compareHeaderDates(bol, sup, add) {
+  const bH = bol.headerDtm || {}, sH = sup.headerDtm || {};
+  const hd = q => HEADER_DATES[q] || "date";
+  const hDiff = [], hOne = [];
+  [ ...new Set([ ...Object.keys(bH), ...Object.keys(sH) ]) ].filter(q => q !== "2" && q !== "137").sort().forEach(q => {
+   const b = bH[q] ? normDate(bH[q]) || bH[q] : "", v = sH[q] ? normDate(sH[q]) || sH[q] : "";
+   if (b && v && b !== v) hDiff.push({
+    label: `DTM+${q} (${hd(q)})`,
+    bol: showDate(b),
+    sup: showDate(v),
+    jump: bH[q]
+   }); else if (!b || !v) hOne.push(`DTM+${q} (${hd(q)}) ${showDate(b || v)}: only in ${b ? "bol's order" : "the supplier's copy"}`);
+  });
+  if (hDiff.length) add("warn", `<strong>Header date differs</strong> between bol's order and the supplier's copy (bol → supplier).` + tagList(hDiff, "dates"), "diff", hDiff.length);
+  if (hOne.length) add("info", `<strong>Header date on one side only</strong>` + valueTagsHtml(hOne, null, "dates") + moreInfo(`A date in the header of one message that the other doesn't state. Often only a difference in how the two formats carry dates.`), "info");
+ }
+ function datePriceBuckets(f, keyFn) {
+  const m = new Map, h = f.headerDtm && f.headerDtm["2"];
+  f.lines.forEach(l => {
+   const k = keyFn(l);
+   if (!m.has(k)) m.set(k, {
+    dates: new Set,
+    net: null,
+    gross: null,
+    art: l.art,
+    gtin: l.gtin
+   });
+   const x = m.get(k), d = l.dtm && l.dtm["2"] || h;
+   if (d) x.dates.add(normDate(d) || d);
+   if (x.net === null && l.netPrice !== null && l.netPrice !== void 0) x.net = l.netPrice;
+   if (x.gross === null && l.grossPrice !== null && l.grossPrice !== void 0) x.gross = l.grossPrice;
+  });
+  return m;
+ }
+ function compareDatesAndPrices({bol: bol, sup: sup, keyFn: keyFn}) {
+  const bB = datePriceBuckets(bol, keyFn), sB = datePriceBuckets(sup, keyFn);
+  const dateDiffs = [], priceDiffs = [];
+  let datesSeen = false, pricesSeen = false;
+  bB.forEach((b, k) => {
+   const v = sB.get(k);
+   if (!v) return;
+   const label = b.art || b.gtin || v.art || v.gtin || k, jump = b.gtin || v.gtin || b.art || v.art || "";
+   const ds = x => [ ...x.dates ].sort();
+   if (b.dates.size || v.dates.size) {
+    datesSeen = true;
+    if (ds(b).join(",") !== ds(v).join(",")) dateDiffs.push({
+     key: k,
+     label: label,
+     bol: ds(b).map(showDate).join(", ") || "—",
+     sup: ds(v).map(showDate).join(", ") || "—",
+     jump: jump
     });
    }
-   if (type === "DESADV" && !bol.ssccs.length && bol.lines.length && !pacExplainsBolNone) checkNoSsccAnywhere(bol, "Bol", add, v => `jumpToFactsSource('bol',${jsQuote(v)})`);
-   const internalHu = new Set(sup.internalHuIds || []);
-   const bolInternal = ssccResult.onlyBol.filter(v => internalHu.has(v));
-   const internalEff = bolInternal.length ? `<div class="f-effects"><div>↳ ${bolInternal.map(v => esc(v)).join(", ")} ${bolInternal.length === 1 ? "is the supplier's internal handling-unit number" : "are the supplier's internal handling-unit numbers"} (HandlingUnit ID_Type F), not an SSCC.</div></div>` : "";
-   if (ssccResult.onlyBol.length && !supLacksSscc) add("err", ssccHead(ssccResult.onlyBol.length, "bol output") + ssccTags(ssccResult.onlyBol, "bol") + internalEff, "diff");
-   if (ssccResult.onlySup.length && !pacExplainsOnlySup) add("err", ssccHead(ssccResult.onlySup.length, "supplier message") + ssccTags(ssccResult.onlySup, "sup"), "diff");
-   if (!ssccResult.onlyBol.length && !ssccResult.onlySup.length) add("ok", `All ${ssccResult.common.length} SSCCs are present in both messages.`, "diff");
-  } else if (type === "DESADV" && (sup.lines.length || bol.lines.length)) {
-   const sNo = noSsccPallets(sup), bNo = noSsccPallets(bol);
-   const part = (list, who, side) => list.length ? `<div style="margin-top:6px">${who}: ${list.length} pallet group${list.length === 1 ? "" : "s"} without SSCC${cpsTagListHtml(list, v => `jumpToFactsSource(${jsQuote(side)},${jsQuote(v)})`, `${who.toLowerCase()} pallet groups`)}</div>` : "";
-   add("warn", fkey("sscc-none") + '<strong>Neither message contains an SSCC</strong> <span class="seg">(GIN+BJ)</span>' + part(sNo, "Supplier", "sup") + part(bNo, "Bol", "bol") + moreInfo("So pallet-level mapping couldn't be checked between the two; only the item quantities were compared."), "message");
-  }
-  if (type === "DESADV") {
-   const supNoSscc = !sup.ssccs.length && sup.lines.length > 0, bolNoSscc = !bol.ssccs.length && bol.lines.length > 0;
-   const noSsccAnywhere = !bol.ssccs.length && !sup.ssccs.length;
-   perSideOnce(add, sup, bol, (f, label, a, j) => checkPalletStructure(f, label, a, j, {
-    skipNoSscc: noSsccAnywhere || (f === sup ? supNoSscc : bolNoSscc)
-   }), factsJump);
-   perSideOnce(add, sup, bol, checkPackingReferenceLength, factsJump);
-   perSideOnce(add, sup, bol, checkConsignmentPalletCount, factsJump);
-   perSideOnce(add, sup, bol, checkNoExpectedDelivery, factsJump);
-   perSideOnce(add, sup, bol, checkArrivalBeforeDocDate, factsJump);
-   perSideOnce(add, sup, bol, checkArrivalFarAhead, factsJump);
-   perSideOnce(add, sup, bol, checkArrivalIsDespatchDay, factsJump);
-   compareDesadvDates(sup, bol, add);
-   compareEudrLoss(sup, bol, add);
-   perSideOnce(add, sup, bol, checkEudrRefs, factsJump);
-   perSideOnce(add, sup, bol, checkPackingRefNearMatch, factsJump);
-   perSideOnce(add, sup, bol, checkRepeatedDeliveryItem, factsJump);
-   const pacCoveredSup = checkMissingPacWithSscc(sup, "Supplier", add, factsJump("sup"), {
-    effects: pacEffects
+   [ "net", "gross" ].forEach(f => {
+    if (b[f] === null || v[f] === null) return;
+    pricesSeen = true;
+    if (!amtEq(b[f], v[f])) priceDiffs.push({
+     key: k,
+     label: `${label} (${f})`,
+     bol: b[f].toFixed(2),
+     sup: v[f].toFixed(2),
+     jump: jump
+    });
    });
-   const pacCoveredBol = checkMissingPacWithSscc(bol, "Bol", add, factsJump("bol"));
-   if (!pacCoveredSup.size && !pacCoveredBol.size) perSideOnce(add, sup, bol, checkSsccLength, factsJump); else {
-    checkSsccLength(sup, "Supplier", add, factsJump("sup"), pacCoveredSup);
-    checkSsccLength(bol, "Bol", add, factsJump("bol"), pacCoveredBol);
-   }
-   palletDiffSsccs = comparePalletMapping(bol, sup, add, keyFn);
-   perSideOnce(add, sup, bol, (f, label, a) => {
-    if (f.lines.length && !hasPackingRef(f)) a("info", `${label} — no packing reference found in this message.`, "message");
-   }, factsJump);
-  }
+  });
+  return {
+   dateDiffs: dateDiffs,
+   priceDiffs: priceDiffs,
+   datesSeen: datesSeen,
+   pricesSeen: pricesSeen
+  };
+ }
+ function addActionFindings({perSide: perSide, keyFn: keyFn, rows: rows}) {
   const flaggedActionItems = new Set;
-  if (type === "ORDRSP") {
-   const remapKeys = new Set(rows.filter(r => r.dateOnlyRemap).map(r => r.key));
-   const remap3Keys = new Set(rows.filter(r => r.code3Remap).map(r => r.key));
-   let addTo = add;
-   const validate = (facts, lab) => {
-    const entries = [];
-    const side = lab === "Supplier" ? "sup" : lab === "Bol" ? "bol" : "both";
-    const ctx = ordrspRuleCtx(facts);
-    facts.lines.forEach(l => {
-     const res = validateOrdrspLine(ctx, l);
-     if (res.level !== "ok") {
-      const itemKey = l.art || l.gtin || l.lineNo;
-      flaggedActionItems.add(itemKey);
-      const jumpVal = l.gtin || l.art || l.lineNo || "";
-      const remapped2 = remapKeys.has(keyFn(l));
-      const remapped32 = remap3Keys.has(keyFn(l));
-      res.keys.forEach(k => {
-       if (remapped2 && ACTION6_DATE_ONLY_KEYS.has(k)) return;
-       if (remapped32 && k === "action3-changed") return;
-       entries.push({
-        key: k,
-        item: itemKey,
-        jump: `jumpToFactsSource(${jsQuote(side)},${jsQuote(jumpVal)})`
-       });
+  const remapKeys = new Set(rows.filter(r => r.dateOnlyRemap).map(r => r.key));
+  const remap3Keys = new Set(rows.filter(r => r.code3Remap).map(r => r.key));
+  const validate = (facts, lab, add) => {
+   const entries = [];
+   const side = lab === "Supplier" ? "sup" : lab === "Bol" ? "bol" : "both";
+   const ctx = ordrspRuleCtx(facts);
+   facts.lines.forEach(l => {
+    const res = validateOrdrspLine(ctx, l);
+    if (res.level !== "ok") {
+     const itemKey = l.art || l.gtin || l.lineNo;
+     flaggedActionItems.add(itemKey);
+     const jumpVal = l.gtin || l.art || l.lineNo || "";
+     const remapped = remapKeys.has(keyFn(l));
+     const remapped3 = remap3Keys.has(keyFn(l));
+     res.keys.forEach(k => {
+      if (remapped && ACTION6_DATE_ONLY_KEYS.has(k)) return;
+      if (remapped3 && k === "action3-changed") return;
+      entries.push({
+       key: k,
+       item: itemKey,
+       jump: `jumpToFactsSource(${jsQuote(side)},${jsQuote(jumpVal)})`
       });
-     }
-    });
-    groupActionFindings(entries).forEach(g => addTo(g.level, `${lab} — ${g.text}`, "message"));
-   };
-   perSideOnce(add, sup, bol, (f, label, a) => {
-    addTo = a;
-    validate(f, label);
-   }, factsJump);
-  }
-  if (type === "ORDRSP") {
-   perSideOnce(add, sup, bol, checkNoPriceAnywhere, factsJump);
-   perSideOnce(add, sup, bol, checkSplitItemPriceGap, factsJump);
-   const priceKey = l => keyFn(l) + "|" + (l.action ?? "?");
-   const pricedKeys = f => new Set(f.lines.filter(hasNetPrice).map(priceKey));
-   const supPriced = pricedKeys(sup), bolPriced = pricedKeys(bol);
-   const supSkip = new Set(sup.lines.filter(l => bolPriced.has(priceKey(l)))), bolSkip = new Set(bol.lines.filter(l => supPriced.has(priceKey(l))));
-   perSideOnce(add, sup, bol, (f, label, a, j) => checkSomeLinesWithoutPrice(f, label, a, j, f === sup ? supSkip : bolSkip), factsJump);
-   perSideOnce(add, sup, bol, checkNetPriceIsLineTotal, factsJump);
-   perSideOnce(add, sup, bol, checkConfirmedDateBeforeDocDate, factsJump);
-   perSideOnce(add, sup, bol, checkConfirmedDateFarAhead, factsJump);
-   perSideOnce(add, sup, bol, checkRepeatedItemZero, factsJump);
-  }
-  if (type === "ORDRSP" || type === "DESADV") {
-   checkUnbSender(sup, "Supplier", add, factsJump("sup"));
-   checkMessageEnd(sup, "Supplier", add);
-   checkMessageEnd(bol, "Bol", add);
-   checkEnvelopeRefs(sup, "Supplier", add);
-   checkControlCounts(sup, "Supplier", add);
-   checkTestFlag(sup, "Supplier", add);
-   perSideOnce(add, sup, bol, checkOrderNearMiss, factsJump);
-   perSideOnce(add, sup, bol, checkOrderNotNumeric, factsJump);
-   perSideOnce(add, sup, bol, checkOrderSomeLines, factsJump);
-   perSideOnce(add, sup, bol, checkDeliveryPartyIsBuyer, factsJump);
-   perSideOnce(add, sup, bol, checkSupplierIsBuyer, factsJump);
-   perSideOnce(add, sup, bol, checkGlnNotNumeric, factsJump);
-   perSideOnce(add, sup, bol, checkGlnCheckDigit, factsJump);
-   perSideOnce(add, sup, bol, checkTestValues, factsJump);
-   perSideOnce(add, sup, bol, checkNegativeQuantity, factsJump);
-   perSideOnce(add, sup, bol, checkArticleCodeOnSeveralEans, factsJump);
-   perSideOnce(add, sup, bol, checkDuplicateLineNo, factsJump);
-   perSideOnce(add, sup, bol, checkEmptyDocNumber, factsJump);
-   perSideOnce(add, sup, bol, checkQuantityUnit, factsJump);
-   perSideOnce(add, sup, bol, (f, label, a, j) => {
-    const t = factsGs1Finding(f, j);
-    if (t) a("warn", `${label} — ${t}`, "message");
-   }, factsJump);
-   perSideOnce(add, sup, bol, (f, label, a, j) => {
-    const t = factsEanLengthFinding(f, j);
-    if (t) a("warn", `${label} — ${t}`, "message");
-   }, factsJump);
-   const bolZeroExplained = compareZeroGtin(sup, bol, add);
-   if (!bolZeroExplained.size) perSideOnce(add, sup, bol, checkZeroGtin, factsJump); else {
-    checkZeroGtin(sup, "Supplier", add, factsJump("sup"));
-    checkZeroGtin(bol, "Bol", add, factsJump("bol"), bolZeroExplained);
-   }
-   bolZeroExplained.forEach(l => {
-    const r = rows.find(x => x.key === keyFn(l));
-    if (r) {
-     r.bolEanZeroed = true;
-     r.status = "diff";
-    }
-    zeroLines.add(l);
-   });
-   perSideOnce(add, sup, bol, checkDtmDuplicateQualifier, factsJump);
-  }
-  if (type === "ORDRSP") {
-   const priceBuckets = facts => {
-    const m = new Map;
-    facts.lines.forEach(l => {
-     const k = keyFn(l) + "|" + (l.action ?? "?");
-     if (!m.has(k)) m.set(k, {
-      price: null,
-      date: null,
-      art: l.art,
-      gtin: l.gtin,
-      action: l.action,
-      dtmConflict: false
-     });
-     const b = m.get(k);
-     if (b.price === null && l.netPrice !== null && l.netPrice !== void 0) b.price = l.netPrice;
-     if (b.date === null && l.dtm && l.dtm["67"]) b.date = normDate(l.dtm["67"]) || l.dtm["67"];
-     if (l.dtmConflicts && l.dtmConflicts.length) b.dtmConflict = true;
-    });
-    return m;
-   };
-   const bPrice = priceBuckets(bol), sPrice = priceBuckets(sup);
-   const cascadeRuns = findCascadingPriceShiftRuns(sup.lines, sPrice, bPrice, keyFn, (s, b) => `jumpToFactsSource(${jsQuote("bol")},${jsQuote(s.gtin || b.gtin || s.art || b.art || "")})`);
-   const cascadeKeys = new Set(cascadeRuns.flatMap(run => run.items.map(it => it.key)));
-   const priceKeys = [ ...new Set([ ...bPrice.keys(), ...sPrice.keys() ]) ];
-   const priceDiffs = [], priceMissing = [], dateDiffs = [];
-   priceKeys.forEach(k => {
-    const b = bPrice.get(k), s = sPrice.get(k);
-    if (b && s && b.date && s.date && b.date !== s.date) {
-     const v = s.gtin || b.gtin || s.art || b.art || "";
-     dateDiffs.push({
-      label: `${s.art || s.gtin || b.art || b.gtin || k.split("|")[0]} — action ${s.action || b.action || "?"}`,
-      sup: s.date,
-      bol: b.date,
-      jump: `jumpToFactsSource('both',${jsQuote(v)})`
-     });
-    }
-    if (!b || !s) return;
-    if (b.price === null && s.price === null) return;
-    const label = s.art || s.gtin || b.art || b.gtin || k.split("|")[0];
-    const action = s.action || b.action;
-    const jumpVal = s.gtin || b.gtin || s.art || b.art || "";
-    if (b.price === null || s.price === null) {
-     const missSide = b.price === null ? "bol" : "supplier";
-     const jumpSide = missSide === "bol" ? "bol" : "sup";
-     priceMissing.push({
-      label: `${label} — action ${action || "?"}`,
-      missSide: missSide,
-      jump: `jumpToFactsSource(${jsQuote(jumpSide)},${jsQuote(jumpVal)})`
-     });
-    } else if (!amtEq(b.price, s.price) && !cascadeKeys.has(k)) {
-     priceDiffs.push({
-      label: label,
-      sup: s.price,
-      bol: b.price
      });
     }
    });
-   priceMissingFindings(priceMissing).forEach(t => add("err", t, "diff"));
-   if (dateDiffs.length) {
-    const n = dateDiffs.length;
-    const lis = dateDiffs.map(d => `<li><span class="clickable-val" onclick="${d.jump}">${esc(d.label)}: ${esc(showDate(d.sup))} → ${esc(showDate(d.bol))}</span></li>`).join("");
-    const ul = `<ul class="wc-affected" style="margin-top:7px;">${lis}</ul>`;
-    add("warn", `<strong>Delivery date</strong> <span class="seg">(DTM+67)</span> <strong>differs</strong> on ${n} line${n === 1 ? "" : "s"}. ${n > 20 ? `<details><summary>Show ${n} lines</summary>${ul}</details>` : ul}` + moreInfo(`The supplier's confirmed delivery date (first value) differs from the one in bol's output (second value) for the same item and action. Worth checking with Transus.`), "diff", n);
+   groupActionFindings(entries).forEach(g => add(g.level, `${lab} — ${g.text}`, "message"));
+  };
+  perSide(validate);
+  return flaggedActionItems;
+ }
+ function addPriceChecks({bol: bol, sup: sup, perSide: perSide, keyFn: keyFn}) {
+  perSide(checkNoPriceAnywhere);
+  perSide(checkSplitItemPriceGap);
+  const priceKey = l => keyFn(l) + "|" + (l.action ?? "?");
+  const pricedKeys = f => new Set(f.lines.filter(hasNetPrice).map(priceKey));
+  const supPriced = pricedKeys(sup), bolPriced = pricedKeys(bol);
+  const supSkip = new Set(sup.lines.filter(l => bolPriced.has(priceKey(l)))), bolSkip = new Set(bol.lines.filter(l => supPriced.has(priceKey(l))));
+  perSide((f, label, a, j) => checkSomeLinesWithoutPrice(f, label, a, j, f === sup ? supSkip : bolSkip));
+  perSide(checkNetPriceIsLineTotal);
+  perSide(checkConfirmedDateBeforeDocDate);
+  perSide(checkConfirmedDateFarAhead);
+  perSide(checkRepeatedItemZero);
+ }
+ function priceBuckets(facts, keyFn) {
+  const m = new Map;
+  facts.lines.forEach(l => {
+   const k = keyFn(l) + "|" + (l.action ?? "?");
+   if (!m.has(k)) m.set(k, {
+    price: null,
+    date: null,
+    art: l.art,
+    gtin: l.gtin,
+    action: l.action,
+    dtmConflict: false
+   });
+   const b = m.get(k);
+   if (b.price === null && l.netPrice !== null && l.netPrice !== void 0) b.price = l.netPrice;
+   if (b.date === null && l.dtm && l.dtm["67"]) b.date = normDate(l.dtm["67"]) || l.dtm["67"];
+   if (l.dtmConflicts && l.dtmConflicts.length) b.dtmConflict = true;
+  });
+  return m;
+ }
+ function comparePricesAndDates({bol: bol, sup: sup, add: add, addCapped: addCapped, keyFn: keyFn}) {
+  const bPrice = priceBuckets(bol, keyFn), sPrice = priceBuckets(sup, keyFn);
+  const cascadeRuns = findCascadingPriceShiftRuns(sup.lines, sPrice, bPrice, keyFn, (s, b) => `jumpToFactsSource(${jsQuote("bol")},${jsQuote(s.gtin || b.gtin || s.art || b.art || "")})`);
+  const cascadeKeys = new Set(cascadeRuns.flatMap(run => run.items.map(it => it.key)));
+  const priceKeys = [ ...new Set([ ...bPrice.keys(), ...sPrice.keys() ]) ];
+  const priceDiffs = [], priceMissing = [], dateDiffs = [];
+  priceKeys.forEach(k => {
+   const b = bPrice.get(k), s = sPrice.get(k);
+   if (b && s && b.date && s.date && b.date !== s.date) {
+    const v = s.gtin || b.gtin || s.art || b.art || "";
+    dateDiffs.push({
+     label: `${s.art || s.gtin || b.art || b.gtin || k.split("|")[0]} — action ${s.action || b.action || "?"}`,
+     sup: s.date,
+     bol: b.date,
+     jump: `jumpToFactsSource('both',${jsQuote(v)})`
+    });
    }
-   cascadePriceShiftFindings(cascadeRuns).forEach(t => add("err", t, "diff"));
-   addCapped("err", priceDiffs, ({label: label, sup: sup2, bol: bol2}) => `Item <code>${esc(label)}</code>: net price differs — supplier <span class="val-sup">${esc(sup2.toFixed(2))}</span> vs bol <span class="val-bol">${esc(bol2.toFixed(2))}</span>.`, rest => `<strong>${rest} more item(s) also show a net price difference</strong> — see the Line comparison below for the full list.`);
-  }
+   if (!b || !s) return;
+   if (b.price === null && s.price === null) return;
+   const label = s.art || s.gtin || b.art || b.gtin || k.split("|")[0];
+   const action = s.action || b.action;
+   const jumpVal = s.gtin || b.gtin || s.art || b.art || "";
+   if (b.price === null || s.price === null) {
+    const missSide = b.price === null ? "bol" : "supplier";
+    const jumpSide = missSide === "bol" ? "bol" : "sup";
+    priceMissing.push({
+     label: `${label} — action ${action || "?"}`,
+     missSide: missSide,
+     jump: `jumpToFactsSource(${jsQuote(jumpSide)},${jsQuote(jumpVal)})`
+    });
+   } else if (!amtEq(b.price, s.price) && !cascadeKeys.has(k)) {
+    priceDiffs.push({
+     label: label,
+     sup: s.price,
+     bol: b.price
+    });
+   }
+  });
+  priceMissingFindings(priceMissing).forEach(t => add("err", t, "diff"));
+  addDateDifferences(dateDiffs, add);
+  cascadePriceShiftFindings(cascadeRuns).forEach(t => add("err", t, "diff"));
+  addCapped("err", priceDiffs, ({label: label, sup: sup2, bol: bol2}) => `Item <code>${esc(label)}</code>: net price differs — supplier <span class="val-sup">${esc(sup2.toFixed(2))}</span> vs bol <span class="val-bol">${esc(bol2.toFixed(2))}</span>.`, rest => `<strong>${rest} more item(s) also show a net price difference</strong> — see the Line comparison below for the full list.`);
+ }
+ function addDateDifferences(dateDiffs, add) {
+  if (!dateDiffs.length) return;
+  const n = dateDiffs.length;
+  const lis = dateDiffs.map(d => `<li><span class="clickable-val" onclick="${d.jump}">${esc(d.label)}: ${esc(showDate(d.sup))} → ${esc(showDate(d.bol))}</span></li>`);
+  add("warn", `<strong>Delivery date</strong> <span class="seg">(DTM+67)</span> <strong>differs</strong> on ${n} line${n === 1 ? "" : "s"}. ${affectedList(lis, "lines")}` + moreInfo(`The supplier's confirmed delivery date (first value) differs from the one in bol's output (second value) for the same item and action. Worth checking with Transus.`), "diff", n);
+ }
+ function compare(bol, sup) {
+  const findings = [];
+  const add = (l, t, cat, count, extra) => findings.push(Object.assign({
+   level: l,
+   text: t,
+   cat: cat || null,
+   count: count || 1
+  }, extra || {}));
+  const type = bol.msgType || sup.msgType;
+  if (bol.msgType !== sup.msgType && bol.msgType && sup.msgType) add("warn", `Message types differ: supplier <code>${esc(sup.msgType || "?")}</code> vs bol <code>${esc(bol.msgType || "?")}</code>.`, "diff");
+  const keyFn = buildKeyResolver(bol, sup);
+  const bolItems = aggregate(bol, keyFn), supItems = aggregate(sup, keyFn);
+  const keys = [ ...new Set([ ...bolItems.keys(), ...supItems.keys() ]) ].sort();
+  const supHasAnyOrder = headerOrders(sup).length > 0, bolHasAnyOrder = headerOrders(bol).length > 0;
+  const noActionSide = !!(sup.noActionField || bol.noActionField);
+  const rows = keys.map(k => orderRow(k, bolItems.get(k), supItems.get(k), {
+   type: type,
+   noActionSide: noActionSide,
+   supOrdersOnlyOnBol: !supHasAnyOrder && bolHasAnyOrder
+  }));
+  const ctx = {
+   bol: bol,
+   sup: sup,
+   type: type,
+   add: add,
+   addCapped: cappedAdder(add),
+   perSide: check => perSideOnce(add, sup, bol, check, factsJump),
+   keyFn: keyFn,
+   keys: keys,
+   bolItems: bolItems,
+   supItems: supItems,
+   rows: rows,
+   supHasAnyOrder: supHasAnyOrder,
+   bolHasAnyOrder: bolHasAnyOrder,
+   noActionSide: noActionSide
+  };
+  addMissingItems(ctx);
+  addRowDifferences(ctx);
+  ctx.perSide(checkBlankLines);
+  const {ssccResult: ssccResult, pacExplainsOnlySup: pacExplainsOnlySup, pacEffects: pacEffects} = compareSsccs(ctx);
+  let palletDiffSsccs = new Set;
+  let flaggedActionItems = new Set;
+  let zeroLines = new Set;
   let ordersCompared = "";
-  if (type === "ORDERS") {
-   checkUnbSender(bol, "Bol", add, factsJump("bol"));
-   checkMessageEnd(sup, "Supplier", add);
-   checkMessageEnd(bol, "Bol", add);
-   checkEnvelopeRefs(bol, "Bol", add);
-   checkControlCounts(bol, "Bol", add);
-   checkTestFlag(bol, "Bol", add);
-   perSideOnce(add, sup, bol, checkDtmDuplicateQualifier, factsJump);
-   perSideOnce(add, sup, bol, checkZeroGtin, factsJump);
-   perSideOnce(add, sup, bol, checkOrderChangeQty, factsJump);
-   perSideOnce(add, sup, bol, checkDuplicateLineNo, factsJump);
-   perSideOnce(add, sup, bol, checkEmptyDocNumber, factsJump);
-   perSideOnce(add, sup, bol, checkQuantityUnit, factsJump);
-   perSideOnce(add, sup, bol, (f, label, a, j) => {
-    const t = factsGs1Finding(f, j);
-    if (t) a("warn", `${label} — ${t}`, "message");
-   }, factsJump);
-   perSideOnce(add, sup, bol, (f, label, a, j) => {
-    const t = factsEanLengthFinding(f, j);
-    if (t) a("warn", `${label} — ${t}`, "message");
-   }, factsJump);
-   const tagList = (items, what) => {
-    const lis = items.map(d => `<li><span class="clickable-val" onclick="jumpToFactsSource('both',${jsQuote(d.jump)})">${esc(d.label)}: ${esc(d.bol)} → ${esc(d.sup)}</span></li>`).join("");
-    const ul = `<ul class="wc-affected" style="margin-top:7px;">${lis}</ul>`;
-    return items.length > 20 ? `<details><summary>Show ${items.length} ${what}</summary>${ul}</details>` : ul;
-   };
-   if (bol.docNumber && sup.docNumber && bol.docNumber !== sup.docNumber) add("err", fkey("order-diff") + `<strong>Order number differs</strong> <span class="seg">(BGM)</span>: bol <span class="val-bol">${esc(bol.docNumber)}</span> vs supplier's copy <span class="val-sup">${esc(sup.docNumber)}</span>.`, "diff");
-   const bH = bol.headerDtm || {}, sH = sup.headerDtm || {};
-   const hd = q => ({
-    10: "requested shipment",
-    11: "despatch",
-    17: "estimated delivery",
-    63: "latest delivery",
-    64: "earliest delivery",
-    69: "promised delivery"
-   }[q] || "date");
-   const hDiff = [], hOne = [];
-   [ ...new Set([ ...Object.keys(bH), ...Object.keys(sH) ]) ].filter(q => q !== "2" && q !== "137").sort().forEach(q => {
-    const b = bH[q] ? normDate(bH[q]) || bH[q] : "", v = sH[q] ? normDate(sH[q]) || sH[q] : "";
-    if (b && v && b !== v) hDiff.push({
-     label: `DTM+${q} (${hd(q)})`,
-     bol: showDate(b),
-     sup: showDate(v),
-     jump: bH[q]
-    }); else if (!b || !v) hOne.push(`DTM+${q} (${hd(q)}) ${showDate(b || v)}: only in ${b ? "bol's order" : "the supplier's copy"}`);
-   });
-   if (hDiff.length) add("warn", `<strong>Header date differs</strong> between bol's order and the supplier's copy (bol → supplier).` + tagList(hDiff, "dates"), "diff", hDiff.length);
-   if (hOne.length) add("info", `<strong>Header date on one side only</strong>` + valueTagsHtml(hOne, null, "dates") + moreInfo(`A date in the header of one message that the other doesn't state. Often only a difference in how the two formats carry dates.`), "info");
-   const bucket = f => {
-    const m = new Map, h = f.headerDtm && f.headerDtm["2"];
-    f.lines.forEach(l => {
-     const k = keyFn(l);
-     if (!m.has(k)) m.set(k, {
-      dates: new Set,
-      net: null,
-      gross: null,
-      art: l.art,
-      gtin: l.gtin
-     });
-     const x = m.get(k), d = l.dtm && l.dtm["2"] || h;
-     if (d) x.dates.add(normDate(d) || d);
-     if (x.net === null && l.netPrice !== null && l.netPrice !== void 0) x.net = l.netPrice;
-     if (x.gross === null && l.grossPrice !== null && l.grossPrice !== void 0) x.gross = l.grossPrice;
-    });
-    return m;
-   };
-   const bB = bucket(bol), sB = bucket(sup);
-   const dateDiffs = [], priceDiffs = [];
-   let datesSeen = false, pricesSeen = false;
-   bB.forEach((b, k) => {
-    const v = sB.get(k);
-    if (!v) return;
-    const label = b.art || b.gtin || v.art || v.gtin || k, jump = b.gtin || v.gtin || b.art || v.art || "";
-    const ds = x => [ ...x.dates ].sort();
-    if (b.dates.size || v.dates.size) {
-     datesSeen = true;
-     if (ds(b).join(",") !== ds(v).join(",")) dateDiffs.push({
-      key: k,
-      label: label,
-      bol: ds(b).map(showDate).join(", ") || "—",
-      sup: ds(v).map(showDate).join(", ") || "—",
-      jump: jump
-     });
-    }
-    [ [ "net", "net" ], [ "gross", "gross" ] ].forEach(([f, name]) => {
-     if (b[f] === null || v[f] === null) return;
-     pricesSeen = true;
-     if (!amtEq(b[f], v[f])) priceDiffs.push({
-      key: k,
-      label: `${label} (${name})`,
-      bol: b[f].toFixed(2),
-      sup: v[f].toFixed(2),
-      jump: jump
-     });
-    });
-   });
-   if (dateDiffs.length) add("err", `<strong>Requested delivery date</strong> <span class="seg">(DTM+2)</span> <strong>differs</strong> on ${dateDiffs.length} item${dateDiffs.length === 1 ? "" : "s"} (bol → supplier).` + tagList(dateDiffs, "items") + moreInfo(`The date bol asks delivery on, per item: the DTM+2 on the line, or the header's when the line has none. The first value is bol's order, the second the copy the supplier received.`), "diff", dateDiffs.length);
-   if (priceDiffs.length) add("err", `<strong>Price differs</strong> on ${priceDiffs.length} item${priceDiffs.length === 1 ? "" : "s"} (bol → supplier).` + tagList(priceDiffs, "items") + moreInfo(`Net price (PRI+AAA) against net, gross (PRI+AAB) against gross, per item. The first value is bol's order, the second the copy the supplier received.`), "diff", priceDiffs.length);
-   const hit = new Set([ ...dateDiffs, ...priceDiffs ].map(d => d.key));
-   rows.forEach(r => {
-    if (hit.has(r.key)) r.status = "diff";
-   });
-   ordersCompared = (datesSeen ? ", requested delivery dates" : "") + (pricesSeen ? ", prices" : "");
+  if (type === "DESADV") palletDiffSsccs = addDesadvFindings(ctx, pacEffects);
+  if (type === "ORDRSP") {
+   flaggedActionItems = addActionFindings(ctx);
+   addPriceChecks(ctx);
   }
-  if (orderState.compare) checkAgainstOrder(sup, orderState.compare, "Supplier", add, factsJump("sup"));
-  if (orderState.compare) {
-   checkAgainstResponse(sup, orderState.compare, "Supplier", add, factsJump("sup"));
-   responseOrderHint(sup, orderState.compare, "Supplier", add);
-   responseOrderHint(bol, orderState.compare, "Bol", add);
-  }
-  const buckets = [ "accept", "cancel", "backorder" ];
-  const actionMatrix = {};
-  buckets.forEach(bk => actionMatrix[bk] = {
-   bol: 0,
-   sup: 0
-  });
-  bol.lines.forEach(l => {
-   const bk = actionBucket(l.action);
-   if (bk) actionMatrix[bk].bol++;
-  });
-  const remap3Set = new Set(rows.filter(r => r.code3Remap).map(r => r.key));
-  sup.lines.forEach(l => {
-   const bk = actionBucket(l.action) || (l.action === "3" && remap3Set.has(keyFn(l)) ? "backorder" : null);
-   if (bk) actionMatrix[bk].sup++;
-  });
-  const isDiff = f => (f.cat || "diff") === "diff";
+  if (type === "ORDRSP" || type === "DESADV") zeroLines = addMessageChecks(ctx);
+  if (type === "ORDRSP") comparePricesAndDates(ctx);
+  if (type === "ORDERS") ordersCompared = addOrdersFindings(ctx);
+  addOrderFileChecks(ctx);
   const verdict = findings.some(f => f.level === "err") ? "err" : findings.some(f => f.level === "warn") ? "warn" : "ok";
-  {
-   const lost = type === "ORDERS" ? [] : lostHeaderFields(sup, bol, type);
-   if (lost.length) add("warn", fkey("header-lost") + `<strong>In the supplier message, not in bol's output</strong> <span class="dim">(${lost.length} header field${lost.length === 1 ? "" : "s"})</span>` + valueTagsHtml(lost, null, "fields") + moreInfo(`The supplier message carries ${lost.length === 1 ? "this value" : "these values"} in its header, and bol's output has nothing in that place. Worth asking Transus whether the field is mapped.`), "diff");
-  }
-  if (type === "ORDRSP" && noActionSide) add("info", fkey("no-action-field") + `<strong>Actions are not compared</strong>: the ${sup.noActionField ? "supplier message" : "bol output"} is in a format <span class="seg">(${esc((sup.noActionField ? sup : bol).format)})</span> where ECHO can't read an action code per line.` + moreInfo("Quantities, dates, prices and order numbers are compared as usual. The action in the other message (accepted, changed, cancelled) is shown as it is, without a verdict."), "info");
-  if (!findings.some(f => isDiff(f) && (f.level === "err" || f.level === "warn"))) add("ok", "All compared values match: the same items, quantities" + (type === "ORDRSP" && !noActionSide ? ", actions" : "") + ordersCompared + (supHasAnyOrder && bolHasAnyOrder ? ", order numbers" : "") + ((bol.ssccs.length || sup.ssccs.length) && !ssccResult.onlyBol.length && !ssccResult.onlySup.length ? " and SSCCs" : "") + ".", "diff");
+  if (type !== "ORDERS") addLostHeaderFields(ctx);
+  if (type === "ORDRSP" && noActionSide) addActionsNotCompared(ctx);
+  if (!findings.some(f => isDiff(f) && (f.level === "err" || f.level === "warn"))) addAllMatch(ctx, ssccResult, ordersCompared);
+  const anyMissing = rows.some(r => r.missing);
   return {
    type: type,
    findings: findings,
    rows: rows,
    ssccResult: ssccResult,
    verdict: verdict,
-   actionMatrix: actionMatrix,
+   actionMatrix: countActions(ctx),
    flaggedActionItems: flaggedActionItems,
    dateOnlyRemaps: rows.filter(r => r.dateOnlyRemap).length,
    zeroLines: zeroLines,
@@ -17925,12 +17882,101 @@ tbody tr {
     linesSup: sup.lines.length,
     ssccBol: new Set(bol.ssccs).size,
     ssccSup: new Set(sup.ssccs).size,
-    qtyMatch: !anyQtyDiff && !anyMissing,
-    actionMatch: type === "ORDRSP" && !noActionSide ? !anyActionDiff && !anyMissing : null
+    qtyMatch: !rows.some(r => r.qtyDiff) && !anyMissing,
+    actionMatch: type === "ORDRSP" && !noActionSide ? !rows.some(r => r.actionDiff) && !anyMissing : null
    },
    fmtBol: bol.format,
    fmtSup: sup.format
   };
+ }
+ var isDiff = f => (f.cat || "diff") === "diff";
+ function checkBlankLines(f, label, add) {
+  if (f.blankLinCount) add("warn", fkey("blank-lin") + `${label} — ${f.blankLinCount} blank LIN segment${f.blankLinCount === 1 ? "" : "s"} found, skipped here.` + moreInfo(`A LIN segment with no EAN, action or line number carries no data. ECHO skips it, but a receiving system may read it as a blank item line. Likely a message-generation issue upstream, worth flagging to whoever produces this feed.`), "message");
+ }
+ function addMessageChecks({bol: bol, sup: sup, add: add, perSide: perSide, keyFn: keyFn, rows: rows}) {
+  const zeroLines = new Set;
+  checkUnbSender(sup, "Supplier", add, factsJump("sup"));
+  checkMessageEnd(sup, "Supplier", add);
+  checkMessageEnd(bol, "Bol", add);
+  checkEnvelopeRefs(sup, "Supplier", add);
+  checkControlCounts(sup, "Supplier", add);
+  checkTestFlag(sup, "Supplier", add);
+  perSide(checkOrderNearMiss);
+  perSide(checkOrderNotNumeric);
+  perSide(checkOrderSomeLines);
+  perSide(checkDeliveryPartyIsBuyer);
+  perSide(checkSupplierIsBuyer);
+  perSide(checkGlnNotNumeric);
+  perSide(checkGlnCheckDigit);
+  perSide(checkTestValues);
+  perSide(checkNegativeQuantity);
+  perSide(checkArticleCodeOnSeveralEans);
+  perSide(checkDuplicateLineNo);
+  perSide(checkEmptyDocNumber);
+  perSide(checkQuantityUnit);
+  perSide(checkGs1);
+  perSide(checkEanLength);
+  const bolZeroExplained = compareZeroGtin(sup, bol, add);
+  if (!bolZeroExplained.size) perSide(checkZeroGtin); else {
+   checkZeroGtin(sup, "Supplier", add, factsJump("sup"));
+   checkZeroGtin(bol, "Bol", add, factsJump("bol"), bolZeroExplained);
+  }
+  bolZeroExplained.forEach(l => {
+   const r = rows.find(x => x.key === keyFn(l));
+   if (r) {
+    r.bolEanZeroed = true;
+    r.status = "diff";
+   }
+   zeroLines.add(l);
+  });
+  perSide(checkDtmDuplicateQualifier);
+  return zeroLines;
+ }
+ function addOrderFileChecks({bol: bol, sup: sup, add: add}) {
+  const order = orderState.compare;
+  if (!order) return;
+  checkAgainstOrder(sup, order, "Supplier", add, factsJump("sup"));
+  checkAgainstResponse(sup, order, "Supplier", add, factsJump("sup"));
+  responseOrderHint(sup, order, "Supplier", add);
+  responseOrderHint(bol, order, "Bol", add);
+ }
+ function countActions({bol: bol, sup: sup, keyFn: keyFn, rows: rows}) {
+  const actionMatrix = {
+   accept: {
+    bol: 0,
+    sup: 0
+   },
+   cancel: {
+    bol: 0,
+    sup: 0
+   },
+   backorder: {
+    bol: 0,
+    sup: 0
+   }
+  };
+  bol.lines.forEach(l => {
+   const bk = actionBucket(l.action);
+   if (bk) actionMatrix[bk].bol++;
+  });
+  const remap3Set = new Set(rows.filter(r => r.code3Remap).map(r => r.key));
+  sup.lines.forEach(l => {
+   const bk = actionBucket(l.action) || (l.action === "3" && remap3Set.has(keyFn(l)) ? "backorder" : null);
+   if (bk) actionMatrix[bk].sup++;
+  });
+  return actionMatrix;
+ }
+ function addLostHeaderFields({bol: bol, sup: sup, type: type, add: add}) {
+  const lost = lostHeaderFields(sup, bol, type);
+  if (!lost.length) return;
+  add("warn", fkey("header-lost") + `<strong>In the supplier message, not in bol's output</strong> <span class="dim">(${lost.length} header field${lost.length === 1 ? "" : "s"})</span>` + valueTagsHtml(lost, null, "fields") + moreInfo(`The supplier message carries ${lost.length === 1 ? "this value" : "these values"} in its header, and bol's output has nothing in that place. Worth asking Transus whether the field is mapped.`), "diff");
+ }
+ function addActionsNotCompared({bol: bol, sup: sup, add: add}) {
+  add("info", fkey("no-action-field") + `<strong>Actions are not compared</strong>: the ${sup.noActionField ? "supplier message" : "bol output"} is in a format <span class="seg">(${esc((sup.noActionField ? sup : bol).format)})</span> where ECHO can't read an action code per line.` + moreInfo("Quantities, dates, prices and order numbers are compared as usual. The action in the other message (accepted, changed, cancelled) is shown as it is, without a verdict."), "info");
+ }
+ function addAllMatch(ctx, ssccResult, ordersCompared) {
+  const {bol: bol, sup: sup, type: type, add: add, noActionSide: noActionSide, supHasAnyOrder: supHasAnyOrder, bolHasAnyOrder: bolHasAnyOrder} = ctx;
+  add("ok", "All compared values match: the same items, quantities" + (type === "ORDRSP" && !noActionSide ? ", actions" : "") + ordersCompared + (supHasAnyOrder && bolHasAnyOrder ? ", order numbers" : "") + ((bol.ssccs.length || sup.ssccs.length) && !ssccResult.onlyBol.length && !ssccResult.onlySup.length ? " and SSCCs" : "") + ".", "diff");
  }
  function importSync() {
   const shown = [ "results", "invoiceResults" ].some(id => !document.getElementById(id).classList.contains("hidden"));
@@ -18160,6 +18206,52 @@ tbody tr {
   const present = parts.filter(Boolean);
   const note = `Supplier sends in this message: <strong>${present.length ? present.join(" + ") : "no recognized actions"}</strong>. ` + (m.accept.bol === m.accept.sup && m.cancel.bol === m.cancel.sup && m.backorder.bol === m.backorder.sup ? "The bol output sends the exact same counts per action type." : '<span style="color:var(--err)">The counts per action type differ between supplier and bol.</span>');
   box.innerHTML = `<div class="amx-grid">${cards}</div><div class="amx-note">${note}</div>`;
+ }
+ function headerFieldsHtml(sup, bol, type) {
+  const isD = type === "DESADV";
+  const arrSeg = f => f.headerDtm && f.headerDtm["132"] ? "DTM+132" : f.headerDtm && f.headerDtm["17"] ? "DTM+17" : "DTM+2";
+  const rows = [ isD && [ "Packing reference", f => f.billOfLadingRef || f.deliveryNoteRefs && f.deliveryNoteRefs[0] || null, f => f.billOfLadingRef ? "RFF+BM" : packRefRffQual(f), [ "PackingSlipNumber" ] ], [ "Document number", f => f.docNumber, () => "BGM", [ "DespatchAdviceNumber", "OrderResponseNumber", "DocumentNumber" ] ], [ "Order", f => headerOrders(f).join(", ") || null, () => "RFF+ON", [ "OrderNumberBuyer" ] ], [ "Document date", f => f.docDate, () => "DTM+137", [ "DocumentDate", "DespatchAdviceDate", "OrderResponseDate" ] ], isD && [ "Despatch date", f => f.despatchDate, () => "DTM+11", [ "DespatchDate" ] ], isD && [ "Expected delivery", f => f.arrivalDate, arrSeg, [ "ArrivalDate", "DeliveryDate" ] ], [ "Supplier GLN", f => f.parties && f.parties.SU && f.parties.SU.gln, () => "NAD+SU", [ "SupplierGLN", "Supplier" ] ], [ "Buyer GLN", f => f.parties && f.parties.BY && f.parties.BY.gln, () => "NAD+BY", [ "BuyerGLN", "Buyer" ] ], [ "Delivery address GLN", f => f.parties && f.parties.DP && f.parties.DP.gln, () => "NAD+DP", [ "DeliveryPartyGLN", "DeliveryParty" ] ], [ "Sent by", f => f.unb && f.unb.sender, () => "UNB", [ "UNB" ] ] ].filter(Boolean);
+  const isDate = l => /date|delivery/i.test(l);
+  let differ = 0, shown = 0;
+  const cell = (f, side, label, get, ediSeg, xmlTags) => {
+   const v = get(f);
+   if (!v) return {
+    v: null,
+    html: '<span class="dim">—</span>'
+   };
+   const disp = isDate(label) ? showDate(v) : v;
+   const jumpVal = isDate(label) ? String(v).replace(/-/g, "") : String(v).split(", ")[0];
+   const src = `<span class="src">${esc(headerSrcLabel(f, ediSeg(f), xmlTags, label))}</span>`;
+   const parts = label === "Order" ? String(v).split(", ") : [];
+   if (parts.length > 20) {
+    const list = parts.map(o => `<span class="clickable-val" onclick="jumpToFactsSource(${jsQuote(side)},${jsQuote(o)})">${esc(o)}</span>`).join(", ");
+    return {
+     v: v,
+     html: `<details><summary>${parts.length} orders</summary>${list}</details>${src}`
+    };
+   }
+   return {
+    v: v,
+    html: `<span class="clickable-val" onclick="jumpToFactsSource(${jsQuote(side)},${jsQuote(jumpVal)})">${esc(disp)}</span>${src}`
+   };
+  };
+  const body = rows.map(([label, get, ediSeg, xmlTags]) => {
+   const s = cell(sup, "sup", label, get, ediSeg, xmlTags), b = cell(bol, "bol", label, get, ediSeg, xmlTags);
+   if (!s.v && !b.v) return "";
+   shown++;
+   let st, cls = "";
+   if (s.v && b.v) {
+    if (String(s.v) === String(b.v)) st = '<span style="color:var(--ok)">✓</span>'; else {
+     st = '<span style="color:var(--warn)">≠</span>';
+     cls = ' class="differ"';
+     differ++;
+    }
+   } else st = '<span class="dim" title="Only present on one side — formats differ in what they carry">·</span>';
+   return `<tr${cls}><td>${esc(label)}</td><td>${s.html}</td><td>${b.html}</td><td class="st">${st}</td></tr>`;
+  }).join("");
+  if (!shown) return "";
+  const sum = differ ? `<span class="dim">(${differ} differ${differ === 1 ? "s" : ""})</span>` : '<span class="dim">(all shared fields match)</span>';
+  return `<details class="hdr-fields"><summary>Header fields ${sum}</summary><table class="hdr-tbl"><thead><tr><th>Field</th><th>Supplier</th><th>bol</th><th></th></tr></thead><tbody>${body}</tbody></table></details>`;
  }
  function render(result, bol, sup, notes) {
   appState.importOpen = false;
