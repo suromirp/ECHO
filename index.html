@@ -8040,33 +8040,48 @@ tbody tr {
   const st = x12Segments(raw).segs.find(e => e[0] === "ST");
   return st && st[1] === "855" ? "ORDRSP" : null;
  }
- function noteGroupEnds(segs, messages) {
+ function x12Gap(segs) {
+  const gapAt = (end, stated, found, what) => stated && stated !== found ? {
+   end: end,
+   stated: stated,
+   found: found,
+   what: what
+  } : null;
   let sets = null;
-  let next = 0;
-  const close = groupEnd => {
-   if (sets && groupEnd && !sets.some(m => m.missingEnd)) sets.forEach(m => m.groupEnd = groupEnd);
-   sets = null;
-  };
+  let groups = null;
+  let gap = null;
+  const note = g => gap = gap || g;
   segs.forEach(e => {
-   if (e[0] === "GS") {
-    close({
-     missing: true
+   const count = parseInt(e[1], 10);
+   if (sets !== null && [ "GS", "IEA", "ISA" ].includes(e[0])) {
+    note({
+     end: "GE"
     });
-    sets = [];
-   } else if (e[0] === "ST") {
-    const m = messages[next++];
-    if (sets) sets.push(m);
-   } else if (e[0] === "GE" && sets) {
-    const stated = parseInt(e[1], 10);
-    close(stated && stated !== sets.length ? {
-     stated: stated,
-     found: sets.length
-    } : null);
+    sets = null;
+   }
+   if (e[0] === "ISA") {
+    if (groups !== null) note({
+     end: "IEA"
+    });
+    groups = 0;
+   } else if (e[0] === "GS") {
+    sets = 0;
+    groups++;
+   } else if (e[0] === "ST" && sets !== null) sets++; else if (e[0] === "GE" && sets !== null) {
+    note(gapAt("GE", count, sets, "message"));
+    sets = null;
+   } else if (e[0] === "IEA" && groups !== null) {
+    note(gapAt("IEA", count, groups, "group"));
+    groups = null;
    }
   });
-  close({
-   missing: true
+  if (sets !== null) note({
+   end: "GE"
   });
+  if (groups !== null) note({
+   end: "IEA"
+  });
+  return gap;
  }
  function parseFactsX12(raw) {
   const {segs: segs, d: d} = x12Segments(raw);
@@ -8178,7 +8193,7 @@ tbody tr {
     f.missingEnd = null;
    }
   });
-  noteGroupEnds(segs, out);
+  const gap = out.some(m => m.missingEnd) ? null : x12Gap(segs);
   out.forEach(m => {
    m.lines.forEach(l => {
     const acks = l.x12Acks;
@@ -8188,6 +8203,7 @@ tbody tr {
     } else m.noActionField = true;
     m.orderRefsHeader.forEach(o => l.orders.add(o));
    });
+   if (gap) m.fileGap = gap;
    if (m.docDate) m.docDate = normDate(m.docDate);
    m.segs = segs.map(e => e.join(d.elem));
    m.delims = d;
@@ -11170,7 +11186,7 @@ tbody tr {
   });
   const tot = rows.find(r => r[0] === "TOT");
   if (!tot) inv.missingEnd = "TOT"; else {
-   if (tot.length < 8) {
+   if (tot.length < 8 && tot === rows[rows.length - 1]) {
     inv.missingEnd = "TOT";
     inv.endCutShort = true;
     tot.pop();
@@ -11300,16 +11316,18 @@ tbody tr {
   if (!names.length) return "";
   return `${where} also holds ${names.join(", ")} without an ${endLabel(missingEnd(open[0]))}: ${names.length === 1 ? "that message" : "those messages"} may not be complete.`;
  }
- function checkGroupEnd(m, label, add) {
-  const g = m && m.groupEnd;
-  if (!g) return;
-  const what = g.missing ? 'the group around this message has no end segment <span class="seg">(GE)</span>' : `it says it holds ${g.stated} message${g.stated === 1 ? "" : "s"} <span class="seg">(GE)</span>, and ${g.found} ${g.found === 1 ? "is" : "are"} in it`;
-  add("warn", fkey("message-end") + `${label ? label + " — " : ""}<strong>This file may not be complete</strong>: ${what}.` + moreInfo(`An X12 file can hold several messages, one per order, in a group that runs from GS to GE. GE states how many there are. This message is complete, but another one may have been in the original file. Comparing it with the original file tells whether it was.`), "message");
+ function checkFileGap(m, label, add) {
+  const gap = m && m.fileGap;
+  if (!gap) return;
+  const plural = (n, what2) => `${n} ${what2}${n === 1 ? "" : "s"}`;
+  const seg = `<span class="seg">(${gap.end})</span>`;
+  const what = gap.stated ? `its end segment ${seg} counts ${plural(gap.stated, gap.what)}, and there ${gap.found === 1 ? "is" : "are"} ${gap.found}` : `it has no end segment ${seg}`;
+  add("warn", fkey("message-end") + `${label ? label + " — " : ""}<strong>This file may not be complete</strong>: ${what}.` + moreInfo(`An X12 file can hold several messages, one per order. They sit in a group from GS to GE, inside ISA to IEA, and GE and IEA count what is in there. This message is complete, but another one may have been in the original file. Comparing it with the original file tells whether it was.`), "message");
  }
  function checkMessageEnd(m, label, add) {
   const end = missingEnd(m);
   if (!end) {
-   checkGroupEnd(m, label, add);
+   checkFileGap(m, label, add);
    return;
   }
   const [name, code] = endLabel(end).split(/ (?=\()/);
@@ -18016,7 +18034,7 @@ tbody tr {
   const st = res.stats;
   const totOk = res.totRows.filter(r => r.status === "ok").length, totDiff = res.totRows.filter(r => r.status === "diff").length;
   const lineDiff = res.rows.filter(r => r.status === "diff").length;
-  h += `<div class="strip">\n    <div class="stat"><div class="l">Type</div><div class="v">INVOIC</div></div>\n    <div class="stat"><div class="l">Supplier / bol format</div><div class="v" style="font-size:13px">${esc(st.srcSup)}<br>${esc(st.srcBol)}</div></div>\n    <div class="stat ${lineDiff ? "diff" : "match"}"><div class="l">Lines</div><div class="v">${lineDiff ? lineDiff + " diff." : "Match"}</div></div>\n    <div class="stat"><div class="l">Supplier / bol lines</div><div class="v">${st.linesSup}/${st.linesBol}</div></div>\n    <div class="stat ${totDiff ? "diff" : "match"}"><div class="l">Totals</div><div class="v">${totDiff ? "Difference" : "Match"}</div></div>\n  </div>`;
+  h += `<div class="strip">\n    <div class="stat"><div class="l">Type</div><div class="v">INVOIC</div></div>\n    <div class="stat"><div class="l">Supplier / bol format</div><div class="v" style="font-size:13px">${esc(st.srcSup)}<br>${esc(st.srcBol)}</div></div>\n    <div class="stat ${lineDiff ? "diff" : "match"}"><div class="l">Lines</div><div class="v">${lineDiff ? lineDiff + " diff." : "Match"}</div></div>\n    <div class="stat"><div class="l">Supplier / bol lines</div><div class="v">${st.linesSup}/${st.linesBol}</div></div>\n    <div class="stat ${totDiff ? "diff" : totOk ? "match" : ""}"><div class="l">Totals</div><div class="v">${totDiff ? "Difference" : totOk ? "Match" : "Not compared"}</div></div>\n  </div>`;
   const wcHtml = worthCheckingBothHtml(wcSup, wcBol, invJump);
   h += `<div class="panel"><h2>Findings</h2><ul class="findings">${findingsListHtml(res.findings, "ifc")}</ul>${worthCheckingGroupHtml(wcHtml, "ifc-wc")}`;
   h += `<div class="actions"><button class="btn" id="invCopyReport">Copy report</button>${bqButtonHtml(cstate.sup && cstate.sup.text)}<button class="btn" id="invCopyTransus" title="A short, non-technical summary of the mapping differences — ready to paste into the Transus portal">Copy for Transus</button><span class="lang-switch" role="group" aria-label="Report language"><button type="button" class="lang-btn" data-lang="en" onclick="setTransusLang('en')">EN</button><button type="button" class="lang-btn" data-lang="nl" onclick="setTransusLang('nl')">NL</button></span></div><div id="invEanBlockArea">${eanBlockHtml(eanText)}</div></div>`;
