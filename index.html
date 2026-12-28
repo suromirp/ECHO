@@ -866,8 +866,6 @@
   .an-warn{margin:8px 0;font-size:12.5px;color:var(--warn);}
   .an-scroll{overflow:auto;max-height:50vh;}
   .an-out{margin-top:14px;padding-top:12px;border-top:1px solid var(--border);}
-  .an-read{display:flex;gap:10px;align-items:center;min-height:32px;margin:0;font-size:13px;line-height:1.45;text-transform:none;letter-spacing:0;color:var(--text);cursor:pointer;}
-  .an-read input{flex:none;width:20px;height:20px;margin:0;accent-color:var(--ok);}
   @media(max-width:600px){.an-panel .gutter{width:32px;padding-right:7px;margin-right:7px;}.an-panel .edi-row{font-size:11.5px;}}
   #importPanel.collapsed>.status:not(.error){display:none;}
   
@@ -17250,7 +17248,7 @@ function anonRender(mode) {
  if (pair) ok.push(li(true, "A value that is on both sides got the same replacement on both."));
  if (!r.left.length) ok.push(li(true, `None of the replaced values can still be read in the copy${r.short ? `, apart from ${r.short} too short to tell (3 characters or less)` : ""}.`));
  if (r.compared && r.same) ok.push(li(true, "ECHO finds the same things in the copy as in the original."));
- box.innerHTML = head + `<p class="an-lead"><strong>${n} value${n === 1 ? "" : "s"} replaced or cleared in ${pair ? "both messages" : "this message"}.</strong> <span class="dim">ECHO can’t promise that it caught everything, so read the copy before you share it.</span></p>\n    <div class="an-cols"><div><h3>Look at these yourself</h3><ul class="an-list">${look.join("")}</ul></div>\n      <div><h3>Checked by ECHO</h3><ul class="an-list">${ok.join("") || li(false, "Nothing could be confirmed, see the other list.")}</ul>\n        ${r.amounts ? `<label class="switch"><input type="checkbox" data-an="prices"${st.prices ? " checked" : ""}><span class="track"></span><span>Change prices and amounts too</span></label>` : ""}</div></div>\n    <div class="an-key"><span><mark class="an-new">replaced</mark> invented value</span><span><mark class="an-clr">${ANON_CLEARED}</mark> text or unknown field</span></div>\n    <div class="an-sides">${r.pieces.map(((p, i) => anonSideHtml(p, st.names[i] && (i ? "BOL / TRANSUS" : "SUPPLIER"), i ? "bol" : "sup"))).join("")}</div>\n    <details class="an-map"><summary>Show what was replaced</summary><div class="an-map-body"></div></details>\n    <div class="an-out"><label class="an-read"><input type="checkbox" data-an="read"> <span>I read the copy, and nothing in it points to a real company, person or order</span></label>\n      <div class="actions"><button type="button" class="btn primary" data-an="copy" disabled>${pair ? "Copy both" : "Copy anonymized"}</button><button type="button" class="btn" data-an="save" disabled>${pair ? "Download both" : "Download"}</button></div></div>`;
+ box.innerHTML = head + `<p class="an-lead"><strong>${n} value${n === 1 ? "" : "s"} replaced or cleared in ${pair ? "both messages" : "this message"}.</strong> <span class="dim">ECHO can’t promise that it caught everything, so read the copy before you share it.</span></p>\n    <div class="an-cols"><div><h3>Look at these yourself</h3><ul class="an-list">${look.join("")}</ul></div>\n      <div><h3>Checked by ECHO</h3><ul class="an-list">${ok.join("") || li(false, "Nothing could be confirmed, see the other list.")}</ul>\n        ${r.amounts ? `<label class="switch"><input type="checkbox" data-an="prices"${st.prices ? " checked" : ""}><span class="track"></span><span>Change prices and amounts too</span></label>` : ""}</div></div>\n    <div class="an-key"><span><mark class="an-new">replaced</mark> invented value</span><span><mark class="an-clr">${ANON_CLEARED}</mark> text or unknown field</span></div>\n    <div class="an-sides">${r.pieces.map(((p, i) => anonSideHtml(p, st.names[i] && (i ? "BOL / TRANSUS" : "SUPPLIER"), i ? "bol" : "sup"))).join("")}</div>\n    <details class="an-map"><summary>Show what was replaced</summary><div class="an-map-body"></div></details>\n    <div class="an-out">\n      <div class="actions"><button type="button" class="btn primary" data-an="copy">${pair ? "Copy both" : "Copy anonymized"}</button><button type="button" class="btn" data-an="save">${pair ? "Download both" : "Download"}</button></div></div>`;
  const det = box.querySelector(".an-map");
  det.addEventListener("toggle", (() => {
   const body = det.querySelector(".an-map-body");
@@ -17312,9 +17310,7 @@ async function anonSave(st) {
   if (e.target.dataset.an === "prices") {
    anonRun(mode, e.target.checked);
    box.querySelector('[data-an="prices"]')?.focus();
-  } else if (e.target.dataset.an === "read") box.querySelectorAll('[data-an="copy"],[data-an="save"]').forEach((b => {
-   b.disabled = !e.target.checked;
-  }));
+  }
  }));
 }));
 
