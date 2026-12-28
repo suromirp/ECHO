@@ -10597,7 +10597,15 @@ function parseInvoicBolXml(raw) {
  };
  walk(doc.documentElement);
  if (!roots.length && localName(doc.documentElement) === "Invoice") roots.push(doc.documentElement);
+ const emptyAmountPos = new Map, emptySeen = {};
+ for (const el of doc.getElementsByTagNameNS("*", "*")) {
+  const nm = localName(el);
+  if (!/Amount$/.test(nm) || el.children.length || el.textContent.trim() !== "") continue;
+  emptySeen[nm] = (emptySeen[nm] || 0) + 1;
+  emptyAmountPos.set(el, emptySeen[nm] - 1);
+ }
  return roots.map((root => {
+  const lineByEl = new Map;
   const inv = emptyInvoice("bol XML (UBL)");
   inv.msgType = "INVOIC";
   inv.number = valOf(root, [ "ID" ]);
@@ -10722,6 +10730,7 @@ function parseInvoicBolXml(raw) {
      lineRef: line.lineNo
     });
    }));
+   lineByEl.set(ln, line);
    inv.lines.push(line);
   }));
   if ((inv.totals.lineTotal === null || inv.totals.lineTotal === 0) && inv.lines.length) {
@@ -10736,30 +10745,31 @@ function parseInvoicBolXml(raw) {
   }
   finalizeInvoiceRefs(inv);
   {
-   const empty = {};
-   for (const el of root.getElementsByTagNameNS("*", "*")) {
+   const found = [];
+   emptyAmountPos.forEach(((pos, el) => {
+    if (!root.contains(el)) return;
     const nm = localName(el);
-    if (!/Amount$/.test(nm) || el.children.length || el.textContent.trim() !== "") continue;
-    let a = el.parentElement, line = false;
+    let a = el.parentElement, lineEl = null;
     while (a && a !== root) {
      if (localName(a) === "InvoiceLine" || localName(a) === "CreditNoteLine") {
-      line = true;
+      lineEl = a;
       break;
      }
      a = a.parentElement;
     }
-    if (!line && nm === "TaxInclusiveAmount") continue;
-    const k = (line ? "line:" : "header:") + nm;
-    empty[k] = (empty[k] || 0) + 1;
-   }
-   inv.extras.emptyAmounts = Object.entries(empty).map((([k, n]) => {
-    const [scope, el] = k.split(":");
-    return {
-     scope: scope,
-     el: el,
-     n: n
-    };
+    if (!lineEl && nm === "TaxInclusiveAmount") return;
+    if (lineEl && !lineByEl.has(lineEl)) lineByEl.set(lineEl, {
+     lineNo: valOf(lineEl, [ "ID" ])
+    });
+    const l = lineEl ? lineByEl.get(lineEl) : null;
+    found.push({
+     scope: l ? "line" : "header",
+     el: nm,
+     pos: pos,
+     line: l
+    });
    }));
+   inv.extras.emptyAmounts = found;
   }
   inv.raw = {
    xml: raw
@@ -11411,12 +11421,35 @@ function checkDeposit(inv, label, add, bolForCarry) {
  add("warn", fkey("deposit") + `${label ? label + " — " : ""}<strong>Deposit (statiegeld): ${warns.length} point${warns.length === 1 ? "" : "s"} worth a look</strong>` + `<div style="margin-top:5px;">${warns.map((n => `<div>${esc(n.en)}</div>`)).join("")}</div><div class="dim" style="margin-top:5px;"><span class="clickable-val" onclick="const c=document.getElementById('depositCard');if(c)c.scrollIntoView({behavior:'smooth',block:'center'});">Details under Charges &amp; allowances</span></div>`, "message");
 }
 
-function emptyAmountText(inv, label) {
+function emptyAmountText(inv, label, side) {
  const e = inv && inv.extras && inv.extras.emptyAmounts || [];
  if (!e.length) return null;
- const tags = e.map((x => `${x.el} (${x.n}× ${x.scope === "line" ? "on invoice lines" : "in the header"})`));
+ const counts = new Map, places = new Map;
+ e.forEach((x => {
+  const c = `${x.scope}:${x.el}`;
+  if (!counts.has(c)) counts.set(c, {
+   ...x,
+   n: 0
+  });
+  counts.get(c).n++;
+  if (!places.has(x.line)) places.set(x.line, new Map);
+  const at = places.get(x.line);
+  if (at.has(x.el)) at.get(x.el).n++; else at.set(x.el, {
+   ...x,
+   n: 1
+  });
+ }));
+ const fields = [ ...counts.values() ].map((x => `${x.el} (${x.n}× ${x.scope === "line" ? "on invoice lines" : "in the header"})`));
+ const doc = inv.concatenatedXml && inv.concatenatedXml.usedIndex || 0;
+ const tags = [ ...places.values() ].flatMap((at => [ ...at.values() ])).map((x => {
+  const l = x.line, item = l && (l.gtin || l.art);
+  const where = l ? `Line ${l.lineNo || "?"}${item ? " · " + item : ""}` : "Header";
+  const txt = where + (counts.size > 1 || !l ? " · " + x.el : "") + (x.n > 1 ? ` (${x.n}×)` : "");
+  return `<li><span class="clickable-val" onclick="jumpToEmptyAmount(${jsQuote(side || "")},${jsQuote(x.el)},${x.pos},${doc})">${esc(txt)}</span></li>`;
+ }));
+ const ul = `<ul class="wc-affected" style="margin-top:7px;">${tags.join("")}</ul>`;
  const lineTaxable = e.some((x => x.scope === "line" && x.el === "TaxableAmount"));
- return fkey("empty-amount") + `${label ? label + " — " : ""}<strong>Empty amount field in bol's output</strong>` + valueTagsHtml(tags, null, "fields") + moreInfo(`These amount elements are present but have no value. bol's invoice process reads every amount as a number, so an empty one is a likely cause of "Couldn't parse XML content".${lineTaxable ? ' In the invoices seen so far, the line TaxableAmount is empty exactly on lines where the supplier sends a second <span class="seg">TAX</span> segment (the VAT of a line charge such as deposit). Lines with one <span class="seg">TAX</span> get the line amount.' : ""} Worth raising with Transus: leave the element out, or fill it. (An empty header TaxInclusiveAmount is in almost every bol output and isn't listed.)`);
+ return fkey("empty-amount") + `${label ? label + " — " : ""}<strong>Empty amount field in bol's output</strong>: ${esc(fields.join(", "))}` + (tags.length > 20 ? `<details><summary>Show ${tags.length} places</summary>${ul}</details>` : ul) + moreInfo(`These amount elements are present but have no value. bol's invoice process reads every amount as a number, so an empty one is a likely cause of "Couldn't parse XML content".${lineTaxable ? ' In the invoices seen so far, the line TaxableAmount is empty on lines with a second <span class="seg">TAX</span> segment (the VAT of a line charge such as deposit) where the supplier message has no taxable amount (<span class="seg">MOA+125</span>) after the first <span class="seg">TAX</span>. Lines with a second <span class="seg">TAX</span> that do have <span class="seg">MOA+125</span> get that amount, and lines with one <span class="seg">TAX</span> get the line amount.' : ""} Worth raising with Transus: leave the element out, or fill it.${lineTaxable ? ' With <span class="seg">MOA+125</span> in the supplier message on such a line, it was filled.' : ""} (An empty header TaxInclusiveAmount is in almost every bol output and isn't listed.)`);
 }
 
 function invoiceChargeTotalIssue(inv) {
@@ -11976,7 +12009,7 @@ function compareInvoice(sup, bol) {
   if (depositSummary(sup)) checkDeposit(sup, "Supplier", add, bol); else checkDeposit(bol, "Bol", add);
   perSideOnce(add, sup, bol, checkDepositAsLine, invJump);
   {
-   const t = emptyAmountText(bol, "");
+   const t = emptyAmountText(bol, "", "bol");
    if (t) add("warn", t, "diff");
   }
  }
@@ -13541,7 +13574,7 @@ function invoiceOverviewHtml(inv, opts = {}) {
   checkDeposit(inv, "", note);
   checkDepositAsLine(inv, "", note, jumpCall);
   {
-   const t = emptyAmountText(inv, "");
+   const t = emptyAmountText(inv, "", opts.side);
    if (t) note("warn", t);
   }
   checkDeliveryPartyIsBuyer(inv, "", note);
@@ -14967,6 +15000,51 @@ function jumpToFactsSource(side, text) {
 function jumpToQuickSource(text) {
  if (text === undefined || text === null || text === "" || text === "—") return;
  requestAnimationFrame((() => genericFindAndFlash("quickOutput", text)));
+}
+
+function jumpToEmptyAmount(side, name, pos, doc) {
+ const det = side ? document.getElementById("invRawDetails") : null;
+ if (det && !det.open) det.open = true;
+ if (side) invRawSetHint("");
+ const id = side === "sup" ? "invRawSup" : side === "bol" ? "invRawBol" : "quickOutput";
+ requestAnimationFrame((() => {
+  const row = emptyAmountRow(document.getElementById(id), name, pos, doc);
+  if (!row) {
+   hideMatchNav(id);
+   if (side) invRawSetHint(`No exact source line found for the empty ${name}.`);
+   return;
+  }
+  matchNavState[id] = {
+   rows: [ row ],
+   idx: 0
+  };
+  showMatch(id);
+ }));
+}
+
+function emptyAmountRow(container, name, pos, doc) {
+ const rows = container ? [ ...container.children ] : [];
+ const starts = [];
+ let text = "";
+ rows.forEach((r => {
+  starts.push(text.length);
+  text += (r.lastElementChild || r).textContent + "\n";
+ }));
+ const from = doc ? ([ ...text.matchAll(/<\?xml\s/g) ][doc] || {
+  index: 0
+ }).index : 0;
+ const attrs = "(?:\\s(?:[^<>\"']|\"[^\"]*\"|'[^']*')*?)?";
+ const tag = "(?:[\\w.-]+:)?" + name;
+ const re = new RegExp(`\x3c!--[\\s\\S]*?--\x3e|<!\\[CDATA\\[[\\s\\S]*?\\]\\]>|(<${tag}${attrs}(?:/>|>(?:\\s|\x3c!--[\\s\\S]*?--\x3e)*</${tag}\\s*>))`, "g");
+ re.lastIndex = from;
+ let m, n = 0;
+ while ((m = re.exec(text)) !== null) {
+  if (!m[1] || n++ < pos) continue;
+  let i = starts.length - 1;
+  while (i > 0 && starts[i] > m.index) i--;
+  return rows[i];
+ }
+ return null;
 }
 
 function renderInvoiceCompare(res, notes) {
