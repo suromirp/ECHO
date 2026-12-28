@@ -835,6 +835,40 @@
   .legend-grid>div.here{order:-1;}
   .delim-pick{display:inline-flex;align-items:center;gap:8px;margin:0 0 0 auto;}
   .delim-pick select{padding:6px 8px;font-size:12px;}
+  
+  .anon-only{display:none;}
+  .anon-on .anon-only{display:inline-flex;}
+  #anonCompareBar{display:none;}
+  .anon-on #results:not(.hidden)~#anonCompareBar,.anon-on #invoiceResults:not(.hidden)~#anonCompareBar{display:block;}
+  #anonCompareOut{display:none;}
+  .anon-on #results:not(.hidden)~#anonCompareOut:not(.hidden),.anon-on #invoiceResults:not(.hidden)~#anonCompareOut:not(.hidden){display:block;}
+  .an-panel h2{margin:0;}
+  .an-panel h3{margin:0 0 8px;font-size:13px;}
+  .an-lead{margin:10px 0 14px;font-size:14px;line-height:1.55;}
+  .an-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:14px 28px;margin-bottom:14px;}
+  .an-list{list-style:none;margin:0 0 12px;padding:0;font-size:13px;line-height:1.5;}
+  .an-list li{display:flex;gap:9px;margin-bottom:7px;}
+  .an-list li>span:last-child{min-width:0;overflow-wrap:anywhere;}
+  .an-list .fi{flex:none;width:12px;text-align:center;font-weight:700;}
+  .an-list code{font-family:var(--mono);font-size:12px;}
+  .an-ok{color:var(--ok);}
+  .an-look{color:var(--warn);}
+  .an-key{display:flex;flex-wrap:wrap;gap:6px 18px;margin-bottom:10px;font-size:12px;color:var(--text-dim);}
+  .an-panel mark{border-radius:3px;padding:0 3px;}
+  .an-new{color:var(--green-light);background:rgba(71,174,135,.2);}
+  .an-clr{color:var(--orange-reg);background:rgba(255,167,88,.18);}
+  .an-sides{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr));gap:14px;}
+  .an-side{min-width:0;}
+  .an-side-h{margin-bottom:6px;font-size:12px;font-weight:700;color:var(--orange-bold);}
+  .an-side-h.bol{color:var(--true-blue-bold);}
+  .an-ln{white-space:pre-wrap;word-break:break-all;min-width:0;}
+  .an-map{margin-top:12px;}
+  .an-warn{margin:8px 0;font-size:12.5px;color:var(--warn);}
+  .an-scroll{overflow:auto;max-height:50vh;}
+  .an-out{margin-top:14px;padding-top:12px;border-top:1px solid var(--border);}
+  .an-read{display:flex;gap:10px;align-items:center;min-height:32px;margin:0;font-size:13px;line-height:1.45;text-transform:none;letter-spacing:0;color:var(--text);cursor:pointer;}
+  .an-read input{flex:none;width:20px;height:20px;margin:0;accent-color:var(--ok);}
+  @media(max-width:600px){.an-panel .gutter{width:32px;padding-right:7px;margin-right:7px;}.an-panel .edi-row{font-size:11.5px;}}
   #importPanel.collapsed>.status:not(.error){display:none;}
   
   .hidden{display:none;}
@@ -958,8 +992,10 @@
       </div>
       <div class="actions">
         <button class="btn" id="quickCopyBtn">Copy</button>
+        <button class="btn anon-only" id="anonQuickBtn" type="button" title="Makes a copy with invented names and numbers. Nothing leaves your computer.">Anonymize</button>
       </div>
     </div>
+    <div class="panel an-panel hidden" id="anonQuickOut"></div>
   </section>
 
   
@@ -1094,6 +1130,8 @@
 
     
     <div id="invoiceResults" class="hidden"></div>
+    <div class="panel" id="anonCompareBar"><div class="actions" style="margin-top:0"><button class="btn" id="anonCompareBtn" type="button">Anonymize both</button><span class="dim" style="font-size:12.5px">Makes a copy with invented names and numbers. Nothing leaves your computer.</span></div></div>
+    <div class="panel an-panel hidden" id="anonCompareOut"></div>
   </section>
 
   
@@ -1148,6 +1186,10 @@
     <div class="pkg-help-text">Paste the query you run for an invoice, with <code>{invoice}</code> where the invoice number goes. With several invoices in one message you get one query per invoice; <code>{invoices}</code> instead gives them as one list, for <code>IN ({invoices})</code>. The query is kept in this browser only, and ECHO never runs it: the button on an invoice copies it, you paste it in BigQuery.</div>
     <textarea id="bqQuery" class="bq-query" spellcheck="false" aria-label="BigQuery query for invoices" placeholder="SELECT … WHERE invoice_number = '{invoice}'"></textarea>
     <div class="dim" id="bqState"></div>
+  </details>
+  <details class="zq-pair set-row" id="anonSet"><summary><span class="set-title">Anonymize a message</span><span class="pkg-state" id="anonPill">Off</span><span class="set-desc">Adds a button that makes a copy of a message with invented names and numbers, for when you need an example to share.</span></summary>
+    <label class="switch"><input type="checkbox" id="anonToggle"><span class="track"></span><span>Show the Anonymize button</span></label>
+    <div class="pkg-help-text" style="margin-top:10px">The button is under the original message in Quick check, and under the result in Compare for both sides at once. It never sends anything. Dates, quantities and the build-up of the message stay, so whoever knows the order can still recognise it: read every copy before you share it, and check that sharing it is allowed.</div>
   </details>
   <details class="zq-pair set-row set-exp hidden" id="expSet"><summary><span class="set-title">Experimental</span><span class="pkg-state">Off unless you switch it on</span><span class="set-desc">For colleagues who know what these do. They can change something in Transus, so leave them off if you are not sure.</span></summary>
     <div id="pkgExpSlot"></div>
@@ -4806,6 +4848,8 @@ function quickFormat() {
   quickSetStatus("Drop a message first, or paste its text.", true);
   return;
  }
+ anonQuickRaw = raw;
+ anonReset("quick");
  document.getElementById("quickOrigPanel").classList.remove("hidden");
  document.getElementById("quickImport").classList.add("has-result");
  document.querySelector("#quickDrop .t").textContent = "Drop another message here";
@@ -4988,6 +5032,8 @@ document.getElementById("quickClearBtn").addEventListener("click", (() => {
  quickPlain = "";
  quickSetStatus(pickQuickIntro());
  document.getElementById("quickOrigPanel").classList.add("hidden");
+ anonQuickRaw = "";
+ anonReset("quick");
  document.getElementById("quickImport").classList.remove("has-result");
  document.querySelector("#quickDrop .t").textContent = "Drop a message here";
 }));
@@ -15962,6 +16008,1245 @@ function bqCopy(btn) {
  }));
 })();
 
+const ANON_CLEARED = "CLEARED";
+
+const ANON_WORDS = /^(UN[A-Z]{0,2}|UNECE|EN|RT|OD|EAN\d{3}|EANCOM|GS1|[A-Z]\d{2}[A-Z]|\d{2}[A-Z]|ORDRSP|ORDERS|ORDCHG|DESADV|INVOIC|ORSHDR|ORSPOS|ORSSUM|TRANSUSXML|INVOICE|CREDIT|CREDITNOTE|CREDIT NOTE|FACTUUR|DESPATCHDOCUMENTREFERENCE( NUMMER)?|TRUE|FALSE|YES|NO|YYYYMMDD|OBJECT|MUTUALLY DEFINED|GLN|GTIN|SSCC|UBL|UN\/ECE \d{4}|ISO ?\d{4}|\d\.\d)$/i;
+
+const ANON_PATTERN = {
+ c: v => /^[A-Za-z0-9]{1,3}$/.test(v),
+ w: v => /^[A-Za-z0-9]{1,3}$/.test(v) || ANON_WORDS.test(v),
+ h: v => ANON_PATTERN.c(v) || ANON_PATTERN.n(v),
+ n: v => /^[+-]?[\d.,]{1,15}[+-]?$/.test(v) && /\d/.test(v) && v.replace(/\D/g, "").length <= 9,
+ s: v => /^0*\d{1,3}$/.test(v) && v.length <= 6,
+ V: v => /^\d{5,6}$/.test(v) && /^00[3-9]0\d{1,2}$/.test(v),
+ u: v => /^[A-Z]{3}$/.test(v),
+ K: v => /^[A-Za-z]{2}$/.test(v),
+ 1: v => /^.$/.test(v),
+ d: v => /^\d{1,3}$/.test(v) || /^([01]\d|2[0-4])[0-5]\d$/.test(v) || /^\d\d(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])$/.test(v) || /^(19|20)\d{2}(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])(\d{2}|\d{4}|\d{6}|(19|20)\d{6})?$/.test(v) || /^\d{4}-\d\d-\d\d([T ]\d\d:\d\d(:\d\d(\.\d+)?)?)?(Z|[+-]\d\d:?\d\d)?$/.test(v) || /^\d{1,2}[./-]\d{1,2}[./-]\d{2,4}$/.test(v) || /^\d\d:\d\d(:\d\d)?(Z|[+-]\d\d:?\d\d)?$/.test(v)
+};
+
+const ANON_ATTR = /^(currencyid|unitcode|unitcodelist\w*|timezonecode|languageid|scheme\w*|list\w*|format|partytype|type|qualifier|version|lang|encoding|description)$/;
+
+const anonIsTest = v => looksLikeTestValue(v) && /^(\d+|x+|(test|dummy|unknown|onbekend|sample|example)\d*)$/i.test(v);
+
+const ANON_BAD_CHAR = /[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/g;
+
+const ANON_NAMES = {
+ N: "Company",
+ S: "Street",
+ C: "City",
+ p: "Person",
+ I: "Item"
+};
+
+const anonShifted = cells => cells.some((([k0, v], i) => {
+ const k = k0.length > 1 ? k0.replace("?", "") : k0;
+ const t = String(v).trim().replace(ANON_BAD_CHAR, "");
+ if (!t) return false;
+ return k === "-" || k !== "s" && ANON_PATTERN[k] && !ANON_PATTERN[k](t) || i > 0 && /^[A-Z]{3}$/.test(t) && k !== "u" && !!(ANON_SEG[t] || t === "RFF");
+}));
+
+const anonTrust = (k, v, shifted) => shifted && /^[nhsdaV]$/.test(k) && v.replace(/\D/g, "").length > 3 ? "-" : k;
+
+function anonCheckDigit(body) {
+ let t = 0;
+ for (let i = 0; i < body.length; i++) t += Number(body[body.length - 1 - i]) * (i % 2 === 0 ? 3 : 1);
+ return (10 - t % 10) % 10;
+}
+
+function anonNew(opts) {
+ const map = new Map, used = new Set, refs = [], codes = [], count = {};
+ const words = v => v.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+ const avoid = new Set(words(opts.avoid || "").flatMap((w => [ w, w.replace(/^0+/, "") ])));
+ const taken = v => v.length > 3 && words(v).every((w => avoid.has(w)));
+ const st = {
+  factor: opts.factor || 0,
+  amounts: 0,
+  log: []
+ };
+ const free = v => !used.has(v) && !taken(v);
+ const next = k => count[k] = (count[k] || 0) + 1;
+ function digits(core, full) {
+  const n = full >= 12 ? Math.max(core.length, 6) : core.length, check = full >= 8;
+  const off = (Number(core.slice(-1)) - anonCheckDigit(core.slice(0, -1)) + 10) % 10;
+  const lead = n < 12 ? "" : n === 14 || n === 18 ? "1952" : "952";
+  const room = n - lead.length - (check ? 1 : 0), base = lead ? 0n : 10n ** BigInt(room - 1);
+  for (;;) {
+   const seq = String(base + BigInt(next("d" + n + check)));
+   if (seq.length > room) return "A".repeat(Math.max(1, n - seq.length)) + seq;
+   let v = lead + seq.padStart(room, "0");
+   if (check) v += (anonCheckDigit(v) + off) % 10;
+   if (v !== core && free(v)) return v;
+  }
+ }
+ function shaped(v) {
+  const at = [];
+  const base = [ ...v ].map(((ch, i) => {
+   if (/\d/.test(ch)) {
+    at.push(i);
+    return "0";
+   }
+   if (/[a-z]/.test(ch)) {
+    at.push(i);
+    return "a";
+   }
+   if (/[A-Z]/.test(ch) || /[^\x00-\x7f]/.test(ch)) {
+    at.push(i);
+    return "A";
+   }
+   return /[ \-_./]/.test(ch) ? ch : "-";
+  }));
+  const first = at.find((i => base[i] === "0"));
+  if (first !== undefined && at.filter((i => base[i] === "0")).length > 1) base[first] = "1";
+  if (!at.length) return ANON_CLEARED;
+  for (let tries = 0; tries < 1e5; tries++) {
+   let k = next("s" + base.join(""));
+   const out = base.slice();
+   for (let j = at.length - 1; j >= 0 && k > 0; j--) {
+    const i = at[j], size = /\d/.test(out[i]) ? 10 : 26;
+    const from = /\d/.test(out[i]) ? Number(out[i]) : 0, sum = from + k;
+    out[i] = size === 10 ? String(sum % 10) : String.fromCharCode((out[i] === "a" ? 97 : 65) + sum % 26);
+    k = Math.floor(sum / size);
+   }
+   const s = out.join("");
+   if (k === 0 && s !== v && free(s)) return s;
+   if (k > 0) break;
+  }
+  return "X" + next("x");
+ }
+ function related(v) {
+  if (v.length < 4) return null;
+  for (const [o, n] of refs) {
+   if (o.length < 4 || o.length !== n.length) continue;
+   if (o !== v && o.toUpperCase() === v.toUpperCase()) return [ ...v ].map(((ch, i) => ch === ch.toLowerCase() ? n[i].toLowerCase() : n[i].toUpperCase())).join("");
+   let i = v.indexOf(o);
+   if (i >= 0 && v.length > o.length) {
+    const part = x => x ? shaped(x) : "";
+    return part(v.slice(0, i)) + n + part(v.slice(i + o.length));
+   }
+   i = o.indexOf(v);
+   if (i >= 0 && o.length > v.length) return n.slice(i, i + v.length);
+  }
+  return null;
+ }
+ const offOf = v => (Number(v.slice(-1)) - anonCheckDigit(v.slice(0, -1)) + 10) % 10;
+ function oneOff(v) {
+  const bad = offOf(v);
+  for (const [o, n, oBad] of codes) {
+   if (o.length !== v.length || !bad === !oBad || [ ...v ].filter(((ch, i) => ch !== o[i])).length !== 1) continue;
+   const at = Math.max(4, [ ...v ].findIndex(((ch, i) => ch !== o[i])));
+   for (let d = 0; d < 10; d++) {
+    const t = n.slice(0, at) + d + n.slice(at + 1);
+    if (t !== n && offOf(t) === bad && t !== v && free(t)) return t;
+   }
+  }
+  return null;
+ }
+ function number(v, isRef) {
+  const digitsOnly = /^\d+$/.test(v);
+  const zeros = digitsOnly ? v.match(/^0*/)[0] : "", core = digitsOnly ? v.slice(zeros.length) : v;
+  if (digitsOnly && (!core || core.length <= 2 && v.length < 8)) return v;
+  if (anonIsTest(v) || anonIsTest(core)) return v;
+  const key = "#" + core;
+  if (!map.has(key)) {
+   let out = isRef ? related(v) : null;
+   if (out !== null && (used.has(out) || out === v)) out = null;
+   if (out !== null && digitsOnly) {
+    if (!out.startsWith(zeros)) out = null; else out = out.slice(zeros.length);
+   }
+   if (out === null && digitsOnly && v.length >= 8) {
+    const t = oneOff(v);
+    if (t) out = t.replace(/^0+/, "");
+   }
+   if (out === null) out = digitsOnly ? digits(core, v.length) : shaped(core);
+   map.set(key, out);
+   used.add(zeros + out);
+   used.add(out);
+  }
+  const res = digitsOnly ? map.get(key).padStart(v.length, "0") : map.get(key);
+  if (digitsOnly && v.length >= 8 && !codes.some((c => c[0] === v))) codes.push([ v, res, offOf(v) ]);
+  if (isRef && !refs.some((r => r[0] === v))) refs.push([ v, res ]);
+  return res;
+ }
+ function named(kind, v) {
+  if (anonIsTest(v)) return v;
+  const key = kind + v.toLowerCase().replace(/\s+/g, " ");
+  if (!map.has(key)) {
+   let s;
+   do {
+    s = ANON_NAMES[kind] + " " + next(kind);
+   } while (taken(s));
+   map.set(key, s);
+  }
+  return map.get(key);
+ }
+ function amount(v) {
+  if (!/^[+-]?[\d.,]{1,18}[+-]?$/.test(v) || !/\d/.test(v)) return null;
+  if (!/[.,]/.test(v) && v.replace(/\D/g, "").length > 9) return null;
+  if (/[1-9]/.test(v)) st.amounts++;
+  if (!st.factor) return v;
+  const src = v.replace(/\D/g, "");
+  let out = String(BigInt(src) * BigInt(st.factor)).padStart(src.length, "0").split("");
+  const chars = [ ...v ];
+  let res = "";
+  for (let i = chars.length - 1; i >= 0; i--) res = (/\d/.test(chars[i]) ? out.pop() : chars[i]) + res;
+  const sign = /^[+-]/.test(res) ? res[0] : "";
+  return sign + out.join("") + res.slice(sign.length);
+ }
+ st.value = (kind, raw, where) => {
+  const lead = raw.match(/^\s*/)[0], v0 = raw.trim();
+  if (!v0) return {
+   text: raw,
+   how: "keep"
+  };
+  const tail = raw.slice(lead.length + v0.length);
+  const bad = (v0.match(ANON_BAD_CHAR) || []).join("");
+  const v = bad ? v0.replace(ANON_BAD_CHAR, "") : v0;
+  let out = null, how = "new";
+  if (ANON_PATTERN[kind]) {
+   if (ANON_PATTERN[kind](v)) {
+    out = v;
+    how = "keep";
+   } else if (kind === "s") {
+    out = number(v, true);
+   }
+  } else if (kind === "g") out = number(v, false); else if (kind === "r") out = number(v, true); else if (kind === "v") out = /^[A-Z]{2}[A-Z0-9.]{6,}$/.test(v) ? v.slice(0, 2) + number(v.slice(2), false) : number(v, false); else if (kind === "I" && (DEPOSIT_DESC.test(v) || LEVY_DESC.test(v))) out = (v.match(DEPOSIT_DESC) || v.match(LEVY_DESC))[0]; else if (ANON_NAMES[kind]) out = named(kind, v); else if (kind === "P") out = v.replace(/\d/g, "0").replace(/\p{L}/gu, "A").replace(/[^0A \-]/g, "-"); else if (kind === "M") {
+   const key = "M" + v.toLowerCase();
+   if (!map.has(key)) map.set(key, v.includes("@") ? `mail${next("mail")}@example.com` : "000" + String(next("tel")).padStart(7, "0"));
+   out = map.get(key);
+  } else if (kind === "a") {
+   out = amount(v);
+   how = out !== null && (st.factor && /[1-9]/.test(v)) ? "price" : "keep";
+  } else if (kind === "q") {
+   const m = v.match(DEPOSIT_DESC) || v.match(LEVY_DESC);
+   if (m) out = m[0]; else if (ANON_PATTERN.c(v)) out = v; else {
+    out = ANON_CLEARED;
+    how = "clear";
+   }
+  } else if (kind === "t") {
+   out = ANON_CLEARED;
+   how = "clear";
+  }
+  if (out === null) {
+   out = ANON_CLEARED;
+   how = "unknown";
+  }
+  if (out === v && how !== "unknown") how = "keep";
+  const text = lead + out + bad + tail;
+  if (how !== "keep") st.log.push({
+   where: where,
+   orig: v,
+   copy: out,
+   how: how
+  });
+  return {
+   text: text,
+   how: how
+  };
+ };
+ return st;
+}
+
+function anonPieces() {
+ const list = [];
+ return {
+  list: list,
+  put(text, how) {
+   const last = list[list.length - 1];
+   if (!how || how === "keep") {
+    if (last && !last.how && !last.br) last.text += text; else list.push({
+     text: text
+    });
+   } else list.push({
+    text: text,
+    how: how
+   });
+  },
+  br(indent) {
+   list.push({
+    text: "",
+    br: true,
+    indent: indent || 0
+   });
+  }
+ };
+}
+
+const ANON_SEG = {
+ UNB: "w:n g:c:r g:c:r d:d r r:c w c n r n",
+ UNG: "w g:c g:c d:d r c w:w:w r",
+ UNE: "n r",
+ UNZ: "n r",
+ UNH: "s w:w:w:w:w:w r c:c",
+ UNT: "n s",
+ UNS: "c",
+ BGM: "c:c:c:t r:c:c c c",
+ DTM: "c:d:c",
+ FTX: "c c c:c:c t* c",
+ NAD: "c g:c:c N* N:N:N:N:N:c S* C -:c:c:- P K",
+ CTA: "c r:p",
+ COM: "M:c~",
+ LOC: "c g:c:c:N g:c:c:N g:c:c:N c",
+ LIN: "s c g:c:c:c c:s n n",
+ PIA: "c g:c:c:c~",
+ IMD: "c c c:c:c:I:I:c c",
+ QTY: "c:n:c",
+ QVR: "n:c:c c",
+ ALI: "c c~",
+ GIS: "c:c:c:c~",
+ MEA: "c c:c:c:t c:n:n:n:c c",
+ PRI: "c:a:c:c:n:c c",
+ CUX: "c:u:c:n c:u:c:n n c",
+ MOA: "c:a:u:c:c~",
+ TAX: "c c:c:c:t r:c:c a h:c:c:n:n:c:c c v c",
+ ALC: "c r:c c s c:c:c:q:q c",
+ PCD: "c:n:c:c:c",
+ PAT: "c c:c:c:t:t c:c:c:n",
+ PAC: "n c:c:c c:c:c:t c:g:c:g:c c",
+ PCI: "c t* c c:c:c",
+ GIN: "c g*~",
+ GIR: "c g:c~",
+ CPS: "s s c",
+ CNT: "c:n:c n",
+ TOD: "c c c:c:c:t:t",
+ TDT: "c r c:t c:t g:c:c:N c c:c:c:t r:c:c:N:K",
+ EQD: "c r:c:c c:c:c:t c c c",
+ HAN: "c:c:c:t",
+ RNG: "c c:n:n",
+ AJT: "c s",
+ DLM: "c c",
+ SCC: "c c c:c:n",
+ FII: "c r:N:N:u r:c:c:r:c:c:N:t K"
+};
+
+const ANON_RFF = new Set("ON VN CO CR DQ AAS AAK AAJ BM IV OI ACW CT PL POR PP PK SRN SS UC AAU AAN ACE ADE ALO API BN BT CD CU DL DM IT LI VA FC XA GN GC AHP AMT IA ABO ALQ BC DDR DDV".split(" "));
+
+function anonRffKinds(qual, value) {
+ if (qual === "ADE" && /^BACKORDER-?[YN]$/i.test(value || "")) return "c 1ok r c";
+ if (!ANON_RFF.has(qual)) return "c - - -";
+ return qual === "VA" ? "c v r c" : "c r r c";
+}
+
+const anonKindAt = (list, i) => {
+ if (i < list.length) return list[i];
+ const last = list[list.length - 1] || "";
+ return /[*~]$/.test(last) ? last : "-";
+};
+
+function anonEdifact(raw, st) {
+ const d = detectDelims(raw), out = anonPieces();
+ let pos = 0;
+ const una = raw.match(/^[\s\uFEFF]*UNA[^A-Za-z0-9]{6}/);
+ if (una) {
+  out.put(una[0]);
+  pos = una[0].length;
+  if (!/^\s/.test(raw.slice(pos))) out.br();
+ }
+ const special = [ d.comp, d.elem, d.rel, d.term ].filter(Boolean);
+ const quote = v => [ ...v ].map((ch => d.rel && special.includes(ch) ? d.rel + ch : ch)).join("");
+ while (pos < raw.length) {
+  const gap = raw.slice(pos).match(/^[\s\uFEFF]+/);
+  if (gap) {
+   out.put(gap[0]);
+   pos += gap[0].length;
+   if (pos >= raw.length) break;
+  }
+  const els = [ [ "" ] ];
+  let end = false;
+  for (;pos < raw.length; pos++) {
+   const ch = raw[pos], comps = els[els.length - 1];
+   if (ch === "\r" || ch === "\n") continue;
+   if (d.rel && ch === d.rel && pos + 1 < raw.length) {
+    pos++;
+    comps[comps.length - 1] += raw[pos];
+    continue;
+   }
+   if (ch === d.term) {
+    end = true;
+    pos++;
+    break;
+   }
+   if (ch === d.elem) els.push([ "" ]); else if (ch === d.comp) comps.push(""); else comps[comps.length - 1] += ch;
+  }
+  const tag = els[0][0].trim(), known = ANON_SEG[tag] || (tag === "RFF" ? "RFF" : null);
+  const qual = (els[1] && els[1][0] || "").trim();
+  const where = known && /^[A-Z0-9]{1,3}$/.test(qual) && ![ "LIN", "CPS", "UNH", "UNT", "UNZ", "PAC", "UNB" ].includes(tag) ? tag + "+" + qual : /^[A-Z]{3}$/.test(tag) ? tag : "?";
+  const lay = known && tag !== "RFF" ? known.split(" ") : null;
+  const kindsAt = ei => tag === "RFF" ? ei === 1 ? anonRffKinds(qual, els[1][1]).split(" ") : [ "-" ] : lay ? anonKindAt(lay, ei - 1).replace(/~$/, "").split(":") : [ "-" ];
+  const shifted = anonShifted(els.slice(1).flatMap(((comps, i) => {
+   const kinds = kindsAt(i + 1);
+   return comps.map(((c, ci) => [ anonKindAt(kinds, ci).replace(/[*~]$/, ""), c ]));
+  }))) || /^UN[TZE]$/.test(tag) && els.length < 3 || tag === "RFF" && !!els[1] && !(els[1][1] || "").trim() && els[1].length > 2;
+  els.forEach(((comps, ei) => {
+   if (ei === 0) {
+    if (/^[A-Z]{3}$/.test(tag)) {
+     out.put(tag);
+     if (comps.length > 1) comps.slice(1).forEach((c => {
+      const r = st.value("c", c, where);
+      out.put(d.comp);
+      out.put(quote(r.text), r.how);
+     }));
+    } else {
+     const r = st.value("-", comps.join(" "), "?");
+     out.put(quote(r.text), r.how);
+    }
+    return;
+   }
+   out.put(d.elem);
+   const kinds = kindsAt(ei);
+   comps.forEach(((c, ci) => {
+    if (ci) out.put(d.comp);
+    const k = anonKindAt(kinds, ci);
+    if (k === "1ok") {
+     out.put(quote(c));
+     return;
+    }
+    const r = st.value(anonTrust(k[0], c, shifted), c, where);
+    out.put(quote(r.text), r.how);
+   }));
+  }));
+  if (end) {
+   out.put(d.term);
+   if (pos < raw.length && !/^\s*[\r\n]/.test(raw.slice(pos, pos + 20))) out.br();
+  }
+ }
+ return out.list;
+}
+
+const ANON_X12 = {
+ ISA: "c r c r c g c g d d 1 V r c c 1",
+ GS: "c g g d d r c V",
+ ST: "c r",
+ SE: "n r",
+ GE: "n r",
+ IEA: "n r",
+ BAK: "c c r d r r r r d c",
+ N1: "c N c g",
+ N2: "N N",
+ N3: "S S",
+ N4: "C c P K c r",
+ PER: "c p c M c M c M",
+ REF: "c r t",
+ CUR: "c u n c u",
+ DTM: "c d d c",
+ PO1: "s n c a c id",
+ PID: "c c c c I",
+ ACK: "c n c c d",
+ CTT: "n n n c",
+ N9: "c r t d d",
+ FOB: "c c t",
+ AMT: "c a c"
+};
+
+function anonX12(raw, st) {
+ const out = anonPieces(), junk = raw.match(/^[\s\uFEFF]*/)[0];
+ const d = x12Delims(raw.slice(junk.length));
+ out.put(junk);
+ const segs = raw.slice(junk.length).split(d.term);
+ segs.forEach(((seg, si) => {
+  const lead = seg.match(/^\s*/)[0], els = seg.slice(lead.length).split(d.elem), tag = els[0];
+  out.put(lead);
+  if (si === segs.length - 1 && !seg.trim()) return;
+  const lay = (ANON_X12[tag] || "").split(" ").filter(Boolean), pair = lay.indexOf("id");
+  const kindAt = i => {
+   if (tag === "ISA" && i === 16) return "1";
+   return pair >= 0 && i - 1 >= pair ? (i - 1 - pair) % 2 === 0 ? "c" : "g" : lay[i - 1] || "-";
+  };
+  const shifted = anonShifted(els.slice(1).map(((v, i) => [ kindAt(i + 1), v ]))) || /^(SE|GE|IEA)$/.test(tag) && els.length < 3;
+  els.forEach(((v, i) => {
+   if (i === 0) {
+    if (/^[A-Z][A-Z0-9]{1,2}$/.test(v)) out.put(v); else {
+     const r = st.value("-", v, "?");
+     out.put(r.text, r.how);
+    }
+    return;
+   }
+   out.put(d.elem);
+   if (tag === "ISA" && i === 16) {
+    out.put(v);
+    return;
+   }
+   const r = st.value(anonTrust(kindAt(i), v, shifted), v, tag + (/^[A-Z0-9]{2,3}$/.test(els[1] || "") && !/^(ISA|GS|ST|SE|PO1)$/.test(tag) ? "*" + els[1] : ""));
+   out.put(tag === "ISA" ? r.text.slice(0, v.length).padEnd(v.length) : r.text, r.how);
+  }));
+  if (si < segs.length - 1) {
+   out.put(d.term);
+   if (!/^\s*[\r\n]/.test(segs[si + 1]) && segs[si + 1].trim()) out.br();
+  }
+ }));
+ return out.list;
+}
+
+const ANON_CSV = {
+ ENV: {
+  1: "g",
+  2: "g",
+  3: "r",
+  4: "c"
+ },
+ CNT: {
+  1: "n",
+  2: "n",
+  3: "n"
+ },
+ "DESADV HDR": {
+  1: "c",
+  2: "r",
+  3: "d",
+  5: "d",
+  6: "d",
+  7: "d",
+  8: "r",
+  9: "d",
+  10: "d",
+  11: "d",
+  12: "d",
+  13: "r",
+  14: "d",
+  18: "c",
+  19: "g",
+  20: "c",
+  21: "g",
+  22: "c",
+  23: "g",
+  24: "N",
+  25: "S",
+  26: "C",
+  27: "P",
+  28: "K"
+ },
+ "DESADV PAC": {
+  1: "c",
+  2: "n",
+  3: "c",
+  5: "g"
+ },
+ "DESADV LIN": {
+  1: "s",
+  2: "c",
+  3: "g",
+  4: "n",
+  5: "r",
+  11: "r"
+ },
+ "ORDRSP HDR": {
+  1: "c",
+  2: "r",
+  3: "c",
+  4: "d",
+  5: "d",
+  6: "d",
+  7: "d",
+  8: "d",
+  9: "r",
+  12: "c",
+  13: "g",
+  14: "c",
+  15: "g",
+  16: "c",
+  17: "g",
+  30: "u"
+ },
+ "ORDRSP LIN": {
+  1: "s",
+  2: "c",
+  3: "c",
+  4: "g",
+  5: "?n",
+  6: "a",
+  8: "?n",
+  11: "g",
+  12: "d",
+  16: "I",
+  19: "?n",
+  21: "?n",
+  22: "n",
+  23: "?n",
+  24: "d"
+ },
+ "INVOIC HDR": {
+  1: "c",
+  2: "r",
+  3: "d",
+  4: "d",
+  5: "r",
+  6: "r",
+  8: "c",
+  9: "g",
+  10: "c",
+  11: "g",
+  12: "v",
+  13: "c",
+  14: "g",
+  15: "c",
+  16: "g",
+  25: "n",
+  26: "u",
+  36: "v"
+ },
+ "INVOIC LIN": {
+  1: "s",
+  2: "c",
+  3: "g",
+  4: "g",
+  5: "n",
+  7: "a",
+  8: "a",
+  9: "n",
+  10: "I",
+  11: "g",
+  12: "c",
+  15: "a",
+  16: "a",
+  17: "N",
+  20: "n",
+  21: "c",
+  27: "r"
+ },
+ TOT: {
+  1: "a",
+  2: "a",
+  3: "a",
+  4: "n",
+  5: "a",
+  6: "a"
+ },
+ ORSHDR: {
+  1: "r",
+  2: "r",
+  4: "d",
+  8: "r",
+  12: "d",
+  13: "g",
+  15: "g",
+  17: "g",
+  23: "u",
+  25: "d",
+  26: "d"
+ },
+ ORSPOS: {
+  1: "s",
+  2: "c",
+  3: "g",
+  4: "a",
+  5: "?n",
+  6: "?n",
+  8: "n",
+  9: "?n",
+  10: "?n",
+  17: "d",
+  18: "d",
+  22: "g",
+  26: "I",
+  27: "?n"
+ },
+ ORSSUM: {
+  1: "n",
+  2: "n"
+ }
+};
+
+function anonRecords(raw, st, type) {
+ const tab = isTabRecords(raw), out = anonPieces();
+ raw.split(/(\r?\n)/).forEach(((ln, li) => {
+  if (li % 2) {
+   out.put(ln);
+   return;
+  }
+  if (!ln.trim()) {
+   out.put(ln);
+   return;
+  }
+  const cells = tab ? ln.split("\t") : ln.match(/\s*"(?:[^"]|"")*"[^,]*|[^,]+|(?<=,|^)(?=,|$)/g) || [];
+  const bare = c => {
+   const m = c.match(/^\s*"([\s\S]*)"\s*$/);
+   return m ? m[1].replace(/""/g, '"') : c;
+  };
+  const tag = bare(cells[0]).replace(/^\uFEFF/, "").trim(), cols = ANON_CSV[tag] || ANON_CSV[type + " " + tag];
+  const kindOf = (i, v) => {
+   const k = cols && cols[i] || "-";
+   return /^[na]$/.test(k) && /^\D*\d{6,}\D*$/.test(v) ? "?" : k;
+  };
+  const shifted = !!cols && anonShifted(cells.slice(1).map(((c, i) => [ cols[i + 1] || "?", bare(c) ])));
+  cells.forEach(((c, i) => {
+   if (i) out.put(tab ? "\t" : ",");
+   const q = !tab && /^\s*"[\s\S]*"\s*$/.test(c), v = bare(c);
+   const r = i === 0 && cols ? {
+    text: c.replace(/"/g, ""),
+    how: "keep"
+   } : st.value(anonTrust(kindOf(i, v), v, shifted), v, (cols ? tag : "?") + " field " + (i + 1));
+   if (q) out.put('"');
+   out.put(r.text.replace(/"/g, q ? '""' : ""), r.how);
+   if (q) out.put('"');
+  }));
+ }));
+ return out.list;
+}
+
+const ANON_XML = {};
+
+(t => Object.keys(t).forEach((k => t[k].trim().split(/\s+/).forEach((n => {
+ ANON_XML[n] = k;
+})))))({
+ g: `gln suppliergln buyergln deliverypartygln invoiceegln sendergln recipientgln globallocationnumber salesorganization yy1glnag yy1glnwe\n     sellerean tradingpartnerean billtoean shiptoean partyid buyerpartyid supplierpartyid address gtin ean globaltradeitemnumber\n     articlecodesupplier articlecodebuyer supplierproductid buyerproductid sku customersku itemcode erppartid articlenumber supplieritemcode\n     sscc standarditemidentification`,
+ r: `id invoicenumber invoicenumbersupplier documentnumber number orderresponsenumber despatchadvicenumber deliverynotenumber packingslipnumber\n     ordernumberbuyer ordernumbersupplier ordernumber purchaseordernumber underlyingpurchaseorder despatchunitreference deliverydocument\n     deliverynumber yourref invoicenr dispatchnote packinglistnr customerref erpordernr messagereference messageid messagenumber\n     interchangereference salesorderid suppliertid alternativeid shippingpoint senderbusinesssystemid`,
+ v: "vatnumber taxnumber companyid suppliervatnumber buyervatnumber customervatnr",
+ s: "linenumber lineno originalpos deliverydocumentitem itemid underlyingpurchaseorderitem lineid",
+ n: `deliveredquantity despatchedquantity backorderquantity cancelledquantity rejectedquantity orderedquantity invoicedquantity quantity qty\n     actualdeliveryquantity handlingunitquantity despatchunitquantity qtyordered qtydelivered articlequantityperpriceunit basequantity priceunit\n     vatpercentage taxpercentage taxpercent percent durationmeasure settlementdiscountpercent multiplierfactornumeric paymentcondition\n     grossweightmeasure headergrossweight netweightmeasure documentversion linecountnumeric`,
+ a: `articlenetprice purchaseprice netprice grossprice listprice price priceamount linetotal lineamount lineextensionamount netlineamount netamount\n     vatbaseamount vatamount taxamount taxableamount taxexclusiveamount taxinclusiveamount payableamount allowancetotalamount chargetotalamount\n     prepaidamount amount chargeamount invoiceamount invoiceamountdc invoicevatamountfc invoicenetlineamount amountdc amountfc totalnetamount\n     totalvatamount totalamount amountpayable totallineamount subtotalamount granttotalamount payableroundingamount articlegrossprice`,
+ d: `documentdate despatchadvicedate orderresponsedate orderdate invoicedate issuedate date duedate arrivaldate deliverydate despatchdate\n     actualdeliverydate expecteddeliverydate creationdatetime goodsissuedatetime actualgoodsmovementdatetime deliverydatetime taxpointdate`,
+ u: "currency currencycode documentcurrencycode articlepricecurrencycode taxcurrencycode",
+ c: `headerstatus status action invoicetypecode messagetype documenttype invoicetype messagefunction idtype chargecode allowancechargereasoncode\n     linetype istestmessage chargeindicator ublversionid isocode`,
+ w: "messagestandard messageformat ublversionid documenttype invoicetype istestmessage chargeindicator customizationid messageversion",
+ 1: "decimalseparator",
+ N: "name partyname companyname addressname company customername invoicetoname delivertoname registrationname suppliername buyername",
+ S: "street streetname address1 addressline additionalstreetname housenumber buildingnumber",
+ C: "city cityname",
+ P: "postcode postalcode postalzone zipcode zip",
+ K: "country countrycode identificationcode",
+ p: "contactname contact contactperson",
+ M: "electronicmail email telephone phone telefax fax",
+ I: "articledescription description itemdescription deliverydocumentitemtext",
+ q: "allowancechargereason",
+ t: "note text remark remarks comment freetext instructionnote"
+});
+
+const ANON_XML_IN = {
+ id: {
+  taxcategory: "c",
+  taxscheme: "c",
+  allowancecharge: "c",
+  invoiceline: "s",
+  creditnoteline: "s",
+  handlingunit: "g",
+  lowerlevelhandlingunit: "g",
+  partyidentification: "g",
+  sellersitemidentification: "g",
+  buyersitemidentification: "g",
+  standarditemidentification: "g",
+  supplier: "g",
+  buyer: "g",
+  deliveryparty: "g",
+  invoicee: "g",
+  endpointid: "g"
+ },
+ name: {
+  item: "I",
+  taxscheme: "w",
+  taxcategory: "t",
+  article: "I",
+  invoiceline: "I",
+  line: "I",
+  contact: "p"
+ },
+ description: {
+  paymentterms: "t"
+ },
+ address: {
+  to: "g",
+  from: "g"
+ }
+};
+
+const ANON_DE = {};
+
+(t => Object.keys(t).forEach((k => t[k].split(" ").forEach((n => {
+ ANON_DE[n] = k;
+})))))({
+ 1: "U001 U002 U003 U004 U005 U006",
+ w: "0001 0026 0051 0052 0054 0057 0065",
+ n: "0002 0036 0060 0031 0035 0074 1056 1060 5278 5402 6060 6066 6314 6348 5284 5482 7224 2152",
+ g: "0004 0010 3039 7140 7402",
+ r: "0008 0014 0020 0022 0032 0048 0068 1004 1154 1230 3413",
+ d: "0017 0019 2380",
+ s: "0062 1082 1156 1227 7164 7166",
+ c: "0007 0029 0070 0073 0081 1001 1131 1153 1225 1229 2005 2379 2475 2009 2151 3035 3045 3055 3139 3155 3453 4343 4347 4441 4447 4451 4453 4465 4471 4279 4277 5025 5125 5153 5189 5213 5245 5249 5279 5283 5305 5375 5387 5463 6063 6069 6311 6313 6321 6343 6347 6411 7009 7065 7073 7075 7077 7081 7083 7143 7161 7233 7383 7405",
+ a: "5004 5118 5286",
+ N: "3036 3124",
+ S: "3042",
+ C: "3164",
+ P: "3251",
+ K: "3207",
+ p: "3412",
+ M: "3148",
+ u: "6345",
+ v: "3446",
+ I: "7008",
+ q: "7160",
+ t: "4440 4276 5152 7064 1000 7102"
+});
+
+const ANON_URI = /^(urn:oasis:names:|urn:un:unece:|urn:cen\.eu:|https?:\/\/(www\.w3\.org|docs\.oasis-open\.org)\/|http:\/\/sap\.com\/xi\/EDI$|http:\/\/www\.nltaxonomie\.nl\/ubl\/)[\w.:\/#-]*$/;
+
+const anonDecode = s => s.replace(/&(?:#x([0-9a-f]+)|#(\d+)|(amp|lt|gt|quot|apos));/gi, ((m, h, n, e) => {
+ if (e) return {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'"
+ }[e.toLowerCase()];
+ try {
+  return String.fromCodePoint(h ? parseInt(h, 16) : parseInt(n, 10));
+ } catch (x) {
+  return " ";
+ }
+}));
+
+function anonXml(raw, st) {
+ const out = anonPieces(), stack = [], norm = n => n.replace(/^.*:/, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+ const uris = new Map, enc = s => esc(s).replace(/"/g, "&quot;");
+ let rff = "", prevTag = false, depth = 0;
+ const kindOf = () => {
+  const top = stack[stack.length - 1];
+  if (!top) return [ "-", "?" ];
+  const plain = top.name.replace(/^.*:/, ""), de = /^e\d+_(\w+)$/.exec(plain);
+  if (de) {
+   const seg = [ ...stack ].reverse().find((s => /^[A-Z]{3}$/.test(s.name)));
+   const where = (seg ? seg.name + " " : "") + plain;
+   if (de[1] === "1154" && seg && seg.name === "RFF") return [ ANON_RFF.has(rff) ? rff === "VA" ? "v" : "r" : "-", "RFF+" + (/^[A-Z]{2,3}$/.test(rff) ? rff : "?") ];
+   return [ ANON_DE[de[1]] || "-", where ];
+  }
+  const n = norm(top.name), up = stack[stack.length - 2], inside = ANON_XML_IN[n] && up && ANON_XML_IN[n][norm(up.name)];
+  return [ inside || ANON_XML[n] || "-", plain ];
+ };
+ const text = (v, cdata) => {
+  if (!v.trim()) {
+   out.put(v);
+   return;
+  }
+  const [k, where] = kindOf(), plain = cdata ? v : anonDecode(v);
+  if (/^e\d+_1153$/.test((stack[stack.length - 1] || {}).name || "")) rff = plain.trim();
+  const r = st.value(k, plain, where);
+  out.put(r.how === "keep" ? v : cdata ? r.text.replace(/]]>/g, "") : esc(r.text), r.how);
+ };
+ const attr = (name, v) => {
+  const p = anonDecode(v).trim(), n = norm(name);
+  if (!p) return {
+   text: v,
+   how: "keep"
+  };
+  if (/^xmlns(:|$)/.test(name) || n === "schemalocation") {
+   if (p.split(/\s+/).every((u => ANON_URI.test(u) || /^[\w-]+\.xsd$/.test(u) && /^ubl/i.test(u)))) return {
+    text: v,
+    how: "keep"
+   };
+   if (!uris.has(p)) uris.set(p, "urn:cleared:" + (uris.size + 1));
+   st.log.push({
+    where: name.replace(/:.*/, ""),
+    orig: p,
+    copy: uris.get(p),
+    how: "unknown"
+   });
+   return {
+    text: uris.get(p),
+    how: "unknown"
+   };
+  }
+  const ok = ANON_ATTR.test(n) && ANON_PATTERN.w(p) || /date/.test(n) && ANON_PATTERN.d(p);
+  if (ok) return {
+   text: v,
+   how: "keep"
+  };
+  const r = st.value("-", p, "@" + name);
+  return {
+   text: enc(r.text),
+   how: r.how
+  };
+ };
+ const re = /<!--[\s\S]*?-->|<!\[CDATA\[([\s\S]*?)\]\]>|<\?[\s\S]*?\?>|<!DOCTYPE[^>[]*(?:\[[\s\S]*?\])?[^>]*>|<\/([^\s>]+)\s*>|<([^\s\/>!?]+)((?:\s+[^\s=>\/]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>/g;
+ let m, last = 0;
+ const breakBefore = ind => {
+  if (prevTag) out.br(ind);
+ };
+ while (m = re.exec(raw)) {
+  const between = raw.slice(last, m.index);
+  last = re.lastIndex;
+  if (between) {
+   text(between, false);
+   prevTag = prevTag && !between.trim() && !/\n/.test(between);
+  }
+  const t = m[0];
+  if (t.startsWith("\x3c!--")) {
+   breakBefore(depth);
+   const r = st.value("t", t.slice(4, -3).replace(/\s+/g, " "), "comment");
+   out.put("\x3c!--");
+   out.put(r.text.replace(/--/g, "-"), r.how);
+   out.put("--\x3e");
+   prevTag = true;
+  } else if (m[1] !== undefined) {
+   out.put("<![CDATA[");
+   text(m[1], true);
+   out.put("]]>");
+   prevTag = false;
+  } else if (t.startsWith("<?")) {
+   breakBefore(depth);
+   const decl = t.match(/^<\?xml\s+version\s*=\s*["']1\.[01]["'](\s+encoding\s*=\s*["'][\w-]+["'])?(\s+standalone\s*=\s*["'](yes|no)["'])?\s*\?>$/i);
+   if (decl) out.put(t.replace(/(encoding\s*=\s*["'])[\w-]+/i, ((x, a) => /utf-?8$/i.test(x) ? x : a + "UTF-8"))); else st.log.push({
+    where: "<?…?>",
+    orig: t.slice(2, -2).trim(),
+    copy: "",
+    how: "unknown"
+   });
+   prevTag = true;
+  } else if (/^<!DOCTYPE/i.test(t)) {
+   st.log.push({
+    where: "DOCTYPE",
+    orig: t.slice(9, -1).trim(),
+    copy: "",
+    how: "unknown"
+   });
+   prevTag = true;
+  } else if (m[2] !== undefined) {
+   depth = Math.max(0, depth - 1);
+   breakBefore(depth);
+   out.put("</" + m[2] + ">");
+   stack.pop();
+   prevTag = true;
+  } else {
+   breakBefore(depth);
+   out.put("<" + m[3]);
+   (m[4].match(/\s+[^\s=]+\s*=\s*(?:"[^"]*"|'[^']*')/g) || []).forEach((a => {
+    const p = a.match(/^(\s+)([^\s=]+)(\s*=\s*)(["'])([\s\S]*)["']$/), r = attr(p[2], p[5]);
+    out.put(p[1] + p[2] + p[3] + p[4]);
+    out.put(p[4] === "'" ? r.text.replace(/'/g, "&#39;") : r.text, r.how);
+    out.put(p[4]);
+   }));
+   out.put(m[5] ? "/>" : ">");
+   if (!m[5]) {
+    stack.push({
+     name: m[3]
+    });
+    depth++;
+   }
+   prevTag = true;
+  }
+ }
+ if (last < raw.length) text(raw.slice(last), false);
+ return out.list;
+}
+
+function anonFormat(raw) {
+ const head = String(raw || "").replace(/^[\s\uFEFF]+/, "");
+ if (isXmlText(raw)) return "xml";
+ if (isTabRecords(head) || /^"ENV"/.test(head)) return "records";
+ if (isX12(head)) return "x12";
+ return /(^|')\s*UNH\+|^UN[AB]/.test(head) || detectMsgType(raw) ? "edifact" : null;
+}
+
+function anonRefusal(raw) {
+ const type = detectMsgType(raw);
+ if (![ "ORDRSP", "DESADV", "INVOIC", "ORDERS" ].includes(type) || !anonFormat(raw)) return "ECHO doesn’t recognise this message, so it can’t tell which parts are sensitive.";
+ try {
+  const list = type === "INVOIC" ? parseInvoices(raw) : parseFactsList(raw);
+  if (list.xmlError || list.some((x => x && x.xmlError))) return "This file can’t be read as XML, so ECHO can’t tell which parts are sensitive.";
+  if (!list.length || anonFormat(raw) !== "edifact" && list.every((x => !(x.lines || []).length))) return "ECHO can’t read any lines from this message, so it can’t tell which parts are sensitive.";
+ } catch (e) {
+  return "ECHO can’t read this message, so it can’t tell which parts are sensitive.";
+ }
+ return null;
+}
+
+function anonOne(raw, st) {
+ const f = anonFormat(raw);
+ return f === "xml" ? anonXml(raw, st) : f === "records" ? anonRecords(raw, st, detectMsgType(raw)) : f === "x12" ? anonX12(raw, st) : anonEdifact(raw, st);
+}
+
+function anonFindings(sup, bol, log) {
+ try {
+  const inv = detectMsgType(sup) === "INVOIC" || detectMsgType(bol) === "INVOIC";
+  const read = inv ? parseInvoices : parseFactsList;
+  const S = read(sup), B = sup === bol ? S : read(bol);
+  const pairs = sup === bol ? S.map((x => ({
+   sup: x,
+   bol: x
+  }))) : (inv ? matchInvoicePair(S, B) : matchFactsPair(S, B)).pairs.filter((p => p.sup && p.bol));
+  if (!pairs.length) return null;
+  const words = [ ...new Set(log.filter((l => l.how !== "price")).flatMap((l => [ l.orig, l.copy ])).filter((v => v && v.length > 1 && !/^[\d.,+-]+$/.test(v)))) ].sort(((a, b) => b.length - a.length)).slice(0, 4e3);
+  const re = words.length ? new RegExp("(?<![\\p{L}\\p{N}])(?:" + words.map((w => w.replace(/\s+/g, " ").replace(/[.*+?^${}()|[\]\\\/]/g, "\\$&"))).join("|") + ")(?![\\p{L}\\p{N}])", "giu") : null;
+  const mask = h => {
+   let t = stripHtml(h, true);
+   if (re) t = t.replace(re, "…");
+   return t.replace(/\S*\d\S*/g, "…").replace(/…[\s,;:·()→×-]*(?=…)/g, "").replace(/\s+/g, " ").trim();
+  };
+  return pairs.flatMap((p => (inv ? compareInvoice(p.sup, p.bol) : compare(p.bol, p.sup)).findings.filter((f => f.level !== "ok")).map((f => f.level + "|" + f.cat + "|" + mask(f.text))))).sort();
+ } catch (e) {
+  return null;
+ }
+}
+
+function anonLeftovers(pieces, log) {
+ const kept = pieces.flat().map((p => p.how ? "\0" : p.text)).join("").replace(/<\/?[^\s>\/]+/g, "<").toLowerCase();
+ const tokens = new Set(kept.split(/[^\p{L}\p{N}]+/u)), seen = new Set, left = [];
+ let short = 0;
+ log.forEach((l => {
+  if (l.how === "price") return;
+  const v = l.orig.toLowerCase();
+  if (seen.has(v)) return;
+  seen.add(v);
+  if (v.length < 4) {
+   if (tokens.has(v)) short++;
+  } else if (kept.includes(v)) left.push(l.orig);
+ }));
+ return {
+  left: left,
+  short: short
+ };
+}
+
+function anonymize(texts, opts) {
+ for (const t of texts) {
+  const no = anonRefusal(t);
+  if (no) return {
+   refused: no
+  };
+ }
+ const avoid = texts.join("\n");
+ const run = factor => {
+  const st = anonNew({
+   factor: factor,
+   avoid: avoid
+  }), pieces = texts.map(((t, i) => {
+   const at = st.log.length, p = anonOne(t, st);
+   st.log.slice(at).forEach((l => {
+    l.side = i;
+   }));
+   return p;
+  }));
+  const copies = pieces.map((p => p.map((x => x.text)).join("")));
+  const before = anonFindings(texts[0], texts[texts.length - 1], st.log), after = anonFindings(copies[0], copies[copies.length - 1], st.log);
+  const lost = [], extra = [];
+  if (before && after) {
+   const rest = after.slice();
+   before.forEach((b => {
+    const i = rest.indexOf(b);
+    if (i >= 0) rest.splice(i, 1); else lost.push(b);
+   }));
+   extra.push(...rest);
+  }
+  return {
+   pieces: pieces,
+   copies: copies,
+   log: st.log,
+   factor: factor,
+   amounts: st.amounts,
+   compared: !!(before && after),
+   same: !!(before && after) && !lost.length && !extra.length,
+   lost: lost,
+   extra: extra
+  };
+ };
+ let best = null;
+ if (opts.prices) {
+  const tries = [ 2, 3, 4, 5, 6, 7, 8, 9 ].map((n => [ Math.random(), n ])).sort(((a, b) => a[0] - b[0])).map((x => x[1]));
+  for (const n of tries.slice(0, avoid.length > 4e5 ? 1 : 8)) {
+   const r = run(n);
+   if (!best || r.same) best = r;
+   if (r.same || !r.log.some((l => l.how === "price"))) break;
+  }
+ } else best = run(0);
+ return Object.assign(best, anonLeftovers(best.pieces, best.log));
+}
+
+const ANON_KEY = "echo.anonymize";
+
+const anonState = {
+ quick: null,
+ compare: null
+};
+
+let anonQuickRaw = "";
+
+function anonIsOn() {
+ try {
+  return localStorage.getItem(ANON_KEY) === "1";
+ } catch (e) {
+  return document.documentElement.classList.contains("anon-on");
+ }
+}
+
+function anonSwitch(on) {
+ try {
+  if (on) localStorage.setItem(ANON_KEY, "1"); else localStorage.removeItem(ANON_KEY);
+ } catch (e) {}
+ document.documentElement.classList.toggle("anon-on", on);
+ const p = document.getElementById("anonPill");
+ p.textContent = on ? "On" : "Off";
+ p.classList.toggle("on", on);
+ if (!on) {
+  anonReset("quick");
+  anonReset("compare");
+ }
+}
+
+const anonBox = mode => document.getElementById(mode === "compare" ? "anonCompareOut" : "anonQuickOut");
+
+function anonReset(mode) {
+ anonState[mode] = null;
+ const b = anonBox(mode);
+ b.innerHTML = "";
+ b.classList.add("hidden");
+}
+
+function anonRun(mode, prices) {
+ const texts = mode === "compare" ? [ cstate.sup, cstate.bol ].filter(Boolean).map((s => s.text)) : [ anonQuickRaw ];
+ if (!texts.length || texts.some((t => !String(t || "").trim()))) return;
+ let res;
+ try {
+  res = anonymize(texts, {
+   prices: prices
+  });
+ } catch (e) {
+  res = {
+   refused: "Something went wrong while making the copy (" + e.message + "), so there is no copy."
+  };
+ }
+ anonState[mode] = {
+  res: res,
+  prices: prices,
+  names: texts.length > 1 ? [ "Supplier", "bol" ] : [ "" ]
+ };
+ anonRender(mode);
+}
+
+function anonLines(pieces) {
+ const lines = [ [] ];
+ pieces.forEach((p => {
+  if (p.br) {
+   lines.push(p.indent ? [ {
+    text: "  ".repeat(Math.min(p.indent, 20))
+   } ] : []);
+   return;
+  }
+  p.text.split(/\r?\n/).forEach(((t, i) => {
+   if (i) lines.push([]);
+   if (t || p.how) lines[lines.length - 1].push({
+    text: t,
+    how: p.how
+   });
+  }));
+ }));
+ return lines.filter((l => l.some((p => p.text.trim()))));
+}
+
+function anonSideHtml(pieces, title, cls) {
+ const css = {
+  new: "an-new",
+  price: "an-new",
+  clear: "an-clr",
+  unknown: "an-clr"
+ };
+ const rows = anonLines(pieces).map(((l, i) => `<div class="edi-row"><span class="gutter">${i + 1}</span><span class="an-ln">${l.map((p => p.how ? `<mark class="${css[p.how]}">${esc(p.text)}</mark>` : esc(p.text))).join("")}</span></div>`)).join("");
+ return `<div class="an-side">${title ? `<div class="an-side-h ${cls}">${title}</div>` : ""}<div class="output-scroll" tabindex="0" role="region" aria-label="Anonymized ${title || "message"}">${rows}</div></div>`;
+}
+
+function anonList(items, max) {
+ const uniq = [ ...new Set(items) ];
+ const s = uniq.slice(0, max).map((v => `<code>${esc(v)}</code>`)).join(", ");
+ return uniq.length > max ? `${s} and ${uniq.length - max} more` : s;
+}
+
+function anonRender(mode) {
+ const box = anonBox(mode), st = anonState[mode];
+ box.classList.remove("hidden");
+ const head = `<div class="toggle-bar"><h2>Anonymized copy</h2><button type="button" class="btn ghost" data-an="close">Close</button></div>`;
+ if (st.res.refused) {
+  box.innerHTML = head + `<p class="an-lead"><strong>No copy made.</strong> ${esc(st.res.refused)}</p>`;
+  return;
+ }
+ const r = st.res, pair = st.names.length > 1, by = h => r.log.filter((l => l.how === h));
+ const unknown = by("unknown"), clear = by("clear"), n = r.log.length - by("price").length;
+ const li = (ok, h) => `<li><span class="fi ${ok ? "an-ok" : "an-look"}">${ok ? "✓" : "!"}</span><span>${h}</span></li>`;
+ const look = [];
+ if (unknown.length) look.push(li(false, `<strong>${unknown.length} value${unknown.length === 1 ? "" : "s"} in fields ECHO doesn’t know</strong> ${unknown.length === 1 ? "was" : "were"} cleared: ${anonList(unknown.map((l => l.where)), 8)}.`));
+ if (clear.length) look.push(li(false, `<strong>Free text</strong> was cleared as a whole: ${anonList(clear.map((l => l.where)), 8)}.`));
+ if (r.left.length) look.push(li(false, `<strong>${r.left.length} replaced value${r.left.length === 1 ? "" : "s"} can still be read somewhere in the copy</strong>, maybe by chance: ${anonList(r.left, 5)}.`));
+ if (r.compared && !r.same) {
+  const names = l => l.map((x => x.split("|").slice(2).join("|").split(/[.:]/)[0].slice(0, 90)));
+  look.push(li(false, `<strong>ECHO doesn’t find exactly the same things in the copy.</strong>${r.lost.length ? ` Only in the original: ${anonList(names(r.lost), 3)}.` : ""}${r.extra.length ? ` Only in the copy: ${anonList(names(r.extra), 3)}.` : ""}${st.prices ? " Leaving the prices as they are can solve this, when the difference is about rounding." : ""}`));
+ }
+ look.push(li(false, `<strong>Kept as they are:</strong> dates, quantities, percentages (discounts too), payment terms, codes, country, field names and the build-up of the message. Someone who knows this order could still recognise it by those.`));
+ if (st.prices && r.amounts) look.push(li(false, `<strong>Changed prices are only a light disguise.</strong> All amounts were multiplied by one and the same small number, so sums still add up, and that number can be worked out from the copy itself. If the prices must stay secret, don’t share the copy.`));
+ if (!st.prices && r.amounts) look.push(li(false, `<strong>Real prices are still in the copy.</strong>`));
+ const ok = [];
+ if (pair) ok.push(li(true, "A value that is on both sides got the same replacement on both."));
+ if (!r.left.length) ok.push(li(true, `None of the replaced values can still be read in the copy${r.short ? `, apart from ${r.short} too short to tell (3 characters or less)` : ""}.`));
+ if (r.compared && r.same) ok.push(li(true, "ECHO finds the same things in the copy as in the original."));
+ box.innerHTML = head + `<p class="an-lead"><strong>${n} value${n === 1 ? "" : "s"} replaced or cleared in ${pair ? "both messages" : "this message"}.</strong> <span class="dim">ECHO can’t promise that it caught everything, so read the copy before you share it.</span></p>\n    <div class="an-cols"><div><h3>Look at these yourself</h3><ul class="an-list">${look.join("")}</ul></div>\n      <div><h3>Checked by ECHO</h3><ul class="an-list">${ok.join("") || li(false, "Nothing could be confirmed, see the other list.")}</ul>\n        ${r.amounts ? `<label class="switch"><input type="checkbox" data-an="prices"${st.prices ? " checked" : ""}><span class="track"></span><span>Change prices and amounts too</span></label>` : ""}</div></div>\n    <div class="an-key"><span><mark class="an-new">replaced</mark> invented value</span><span><mark class="an-clr">${ANON_CLEARED}</mark> text or unknown field</span></div>\n    <div class="an-sides">${r.pieces.map(((p, i) => anonSideHtml(p, st.names[i] && (i ? "BOL / TRANSUS" : "SUPPLIER"), i ? "bol" : "sup"))).join("")}</div>\n    <details class="an-map"><summary>Show what was replaced</summary><div class="an-map-body"></div></details>\n    <div class="an-out"><label class="an-read"><input type="checkbox" data-an="read"> <span>I read the copy, and nothing in it points to a real company, person or order</span></label>\n      <div class="actions"><button type="button" class="btn primary" data-an="copy" disabled>${pair ? "Copy both" : "Copy anonymized"}</button><button type="button" class="btn" data-an="save" disabled>${pair ? "Download both" : "Download"}</button></div></div>`;
+ const det = box.querySelector(".an-map");
+ det.addEventListener("toggle", (() => {
+  const body = det.querySelector(".an-map-body");
+  if (!det.open || body.innerHTML) return;
+  const seen = new Set, rows = [];
+  r.log.forEach((l => {
+   const k = l.orig + "\0" + l.copy;
+   if (!seen.has(k)) {
+    seen.add(k);
+    rows.push(l);
+   }
+  }));
+  const show = rows.slice(0, 500);
+  body.innerHTML = `<p class="an-warn">This list holds the original values. It stays on your screen and is never copied or downloaded.</p><div class="an-scroll"><table class="inv"><thead><tr><th>Where</th><th>In the original</th><th>In the copy</th></tr></thead><tbody>${show.map((l => `<tr><td>${esc(l.where)}</td><td>${esc(l.orig)}</td><td>${esc(l.copy) || '<span class="dim">left out</span>'}</td></tr>`)).join("")}</tbody></table></div>${rows.length > show.length ? `<p class="dim">The first ${show.length} of ${rows.length}.</p>` : ""}`;
+ }));
+}
+
+function anonFileName(text) {
+ const t = (detectMsgType(text) || "message").toLowerCase(), f = anonFormat(text);
+ return `anonymized-${t}.${f === "xml" ? "xml" : f === "x12" ? "x12" : f === "records" ? isTabRecords(text) ? "txt" : "csv" : "edi"}`;
+}
+
+async function anonSave(st) {
+ const c = st.res.copies;
+ if (c.length === 1) {
+  saveBlob(new Blob([ c[0] ], {
+   type: "text/plain;charset=utf-8"
+  }), anonFileName(c[0]));
+  return;
+ }
+ if (typeof JSZip === "undefined") {
+  c.forEach(((t, i) => saveBlob(new Blob([ t ], {
+   type: "text/plain;charset=utf-8"
+  }), (i ? "bol-" : "supplier-") + anonFileName(t))));
+  return;
+ }
+ const zip = new JSZip;
+ c.forEach(((t, i) => zip.file((i ? "bol/" : "supplier/") + anonFileName(t), t)));
+ saveBlob(await zip.generateAsync({
+  type: "blob"
+ }), anonFileName(c[0]).replace(/\.\w+$/, ".zip"));
+}
+
+[ "quick", "compare" ].forEach((mode => {
+ const box = anonBox(mode);
+ document.getElementById(mode === "compare" ? "anonCompareBtn" : "anonQuickBtn").addEventListener("click", (() => {
+  anonRun(mode, true);
+  box.scrollIntoView({
+   block: "start",
+   behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"
+  });
+ }));
+ box.addEventListener("click", (e => {
+  const b = e.target.closest("button[data-an]"), st = anonState[mode];
+  if (!b || !st) return;
+  if (b.dataset.an === "close") anonReset(mode); else if (b.dataset.an === "copy") copyTextToClipboard(st.res.copies.length === 1 ? st.res.copies[0] : "SUPPLIER\n" + st.res.copies[0].trim() + "\n\nBOL / TRANSUS\n" + st.res.copies[1].trim() + "\n", b); else if (b.dataset.an === "save") anonSave(st);
+ }));
+ box.addEventListener("change", (e => {
+  if (e.target.dataset.an === "prices") {
+   anonRun(mode, e.target.checked);
+   box.querySelector('[data-an="prices"]')?.focus();
+  } else if (e.target.dataset.an === "read") box.querySelectorAll('[data-an="copy"],[data-an="save"]').forEach((b => {
+   b.disabled = !e.target.checked;
+  }));
+ }));
+}));
+
+(function() {
+ const t = document.getElementById("anonToggle");
+ t.checked = anonIsOn();
+ anonSwitch(t.checked);
+ t.addEventListener("change", (() => anonSwitch(t.checked)));
+})();
+
 function openLaunchedFiles(files) {
  files = (files || []).filter(Boolean);
  if (!files.length) return;
@@ -16331,6 +17616,7 @@ function showXmlReadErrors(errs) {
 }
 
 function runCompare() {
+ anonReset("compare");
  if (!cstate.bol || !cstate.sup) {
   cSetStatus("Load both messages first.", true);
   return;
