@@ -8040,6 +8040,34 @@ tbody tr {
   const st = x12Segments(raw).segs.find(e => e[0] === "ST");
   return st && st[1] === "855" ? "ORDRSP" : null;
  }
+ function noteGroupEnds(segs, messages) {
+  let sets = null;
+  let next = 0;
+  const close = groupEnd => {
+   if (sets && groupEnd && !sets.some(m => m.missingEnd)) sets.forEach(m => m.groupEnd = groupEnd);
+   sets = null;
+  };
+  segs.forEach(e => {
+   if (e[0] === "GS") {
+    close({
+     missing: true
+    });
+    sets = [];
+   } else if (e[0] === "ST") {
+    const m = messages[next++];
+    if (sets) sets.push(m);
+   } else if (e[0] === "GE" && sets) {
+    const stated = parseInt(e[1], 10);
+    close(stated && stated !== sets.length ? {
+     stated: stated,
+     found: sets.length
+    } : null);
+   }
+  });
+  close({
+   missing: true
+  });
+ }
  function parseFactsX12(raw) {
   const {segs: segs, d: d} = x12Segments(raw);
   const isa = segs.find(e => e[0] === "ISA") || [];
@@ -8134,7 +8162,8 @@ tbody tr {
      desc: null,
      x12Acks: []
     };
-    if (v(e[2])) line.qty["21"] = String(num(e[2]));
+    const ordered = num(e[2]);
+    if (ordered !== null) line.qty["21"] = String(ordered);
     f.lines.push(line);
    } else if (tag === "PID" && line) {
     if (!line.desc && v(e[5])) line.desc = v(e[5]);
@@ -8149,6 +8178,7 @@ tbody tr {
     f.missingEnd = null;
    }
   });
+  noteGroupEnds(segs, out);
   out.forEach(m => {
    m.lines.forEach(l => {
     const acks = l.x12Acks;
@@ -11139,7 +11169,12 @@ tbody tr {
    if (p !== null) uniqPush(inv.taxRates, p);
   });
   const tot = rows.find(r => r[0] === "TOT");
-  if (tot) {
+  if (!tot) inv.missingEnd = "TOT"; else {
+   if (tot.length < 8) {
+    inv.missingEnd = "TOT";
+    inv.endCutShort = true;
+    tot.pop();
+   }
    inv.totals.payable = num(v(tot, 1));
    inv.totals.lineTotal = num(v(tot, 2));
    inv.totals.tax = num(v(tot, 3));
@@ -11148,7 +11183,7 @@ tbody tr {
    if (al) inv.totals.allowances = al;
    const p = num(v(tot, 4));
    if (p !== null) uniqPush(inv.taxRates, p);
-  } else inv.missingEnd = "TOT";
+  }
   inv.docType = v(hdr, 1) === "CRE" || inv.totals.payable !== null && inv.totals.payable < 0 ? "credit" : "invoice";
   finalizeInvoiceRefs(inv);
   inv.raw = raw;
@@ -11265,12 +11300,21 @@ tbody tr {
   if (!names.length) return "";
   return `${where} also holds ${names.join(", ")} without an ${endLabel(missingEnd(open[0]))}: ${names.length === 1 ? "that message" : "those messages"} may not be complete.`;
  }
+ function checkGroupEnd(m, label, add) {
+  const g = m && m.groupEnd;
+  if (!g) return;
+  const what = g.missing ? 'the group around this message has no end segment <span class="seg">(GE)</span>' : `it says it holds ${g.stated} message${g.stated === 1 ? "" : "s"} <span class="seg">(GE)</span>, and ${g.found} ${g.found === 1 ? "is" : "are"} in it`;
+  add("warn", fkey("message-end") + `${label ? label + " — " : ""}<strong>This file may not be complete</strong>: ${what}.` + moreInfo(`An X12 file can hold several messages, one per order, in a group that runs from GS to GE. GE states how many there are. This message is complete, but another one may have been in the original file. Comparing it with the original file tells whether it was.`), "message");
+ }
  function checkMessageEnd(m, label, add) {
   const end = missingEnd(m);
-  if (!end) return;
+  if (!end) {
+   checkGroupEnd(m, label, add);
+   return;
+  }
   const [name, code] = endLabel(end).split(/ (?=\()/);
-  const why = end === "UNT" ? `An EDIFACT message runs from UNH to UNT. Here the last segment is ${esc(m.lastSeg || "UNH")} and there is no UNT after it. The file or the copied text may have been cut off, or the sender left UNT out.` : `The messages known in this format end with ${end}, and this one has none. The file or the copied text may have been cut off, or the sender left ${end} out.`;
-  add("warn", fkey("message-end") + `${label ? label + " — " : ""}<strong>This message may not be complete</strong>: it has no ${name} <span class="seg">${code}</span>.` + moreInfo(`${why} Lines, quantities or totals that came after this point are not in what ECHO shows. Comparing it with the original file tells which one it is.`), "message");
+  const why = end === "UNT" ? `An EDIFACT message runs from UNH to UNT. Here the last segment is ${esc(m.lastSeg || "UNH")} and there is no UNT after it. The file or the copied text may have been cut off, or the sender left UNT out.` : m.endCutShort ? `The ${end} record is shorter than in the messages known in this format. The file or the copied text may have been cut off there. The last value in it may be half of the real one, so ECHO leaves it out.` : `The messages known in this format end with ${end}, and this one has none. The file or the copied text may have been cut off, or the sender left ${end} out.`;
+  add("warn", fkey("message-end") + `${label ? label + " — " : ""}<strong>This message may not be complete</strong>: ${m.endCutShort ? `its ${name} <span class="seg">${code}</span> stops halfway` : `it has no ${name} <span class="seg">${code}</span>`}.` + moreInfo(`${why} Lines, quantities or totals that came after this point are not in what ECHO shows. Comparing it with the original file tells which one it is.`), "message");
  }
  function checkEnvelopeRefs(m, label, add) {
   const gaps = envelopeRefGaps(m);
