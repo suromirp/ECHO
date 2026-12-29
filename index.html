@@ -1805,10 +1805,15 @@ body.dragging * {
 .findings li[data-may] {
   flex-wrap: wrap;
 }
+.findings li[data-may] > span:not(.fi) {
+  flex: 1 1 0;
+  min-width: 0;
+}
 .findings li[data-may]::after,
 .note-inline[data-may]::after {
   content: "Can lead to: " attr(data-may);
   flex: 0 0 100%;
+  box-sizing: border-box;
   display: block;
   margin-top: 5px;
   padding-left: 25px;
@@ -1929,6 +1934,12 @@ body.dragging * {
   font-size: 12.5px;
   color: var(--text-dim);
   line-height: 1.5;
+}
+.cd-line {
+  margin-top: 8px;
+}
+.cd-copy {
+  margin-top: 10px;
 }
 .quick-summary {
   padding: 10px 14px;
@@ -4615,6 +4626,7 @@ tbody tr {
       </div>
       <div class="status" id="sxStatus"></div>
     </div>
+    <div id="sxMsg"></div>
     <div class="sx-cols" id="sxCols"></div>
   </section>
 
@@ -8939,10 +8951,16 @@ tbody tr {
   return /^\d+$/.test(s) ? s.replace(/^0+(?=\d)/, "") : s;
  }
  function gs1CheckDigitOk(code) {
+  return gs1CheckDigit(code).digit === Number(String(code).at(-1));
+ }
+ function gs1CheckDigit(code) {
   const d = String(code).split("").map(Number);
-  let s = 0;
-  for (let i = d.length - 2, w = 3; i >= 0; i--, w = w === 3 ? 1 : 3) s += d[i] * w;
-  return (10 - s % 10) % 10 === d[d.length - 1];
+  let sum2 = 0;
+  for (let i = d.length - 2, w = 3; i >= 0; i--, w = w === 3 ? 1 : 3) sum2 += d[i] * w;
+  return {
+   sum: sum2,
+   digit: (10 - sum2 % 10) % 10
+  };
  }
  var DEPOSIT_CODES = [ "RAD" ];
  var DEPOSIT_DESC = /statiegeld|deposit|pfand|leeggoed|emballage|consigne|returnable/i;
@@ -9042,8 +9060,8 @@ tbody tr {
  function esc(s) {
   return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
  }
- function moreInfo(html) {
-  return `<details class="f-more"><summary>More info</summary><div>${html}</div></details>`;
+ function moreInfo(html, label = "More info") {
+  return `<details class="f-more"><summary>${label}</summary><div>${html}</div></details>`;
  }
  function fkey(...keys) {
   return `<span class="fkey" data-fkey="${keys.join(" ")}"></span>`;
@@ -9052,6 +9070,7 @@ tbody tr {
   const d = document.createElement("div");
   d.innerHTML = s;
   d.querySelectorAll(noDetails ? "details.f-more" : "details.f-more>summary").forEach(n => n.remove());
+  d.querySelectorAll("button").forEach(n => n.remove());
   d.querySelectorAll("details:not(.f-more)>summary").forEach(n => n.remove());
   d.querySelectorAll("ul.wc-affected").forEach(ul => {
    ul.textContent = " " + [ ...ul.children ].map(li => li.textContent.trim()).join(", ") + " ";
@@ -9095,7 +9114,7 @@ tbody tr {
    return out;
   };
   const s = cap(sup, "Supplier", "sup"), b = cap(bol, "Bol", "bol");
-  const sig = arr => arr.map(a => a[0] + "|" + stripHtml(String(a[1])).replace(/^(Supplier|Bol)( —)?\s*/, "")).join("\n");
+  const sig = arr => arr.map(a => a[0] + "|" + ((a[4] || {}).sameAs || stripHtml(String(a[1])).replace(/^(Supplier|Bol)( —)?\s*/, ""))).join("\n");
   if (s.length && sig(s) === sig(b)) {
    run(sup, PASSED_ON_LABEL, add, jumpFor("both"));
    return "once";
@@ -10517,7 +10536,7 @@ tbody tr {
  }
  function checkNoLines(m, label, add) {
   if (m.lines.length || missingEnd(m)) return;
-  add("warn", fkey("no-lines") + `${label ? label + " — " : ""}<strong>No lines found in this message</strong>.` + moreInfo(`Some messages have no lines on purpose, such as an order response that answers the order as a whole. If you expected lines here, look in the original message: they may be missing there, or written in a way ECHO doesn't know.`), "message");
+  add("warn", fkey("no-lines") + `${label ? label + " — " : ""}<strong>No lines found in this message</strong>.` + moreInfo(`Some messages have no lines on purpose, such as an order response that answers the order as a whole. If you expected lines here, look in the original message: they may be missing there, or written in a way ECHO doesn't know. In that last case, ask whoever looks after ECHO in your team to add the format.`), "message");
  }
  function checkEnvelopeRefs(m, label, add) {
   const gaps = envelopeRefGaps(m);
@@ -10528,37 +10547,86 @@ tbody tr {
   if (!m || !m.unb || !m.unb.test) return;
   add("info", fkey("unb-test") + `${label ? label + " — " : ""}<strong>Marked as a test message</strong> <span class="seg">(UNB test indicator = 1)</span>` + moreInfo(`The interchange header has its test indicator set. Fine for a test; on a live message it is worth asking the sender to switch it off, since a receiving system may treat the file as a test.`), "info");
  }
+ var KINDS = {
+  EAN: {
+   key: "ean-check-digit",
+   ending: "hoort te eindigen op",
+   one: "deze EAN",
+   many: "deze EAN's",
+   ask: n => `en vraag welke ${n === 1 ? "EAN" : "EAN's"} op de verpakking ${n === 1 ? "staat" : "staan"}. Er kan ook een tikfout in een ander cijfer zitten.`,
+   copyAsk: n => `Kunnen jullie nakijken welke ${n === 1 ? "EAN" : "EAN's"} op de verpakking ${n === 1 ? "staat" : "staan"}, en het bericht aanpassen?`
+  },
+  SSCC: {
+   key: "sscc-check-digit",
+   ending: "moet eindigen op",
+   one: "deze SSCC",
+   many: "deze SSCC's",
+   ask: () => "en vraag of ze het controlecijfer goed willen zetten, op het label en in het bericht.",
+   copyAsk: () => "Kunnen jullie dit aanpassen, op het label en in het bericht?"
+  }
+ };
  function gs1CheckDigitIssues(gtins, ssccs) {
-  const bad = [];
-  const seen = new Set;
-  (gtins || []).forEach(g => {
-   if (!g || !/^\d+$/.test(g) || ![ 8, 12, 13, 14 ].includes(g.length) || /^0+$/.test(g) || seen.has(g)) return;
-   seen.add(g);
-   if (!gs1CheckDigitOk(g)) bad.push({
-    kind: "EAN",
-    code: g
-   });
-  });
-  (ssccs || []).forEach(s => {
-   if (!s || !/^\d{18}$/.test(s) || seen.has(s)) return;
-   seen.add(s);
-   if (!gs1CheckDigitOk(s)) bad.push({
-    kind: "SSCC",
-    code: s
-   });
-  });
-  return bad;
+  const pick2 = (kind, codes, isKind) => [ ...new Set(codes || []) ].filter(c => c && isKind.test(c) && !/^0+$/.test(c) && !gs1CheckDigitOk(c)).map(code => ({
+   kind: kind,
+   code: code
+  }));
+  return [ ...pick2("EAN", gtins, /^(\d{8}|\d{12,14})$/), ...pick2("SSCC", ssccs, /^\d{18}$/) ];
  }
- function gs1CheckDigitFinding(bad, jumpCall2) {
-  if (!bad.length) return null;
-  const n = bad.length;
-  const tags = bad.map(b => {
-   const jump = jumpCall2 ? ` onclick="${jumpCall2(b.code)}"` : "";
-   return `<li><span class="clickable-val"${jump}>${b.kind} ${esc(b.code)}</span></li>`;
-  }).join("");
-  const keys = [ ...new Set(bad.map(b => b.kind === "SSCC" ? "sscc-check-digit" : "ean-check-digit")) ];
-  return fkey(...keys) + `<strong>Check digit doesn't match</strong> on ${n} code${n === 1 ? "" : "s"}. <ul class="wc-affected" style="margin-top:7px;">${tags}</ul>` + moreInfo(`Under the GS1 standard the last digit of an EAN/GTIN and of an SSCC is a check digit calculated from the other digits. For ${n === 1 ? "this code" : "these codes"} it doesn't match, which usually means a typo or a digit dropped or swapped somewhere upstream. A scanner or receiving system can reject such a code or match it to nothing.`);
+ var countOf = (kind, n) => `${n} ${kind}${n === 1 ? "" : "'s"}`;
+ var endingText = ({kind: kind, code: code}) => `${code} → ${KINDS[kind].ending} ${gs1CheckDigit(code).digit}, niet op ${code.at(-1)}`;
+ var stepSkipped = codes => codes.length >= 3 && codes.every(c => gs1CheckDigit(c).sum % 10 === Number(c.at(-1)));
+ function copyText(kind, bad, skipped) {
+  const n = bad.length, k = KINDS[kind];
+  return [ `Hoi, bij ${n === 1 ? k.one : k.many} klopt het laatste cijfer niet. ${k.copyAsk(n)}`, "", ...bad.map(endingText), ...skipped ? [ "", "Bij al deze codes lijkt de laatste stap van de berekening te ontbreken: 10 min het laatste cijfer van de som." ] : [] ].join("\n");
  }
+ function calculationText({code: code}) {
+  const {sum: sum2, digit: digit} = gs1CheckDigit(code), n = code.length - 1, [first, second] = n % 2 ? [ 3, 1 ] : [ 1, 3 ];
+  return `Neem de eerste ${n} cijfers, doe ze om en om keer ${first} en keer ${second} en tel alles op. Het controlecijfer is wat je nog nodig hebt tot het volgende tiental. Bij ${code} is de som ${sum2}, dus ${digit}${digit ? "" : " (het is al een tiental)"}.`;
+ }
+ function originOf(label, isOrder) {
+  if (isOrder && label === "Supplier") return {
+   where: "Staat zo in de versie voor de leverancier.",
+   todo: "Kijk wat er in de order van bol staat. Staat daar een andere code, meld het dan bij Transus."
+  };
+  if (isOrder) return {
+   where: "Een order komt van bol.",
+   todo: "Vraag binnen bol na welke code bedoeld is."
+  };
+  if (label === "Bol") return {
+   where: "Staat zo in het bericht van bol.",
+   todo: "Kijk wat de leverancier heeft gestuurd. Staat daar een andere code, meld het dan bij Transus."
+  };
+  if (label === "Supplier") return {
+   where: "Staat zo in het bericht van de leverancier."
+  };
+  if (label) return {
+   where: "Komt zo van de leverancier, Transus heeft niets veranderd."
+  };
+  return {
+   where: ""
+  };
+ }
+ function findingHtml(kind, bad, {label: label, isOrder: isOrder, jumpCall: jumpCall2}) {
+  const n = bad.length, k = KINDS[kind], {where: where, todo: todo} = originOf(label, isOrder), skipped = stepSkipped(bad.map(b => b.code)), text2 = new Map(bad.map(b => [ endingText(b), b.code ]));
+  const line = html => `<div class="cd-line">${html}</div>`;
+  return fkey(k.key) + `<div lang="nl"><strong>Bij ${countOf(kind, n)} klopt het laatste cijfer niet.</strong> ${where}` + valueTagsHtml([ ...text2.keys() ], jumpCall2 && (t => jumpCall2(text2.get(t))), "codes") + line(`Het laatste cijfer van een ${kind} is een controlecijfer. Dat wordt berekend uit de ${kind === "SSCC" ? "17 " : ""}cijfers ervoor.` + (skipped ? " Bij al deze codes lijkt dezelfde stap in de berekening te ontbreken, dus de fout zit waarschijnlijk in het systeem dat ze maakt." : "")) + line(todo || `Stuur ${n === 1 ? "deze code" : "deze codes"} naar de leverancier ${k.ask(n)}`) + (todo ? "" : `<button type="button" class="btn cd-copy" onclick="copyTextToClipboard(${jsQuote(copyText(kind, bad, skipped))},this)">Kopieer voor leverancier</button>`) + moreInfo(esc(calculationText(bad[0])), "Hoe reken je dit na?") + "</div>";
+ }
+ var checkKind = (kind, codesOf) => (m, label, add, jumpCall2) => {
+  const bad = codesOf(m);
+  if (!bad.length) return;
+  const isOrder = m.msgType === "ORDERS";
+  const codes = bad.map(b => normalizeGtin(b.code)).sort();
+  add("warn", findingHtml(kind, bad, {
+   label: label,
+   isOrder: isOrder,
+   jumpCall: jumpCall2
+  }), "message", 1, {
+   side: label === "Bol" ? "bol" : "sup",
+   sameAs: `${kind}|${codes}`
+  });
+ };
+ var checkEanCheckDigit = checkKind("EAN", m => gs1CheckDigitIssues(m.lines.map(l => l.gtin), []));
+ var checkSsccCheckDigit = checkKind("SSCC", m => gs1CheckDigitIssues([], (m.pallets || []).map(p => p.sscc).concat(m.ssccs || [])));
  function eanLengthFinding(gtins, jumpCall2) {
   const bad = [ ...new Set((gtins || []).filter(g => g && /^\d+$/.test(g) && g.length >= 6 && ![ 8, 12, 13, 14 ].includes(g.length) && !/^0+$/.test(g))) ];
   if (!bad.length) return null;
@@ -10567,13 +10635,6 @@ tbody tr {
  }
  function factsEanLengthFinding(facts, jumpCall2) {
   return eanLengthFinding(facts.lines.map(l => l.gtin), jumpCall2);
- }
- function factsGs1Finding(facts, jumpCall2) {
-  return gs1CheckDigitFinding(gs1CheckDigitIssues(facts.lines.map(l => l.gtin), (facts.pallets || []).map(p => p.sscc).concat(facts.ssccs || [])), jumpCall2);
- }
- function checkGs1(facts, label, add, jumpCall2) {
-  const text2 = factsGs1Finding(facts, jumpCall2);
-  if (text2) add("warn", `${label} — ${text2}`, "message");
  }
  function checkEanLength(facts, label, add, jumpCall2) {
   const text2 = factsEanLengthFinding(facts, jumpCall2);
@@ -11393,10 +11454,7 @@ tbody tr {
   addVatChecks(ctx);
   perSide((f, label, a, j) => illegalTextCharFindings(f.illegalTextChars, j).forEach(t => a("warn", `${label} — ${t}`, "message")));
   addChargeTotals(ctx);
-  perSide((f, label, a, j) => {
-   const t = gs1CheckDigitFinding(gs1CheckDigitIssues(f.lines.map(l => l.gtin), []), j);
-   if (t) a("warn", `${label} — ${t}`, "message");
-  });
+  perSide(checkEanCheckDigit);
   perSide((f, label, a, j) => {
    const t = eanLengthFinding(f.lines.map(l => l.gtin), j);
    if (t) a("warn", `${label} — ${t}`, "message");
@@ -11670,10 +11728,11 @@ tbody tr {
  }
  function compareInvoice(sup, bol) {
   const findings = [];
-  const add = (level, text2, cat) => findings.push({
+  const add = (level, text2, cat, count, extra) => findings.push({
    level: level,
    text: text2,
-   cat: cat || "diff"
+   cat: cat || "diff",
+   ...extra
   });
   const cur = bol.currency || sup.currency || "";
   const {isCredit: isCredit, bolDocType: bolDocType} = creditNote(sup, bol);
@@ -12872,7 +12931,8 @@ tbody tr {
   perSide(checkDuplicateLineNo);
   perSide(checkEmptyDocNumber);
   perSide(checkQuantityUnit);
-  perSide(checkGs1);
+  perSide(checkEanCheckDigit);
+  perSide(checkSsccCheckDigit);
   perSide(checkEanLength);
  }
  var tagList = (items, what) => affectedList(items.map(d => `<li><span class="clickable-val" onclick="jumpToFactsSource('both',${jsQuote(d.jump)})">${esc(d.label)}: ${esc(d.bol)} → ${esc(d.sup)}</span></li>`), what);
@@ -13249,7 +13309,8 @@ tbody tr {
   perSide(checkDuplicateLineNo);
   perSide(checkEmptyDocNumber);
   perSide(checkQuantityUnit);
-  perSide(checkGs1);
+  perSide(checkEanCheckDigit);
+  perSide(checkSsccCheckDigit);
   perSide(checkEanLength);
   const bolZeroExplained = compareZeroGtin(sup, bol, add);
   if (!bolZeroExplained.size) perSide(checkZeroGtin); else {
@@ -16019,7 +16080,7 @@ tbody tr {
   types: [ "DESADV" ],
   meaning: "bol found no item lines in the despatch advice.",
   where: 'The item lines: <span class="seg">LIN</span> with <span class="seg">QTY+12</span> under each pallet (<span class="seg">CPS</span>).',
-  keys: [ "blank-lin", "no-identifier", "format-unknown", "message-end" ],
+  keys: [ "no-lines", "blank-lin", "no-identifier", "format-unknown", "message-end" ],
   elsewhere: "check the delivered file: an empty or cut-off message gives the same error."
  }, {
   id: "invalid-ean",
@@ -16170,6 +16231,240 @@ tbody tr {
   });
   return parts.length < 2 ? parts.join("") : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
  }
+ function fileMessageHtml({level: level, key: key, title: title, meaning: meaning, steps: steps, detail: detail, action: action}) {
+  const items = steps.map(s => `<li>${esc(s)}</li>`).join("");
+  return `<div class="note-inline file-msg ${level}" role="${level === "err" ? "alert" : "status"}">${key ? fkey(key) : ""}\n    <div class="file-msg-title"><span aria-hidden="true">${level === "err" ? "⚠" : "!"}</span><strong>${esc(title)}</strong></div>\n    <div class="file-msg-body">\n      <div><div class="file-msg-label">What it means</div><p>${esc(meaning)}</p></div>\n      <div><div class="file-msg-label">What to do</div><ol${steps.length === 1 ? ' class="one"' : ""}>${items}</ol></div>\n    </div>\n    ${detail ? `<div class="file-msg-detail">${esc(detail)}</div>` : ""}\n    ${action ? `<button type="button" class="btn file-msg-act" data-file-act="${esc(action.id)}"${action.value ? ` data-value="${esc(action.value)}"` : ""}>${esc(action.label)}</button>` : ""}\n  </div>`;
+ }
+ function putFileMessage(box, source, message2, {keep: keep} = {}) {
+  if (!keep) dropFileMessage(source);
+  const div = document.createElement("div");
+  div.dataset.fileMsg = source;
+  div.innerHTML = fileMessageHtml(message2);
+  box.prepend(div);
+  showFileMessage(div);
+ }
+ var dropFileMessage = source => document.querySelectorAll(`[data-file-msg="${source}"]`).forEach(n => n.remove());
+ var notReadable = name => ({
+  level: "err",
+  title: `The browser couldn't read ${name}`,
+  meaning: "It may be a folder, it may have been moved, or another program has it open.",
+  steps: [ "Choose the file again.", "Still not? Copy it to your Downloads folder and choose it there." ]
+ });
+ function scrollToResult(results) {
+  const note = document.querySelector("#compareBanner .file-msg");
+  (note || results).scrollIntoView({
+   behavior: "smooth",
+   block: "start"
+  });
+ }
+ function showFileMessage(box) {
+  const el = box.querySelector(".file-msg");
+  if (el) el.scrollIntoView({
+   block: "nearest"
+  });
+ }
+ var RESEND = {
+  quick: "ask the supplier to send the message again.",
+  one: "ask the supplier to send the message again.",
+  sup: "ask the supplier to send the message again.",
+  bol: "report it to Transus support."
+ };
+ var DOWNLOAD = "Download the message from Transus again.";
+ var NEW_FORMAT = "If it is, ask whoever looks after ECHO in your team to add the format. Give them the message ID from Transus.";
+ var SIDE_BY_SIDE = {
+  id: "side",
+  label: "Open in Side by side"
+ };
+ var TYPE_NAMES = {
+  DESADV: "a despatch advice (DESADV)",
+  ORDRSP: "an order response (ORDRSP)",
+  ORDERS: "an order (ORDERS)",
+  INVOIC: "an invoice (INVOIC)"
+ };
+ var typeName = type => TYPE_NAMES[type] || withArticle(type);
+ var withArticle = type => `${/^[AEIO8]/.test(type) ? "an" : "a"} ${type}`;
+ var capital = s => /^(the|this|bol's|ask|report) /.test(s) ? s[0].toUpperCase() + s.slice(1) : s;
+ function fileProblem(text2) {
+  if (!text2.trim()) return {
+   kind: "empty"
+  };
+  const other = otherFileKind(text2);
+  if (other) return {
+   kind: "other",
+   other: other
+  };
+  return isUnreadableText(text2) && !detectMsgType(text2) ? {
+   kind: "binary"
+  } : null;
+ }
+ var PROBLEMS = {
+  empty: (who, side) => ({
+   title: `${capital(who)} is empty`,
+   meaning: "There is no text in it at all. The download may have stopped early, or the file was already empty when it was sent.",
+   steps: [ DOWNLOAD, `Still empty? ${capital(RESEND[side])}` ],
+   short: "is empty"
+  }),
+  other: (who, side, {other: other}) => other === "web" ? {
+   title: `${capital(who)} is a web page, not a message`,
+   meaning: "This often happens when a download link was opened after the session had expired: the sign-in page is saved instead of the file.",
+   steps: [ "Sign in to Transus and download the message again." ],
+   short: "is a web page"
+  } : {
+   title: `${capital(who)} is ${kindName(other)}, not a message`,
+   meaning: other === "zip" ? "A package with both messages goes in the package box in Compare." : "ECHO reads the EDI message itself, not a document made from it.",
+   steps: other === "zip" ? [ "Drop the ZIP in the package box in Compare." ] : [ "Choose the message file from the Transus package.", "Don't have it? Look the message up in Transus and download the package there." ],
+   short: `is ${kindName(other)}`
+  },
+  binary: (who, side) => ({
+   title: `${capital(who)} holds no readable text`,
+   meaning: "It is damaged, encrypted, or a kind of file ECHO can't open.",
+   steps: [ DOWNLOAD, side !== "bol" ? "Same result? Ask the supplier in which format the file was sent." : "Same result? Report it to Transus support." ],
+   short: "holds no readable text"
+  }),
+  xml: (who, side, {err: err}) => ({
+   key: "xml-unreadable",
+   title: `${capital(who)} can't be read${err.line ? ` past line ${err.line}` : " as XML"}`,
+   meaning: "The XML breaks off or holds something XML doesn't allow. A strict receiving system will most likely stop at the same place.",
+   steps: [ DOWNLOAD, `Same result? ${capital(RESEND[side])} Include the technical detail below.` ],
+   detail: xmlDetail(err),
+   short: `can't be read as XML (${xmlDetail(err)})`
+  }),
+  cut: (who, side, {end: end}) => ({
+   level: "warn",
+   key: "message-end",
+   title: `${capital(who)} may not be complete`,
+   meaning: `It stops before the first line and has no ${end}. It was probably cut off while downloading or copying.`,
+   steps: [ "Use the file from Transus instead of copied text.", `Stops at the same place there? ${capital(RESEND[side])}` ],
+   short: `stops before the first line and has no ${end}`
+  }),
+  type: (who, side, {type: type}) => ({
+   key: "format-unknown",
+   title: `${capital(who)} holds a kind of message ECHO doesn't read`,
+   meaning: `It is ${withArticle(type)}. ECHO reads orders, order responses, despatch advices and invoices.`,
+   steps: [ side === "quick" ? "The message itself is shown below." : "Open it in Side by side to read the message itself." ],
+   action: side === "quick" ? null : SIDE_BY_SIDE,
+   short: `is ${withArticle(type)}, which ECHO doesn't read`
+  }),
+  "no-lines": (who, side, {type: type}) => ({
+   key: "format-unknown",
+   title: `ECHO found no ${type === "INVOIC" ? "invoice" : "lines"} in ${who}`,
+   meaning: `It looks like ${typeName(type)}. Either it is empty inside, or it is laid out in a way ECHO doesn't know.${side === "quick" ? "" : " The other file does have content, so there is nothing to compare it with."}`,
+   steps: [ side === "quick" ? "Check in the original message below whether the content is there." : "Open it in Side by side and check whether the content is there.", NEW_FORMAT ],
+   action: side === "quick" ? null : SIDE_BY_SIDE,
+   short: `has no ${type === "INVOIC" ? "invoice" : "lines"} that ECHO can read`
+  }),
+  "no-message": () => ({
+   key: "format-unknown",
+   title: "ECHO found no message in this text",
+   meaning: "It is ordinary text, or a message in a format ECHO doesn't know. The text is shown below as it is.",
+   steps: [ "Pasted it? Copy the whole message, from the first line to the last.", "If this is the whole message, ask whoever looks after ECHO in your team to add the format." ]
+  }),
+  unknown: who => ({
+   key: "format-unknown",
+   title: `ECHO doesn't know the format of ${who}`,
+   meaning: "The file has text in it, but it isn't laid out like any message ECHO knows. Probably a format ECHO hasn't seen before. That says nothing about the message itself.",
+   steps: [ "Open it in Side by side and check that it is the message you meant.", NEW_FORMAT ],
+   action: SIDE_BY_SIDE,
+   short: "is in a format ECHO doesn't know"
+  })
+ };
+ var xmlDetail = err => [ err.line && `line ${err.line}, column ${err.col}`, err.msg || "unknown error" ].filter(Boolean).join(", ");
+ function zipNotOpened(name, err) {
+  if (err.kind) return PROBLEMS.other(name, "one", {
+   other: err.kind
+  });
+  if (/encrypted/i.test(err.message)) return {
+   title: `${name} has a password`,
+   meaning: "ECHO can't open a ZIP that is locked with a password.",
+   steps: [ "Unzip it on your computer, and choose the messages from it one by one." ]
+  };
+  return {
+   title: `${name} can't be opened`,
+   meaning: "The file is damaged or incomplete. Usually the download stopped before it was finished.",
+   steps: [ "Download the package from Transus again and wait until it is done.", "Still not? Try to open the ZIP on your computer. If that fails too, report it to Transus support." ]
+  };
+ }
+ var headerRead = facts => !!(facts.docNumber || facts.docDate);
+ var invoiceRead = inv => !!(inv.lines.length || inv.number || inv.date || inv.totals.payable !== null);
+ var partiesOrOrders = m => Object.keys(m.parties || {}).length > 0 || [ ...m.orderRefsHeader || m.orders || [] ].length > 0;
+ var factsToShow = facts => headerRead(facts) || facts.lines.length > 0 || facts.ssccs.length > 0 || partiesOrOrders(facts);
+ var invoiceToShow = inv => invoiceRead(inv) || partiesOrOrders(inv);
+ var WHO = {
+  sup: "the supplier file",
+  bol: "bol's file"
+ };
+ function noLinesProblem(side, other) {
+  if (side.problem || side.hasLines) return null;
+  const type = detectMsgType(side.text);
+  if (!TYPE_NAMES[type]) return type ? {
+   kind: "type",
+   type: type
+  } : {
+   kind: "unknown"
+  };
+  if (!other.hasLines && side.hasHeader) return null;
+  const cut = side.list.find(noMessageEnd);
+  return cut ? {
+   kind: "cut",
+   end: endLabel(missingEnd(cut))
+  } : {
+   kind: "no-lines",
+   type: type
+  };
+ }
+ function bothUnread(sup, bol) {
+  const text2 = (side, problem) => PROBLEMS[problem.kind](WHO[side], side, problem);
+  const unknown = [ sup, bol ].some(p => [ "unknown", "no-lines" ].includes(p.kind));
+  const openable = [ sup, bol ].every(p => ![ "empty", "other", "binary" ].includes(p.kind));
+  return {
+   key: [ sup, bol ].map(p => text2("sup", p).key).find(Boolean),
+   title: "ECHO couldn't read either file, so nothing was compared",
+   meaning: sup.kind === "unknown" && bol.kind === "unknown" ? "Both files are in a format ECHO doesn't know, or they aren't messages." : `The supplier file ${text2("sup", sup).short}. Bol's file ${text2("bol", bol).short}.`,
+   steps: [ openable ? "Open them in Side by side and check that they are the two messages you meant." : "Check that these are the two messages you meant, or download the package from Transus again.", unknown ? "If they are, ask whoever looks after ECHO in your team to add the format." : "Same result? Ask the supplier about the supplier file, and Transus support about bol's file." ],
+   action: openable ? SIDE_BY_SIDE : null
+  };
+ }
+ function stopCompare(message2, unread = []) {
+  document.getElementById("results").classList.add("hidden");
+  document.getElementById("invoiceResults").classList.add("hidden");
+  const box = document.getElementById("compareBanner");
+  box.insertAdjacentHTML("afterbegin", fileMessageHtml({
+   level: "err",
+   ...message2
+  }));
+  cMarkUnread(unread);
+  cSetStatus("", true);
+  showFileMessage(box);
+ }
+ function stopOnUnreadSide(sup, bol) {
+  const problemOf = (side, other) => side.problem || side.xmlError && {
+   kind: "xml",
+   err: side.xmlError
+  } || noLinesProblem(side, other);
+  const s = problemOf(sup, bol), b = problemOf(bol, sup);
+  if (!s && !b) return false;
+  if (s && b) stopCompare(bothUnread(s, b), [ "sup", "bol" ]); else {
+   const side = s ? "sup" : "bol";
+   stopCompare(PROBLEMS[(s || b).kind](WHO[side], side, s || b), [ side ]);
+  }
+  return true;
+ }
+ var statesType = ({text: text2}) => !isXmlText(text2) || isSegmentXml(text2);
+ function stopOnOtherType(sup, bol) {
+  const types = side => statesType(side) ? side.list.map(f => f.msgType) : [];
+  const s = types(sup), b = types(bol);
+  const known = list => list.length && list.every(t => TYPE_NAMES[t]);
+  if (!known(s) || !known(b) || s.some(t => b.includes(t))) return false;
+  stopOnTypes(s[0], b[0]);
+  return true;
+ }
+ function stopOnTypes(supType, bolType) {
+  stopCompare({
+   title: "These are two different kinds of message",
+   meaning: `The supplier file is ${typeName(supType)}, bol's file is ${typeName(bolType)}. ECHO compares two versions of the same message.`,
+   steps: [ "Replace one of the two, so that both are the same message.", ...[ supType, bolType ].includes("ORDERS") ? [ "Want to check against the order? Use “Add the order” for that." ] : [] ]
+  });
+ }
  function cSetStatus(m, e) {
   const el = document.getElementById("compareStatus");
   el.textContent = m || "";
@@ -16223,6 +16518,16 @@ tbody tr {
   drop.classList.remove("loaded", "unread");
   cRefresh();
  }
+ function takeFile(side, f) {
+  readFileText(f).then(t => {
+   cSetSide(side, f.name, t);
+   cSetStatus(`${side === "bol" ? "Bol" : "Supplier"} file loaded: ${f.name}`);
+  }, () => {
+   cClearSide(side);
+   document.getElementById("compareBanner").innerHTML = "";
+   stopCompare(notReadable(f.name));
+  });
+ }
  function initCompareInput() {
   [ "bol", "sup" ].forEach(side => {
    const drop = document.getElementById(side === "bol" ? "dropBol" : "dropSup");
@@ -16241,18 +16546,12 @@ tbody tr {
     drop.classList.remove("over");
     const f = e.dataTransfer.files[0];
     if (!f) return;
-    readFileText(f).then(t => {
-     cSetSide(side, f.name, t);
-     cSetStatus(`${side === "bol" ? "Bol" : "Supplier"} file loaded: ${f.name}`);
-    });
+    takeFile(side, f);
    });
    input.addEventListener("change", e => {
     const f = e.target.files[0];
     if (!f) return;
-    readFileText(f).then(t => {
-     cSetSide(side, f.name, t);
-     cSetStatus(`${side === "bol" ? "Bol" : "Supplier"} file loaded: ${f.name}`);
-    });
+    takeFile(side, f);
     e.target.value = "";
    });
   });
@@ -17244,6 +17543,13 @@ tbody tr {
     entry: entry
    });
   });
+  if (files.some(f => f.path === "[Content_Types].xml")) {
+   const has = folder => files.some(f => f.path.startsWith(folder));
+   const kind = has("xl/") ? "excel" : has("word/") ? "word" : "office";
+   throw Object.assign(new Error("an Office file"), {
+    kind: kind
+   });
+  }
   const messages = [], leftOut = [];
   for (const {path: path, name: name, entry: entry} of files) {
    const text2 = decodeFileBytes(await entry.async("uint8array"));
@@ -17288,7 +17594,8 @@ tbody tr {
   const bol = bolFile || messages.find(it => it !== sup);
   return {
    bol: bol,
-   sup: sup
+   sup: sup,
+   guessed: !bolFile || !rest.length
   };
  }
  var HELP_STEPS = {
@@ -17557,10 +17864,12 @@ tbody tr {
   if (q.texts) return q.texts;
   const {messages: messages, leftOut: leftOut} = await readZipMessages(q.file || await q.handle.getFile());
   const {sup: sup, bol: bol} = whichSide(messages, leftOut);
-  const textOf2 = it => it && !it.kind ? it.text : null;
+  const textOf2 = it => it && !it.kind && it.text.trim() ? it.text : null;
+  const noMessage = [ sup, bol ].filter(it => it && !textOf2(it)).map(it => it.name);
   return q.texts = {
    sup: textOf2(sup),
-   bol: textOf2(bol)
+   bol: textOf2(bol),
+   noMessage: noMessage
   };
  }
  function sxLinesHtml(raw) {
@@ -17604,15 +17913,16 @@ tbody tr {
   }
  }
  async function sxAddPkg(q) {
+  dropFileMessage("side");
   let t;
   try {
    t = await zipQTexts(q);
   } catch (err) {
-   sxStatus(`Couldn’t open "${q.name}": ${err.message}`, true);
+   sxSay(zipNotOpened(q.name, err));
    return;
   }
   if (!t.sup && !t.bol) {
-   sxStatus(`No message found in "${q.name}".`, true);
+   sxNoMessage(q);
    return;
   }
   const have = sx.filter(c => c.key === q.key).map(c => c.side);
@@ -17636,9 +17946,15 @@ tbody tr {
   try {
    t = await zipQTexts(q);
   } catch (err) {
-   sxStatus(`Couldn’t open "${q.name}": ${err.message}`, true);
+   sxSay(zipNotOpened(q.name, err));
    return;
   }
+  if (!t.sup && !t.bol) sxNoMessage(q); else if (t.noMessage.length) sxSay({
+   level: "warn",
+   title: `${t.noMessage[0]} in ${q.name} holds no message`,
+   meaning: "It is empty or a document. The other message of the package is shown.",
+   steps: [ "Expected a message there? Download the package from Transus again." ]
+  });
   for (const sd of [ "sup", "bol" ]) {
    if (!t[sd] || sx.some(c => c.key === q.key && c.side === sd)) continue;
    if (!sxAdd({
@@ -17779,6 +18095,7 @@ tbody tr {
   sxRender();
  }
  function sxClear() {
+  dropFileMessage("side");
   sx.length = 0;
   document.getElementById("sxFind").value = "";
   sxStatus("");
@@ -17793,7 +18110,30 @@ tbody tr {
   sxAddText(t);
   sxPasteBox(false);
  }
+ async function sxAddFile(f) {
+  let text2;
+  try {
+   text2 = await readFileText(f);
+  } catch {
+   sxSay(notReadable(f.name));
+   return;
+  }
+  const problem = fileProblem(text2);
+  if (problem) sxSay(PROBLEMS[problem.kind](f.name, "one", problem)); else sxAddText(text2, f.name);
+ }
+ var sxSay = message2 => putFileMessage(document.getElementById("sxMsg"), "side", {
+  level: "err",
+  ...message2
+ }, {
+  keep: true
+ });
+ var sxNoMessage = q => sxSay({
+  title: `There is no message in ${q.name}`,
+  meaning: "The ZIP is empty, or it only holds documents.",
+  steps: [ "In Transus, download the message package and choose that one." ]
+ });
  async function sxAddFiles(e) {
+  dropFileMessage("side");
   const files = [ ...e.target.files ];
   e.target.value = "";
   for (const f of files) {
@@ -17804,7 +18144,7 @@ tbody tr {
    if (/\.zip$/i.test(f.name)) {
     pkgWantSide.add(f.name);
     zipTake([ f ]);
-   } else sxAddText(await readFileText(f), f.name);
+   } else await sxAddFile(f);
   }
  }
  function sxPasteAnywhere(ev) {
@@ -18613,8 +18953,8 @@ tbody tr {
   const notes = depositNotes(d, bol);
   const id = "dep" + (Object.keys(depositCopyTexts).length + 1);
   depositCopyTexts[id] = {
-   en: copyText(d, notes, "en"),
-   nl: copyText(d, notes, "nl")
+   en: copyText2(d, notes, "en"),
+   nl: copyText2(d, notes, "nl")
   };
   const toLookAt = notes.filter(n => n.level === "warn").length;
   const pill = toLookAt ? `<span class="pill warn">${toLookAt} point${toLookAt === 1 ? "" : "s"} worth a look</span>` : '<span class="pill ok">Adds up</span>';
@@ -18663,7 +19003,7 @@ tbody tr {
    lookAt: "Let op: "
   }
  };
- function copyText(d, notes, lang) {
+ function copyText2(d, notes, lang) {
   const words = COPY_WORDS[lang];
   const amount = v => amountText(v, d.cur, lang);
   const rowText = r => {
@@ -19135,8 +19475,7 @@ tbody tr {
  function addValueFindings(inv, add, jumpCall2) {
   illegalTextCharFindings(inv.illegalTextChars, jumpCall2).forEach(t => add("warn", t));
   const gtins = inv.lines.map(l => l.gtin);
-  const checkDigits = gs1CheckDigitFinding(gs1CheckDigitIssues(gtins, []), jumpCall2);
-  if (checkDigits) add("warn", checkDigits);
+  checkEanCheckDigit(inv, "", add, jumpCall2);
   const lengths = eanLengthFinding(gtins, jumpCall2);
   if (lengths) add("warn", lengths);
  }
@@ -19183,11 +19522,6 @@ tbody tr {
   const codeList = c.codes.map(code => "0x" + code.toString(16).toUpperCase().padStart(2, "0")).join(", ");
   return `<div class="note-inline" style="color:var(--err);border:1px solid var(--err);border-radius:8px;padding:10px 12px;margin-bottom:12px;">\n    ${fkey("illegal-char-file")}⚠ <strong>This file contains ${c.count} illegal control character${c.count === 1 ? "" : "s"}</strong> (${codeList}) — not valid inside XML text content, even though the byte itself is a perfectly ordinary one in EDIFACT free text. This is very likely why delivery failed ("Couldn't parse XML content of the file") — usually traced back to a free-text field (e.g. an item description) in the original EDIFACT message carried straight through. ECHO stripped ${c.count === 1 ? "it" : "them"} to still show this comparison — the delivery itself still needs fixing upstream.\n  </div>`;
  }
- function xmlParseErrorBannerHtml(err, who) {
-  if (!err) return "";
-  const where = err.line ? ` at line ${err.line}, column ${err.col}` : "";
-  return `<div class="note-inline xml-error-banner" style="color:var(--err);border:1px solid var(--err);border-radius:8px;padding:10px 12px;margin-bottom:12px;">\n    ${fkey("xml-unreadable")}⚠ <strong>${esc(who)} couldn't be read as XML</strong> — the XML reader stopped${where}: <code>${esc(err.msg || "unknown error")}</code>. Nothing from this file can be shown or compared until that spot is looked at. Common causes are a file that was cut off, edited by hand, or exported with a character XML doesn't allow; a strict XML reader on the receiving side would most likely stop at the same place.\n  </div>`;
- }
  function leadingJunkBannerHtml(x, who) {
   if (!x || !x.leadingJunk) return "";
   const s = x.leadingJunk, shown = s.length > 80 ? s.slice(0, 80) + "…" : s;
@@ -19221,6 +19555,50 @@ tbody tr {
    doc: `${isCredit ? "Credit note" : "Invoice"} ${inv.number || ""}`.trim(),
    party: inv.parties && inv.parties.SU,
    extra: [ createdLine(inv), isTest ? "Marked as a test message" : "" ].filter(Boolean).join("\n")
+  });
+ }
+ var LOST = /\uFFFD|\u00ef\u00bf\u00bd/g;
+ var lostIn = text2 => text2.match(LOST) || [];
+ function message(marks, where, how, who) {
+  const n = marks.length;
+  return {
+   level: "warn",
+   title: `${n} character${n === 1 ? " was" : "s were"} lost in ${where}`,
+   meaning: `There is a "${marks[0]}" where another character was, an é for example. ${how} Quantities and EANs are read as usual.`,
+   steps: [ "Check the marked text. It matters mostly in names and descriptions.", who ]
+  };
+ }
+ var ASK_SUPPLIER = "Happens more often? Ask the supplier which character set they send.";
+ function quickLostCharsHtml(text2, where = "this message") {
+  const marks = lostIn(text2);
+  if (!marks.length) return "";
+  return fileMessageHtml({
+   ...message(marks, where, "It was already lost when ECHO got the file.", ASK_SUPPLIER),
+   action: {
+    id: "lost-quick",
+    label: "Show the first one",
+    value: marks[0]
+   }
+  });
+ }
+ function lostCharsHtml({sup: sup, bol: bol}) {
+  const s = lostIn(sup.text), b = lostIn(bol.text);
+  if (!s.length && !b.length) return "";
+  if (s.length) return fileMessageHtml({
+   ...message(s, "the supplier file", `It was already lost when ECHO got the file.${b.length ? " Bol's file has it too." : ""}`, ASK_SUPPLIER),
+   action: {
+    id: "lost-sup",
+    label: "Show the first one",
+    value: s[0]
+   }
+  });
+  return fileMessageHtml({
+   ...message(b, "bol's file", "The supplier file doesn't have this, so it was lost on the way to bol.", "Happens more often? Report it to Transus support."),
+   action: {
+    id: "lost-bol",
+    label: "Show the first one",
+    value: b[0]
+   }
   });
  }
  function palletBlock(p, ctx) {
@@ -19691,8 +20069,8 @@ tbody tr {
    responseOrderHint(facts, orderState.quick, "", add);
   }
   if (isKnown) {
-   const gs1 = factsGs1Finding(facts, jumpCall);
-   if (gs1) add("warn", gs1);
+   checkEanCheckDigit(facts, "", add, jumpCall);
+   checkSsccCheckDigit(facts, "", add, jumpCall);
    const eanLength = factsEanLengthFinding(facts, jumpCall);
    if (eanLength) add("warn", eanLength);
   }
@@ -19867,7 +20245,7 @@ tbody tr {
  }
  function quickShowFactsDoc(i) {
   if (!quickFactsList[i]) return;
-  document.getElementById("quickOverview").innerHTML = quickFactsPanelHtml(i);
+  document.getElementById("quickOverview").innerHTML = quickLostCharsHtml(document.getElementById("quickInput").value, "this file") + quickFactsPanelHtml(i);
   errPickRender("quick");
  }
  function quickFormat() {
@@ -19878,33 +20256,46 @@ tbody tr {
   }
   appState.anonQuickRaw = raw;
   anonReset("quick");
-  document.getElementById("quickOrigPanel").classList.remove("hidden");
+  const problem = fileProblem(raw);
+  const showsText = !problem || problem.other === "web";
+  document.getElementById("quickOrigPanel").classList.toggle("hidden", !showsText);
   document.getElementById("quickImport").classList.add("has-result");
   document.querySelector("#quickDrop .t").textContent = "Drop another message here";
   const msgType = detectMsgType(raw);
   appState.pendingEyeReaction = null;
-  const overview = buildOverview(raw, msgType);
+  const overview = problem ? unreadFile(problem) : buildOverview(raw, msgType);
   const box = document.getElementById("quickOverview");
-  box.innerHTML = overview.html;
-  errPickMount("quick", document.getElementById("quickErrPick"), overview.html ? {
+  box.innerHTML = (problem ? "" : quickLostCharsHtml(raw)) + overview.html;
+  errPickMount("quick", document.getElementById("quickErrPick"), overview.html && !problem ? {
    scope: box,
    msgType: msgType,
    raws: [ raw ],
    jump: v => `jumpToQuickSource(${jsQuote(v)})`
   } : null);
   if (appState.pendingEyeReaction) echoSignalReact(appState.pendingEyeReaction);
-  showQuickStatus(renderQuickOriginal(raw, msgType), msgType, overview);
+  const original = renderQuickOriginal(raw, msgType);
+  if (overview.unread) {
+   quickSetStatus("", true);
+   showFileMessage(box);
+  } else showQuickStatus(original, msgType, overview);
  }
- function showQuickStatus(original, msgType, {note: note, xmlError: xmlError}) {
-  if (original.byLine && xmlError) quickSetStatus("This file couldn’t be read as XML — see the note above. The original text is shown below.", true); else if (original.byLine) quickSetStatus((msgType ? msgType + " read. " : "") + (note || "Overview and findings below; the original message is at the bottom.")); else if (original.segments) quickSetStatus(note || `${original.segments} segments${msgType ? ` (${msgType})` : ""} — overview and findings below; the original message is at the bottom.`);
+ function showQuickStatus(original, msgType, {note: note}) {
+  if (original.byLine) quickSetStatus((msgType ? msgType + " read. " : "") + (note || "Overview and findings below; the original message is at the bottom.")); else if (original.segments) quickSetStatus(note || `${original.segments} segments${msgType ? ` (${msgType})` : ""} — overview and findings below; the original message is at the bottom.`);
  }
  var overviewPanel = body => `<div class="panel"><h2>Overview</h2>${body}</div>`;
  var emptyOverview = text2 => ({
   html: overviewPanel(`<div class="empty-state">${text2}</div>`)
  });
- var unreadableXml = xmlError => ({
-  html: overviewPanel(xmlParseErrorBannerHtml(xmlError, "This file")),
-  xmlError: xmlError
+ var unreadFile = problem => ({
+  html: fileMessageHtml({
+   level: "err",
+   ...PROBLEMS[problem.kind]("this file", "quick", problem)
+  }),
+  unread: true
+ });
+ var unreadableXml = err => unreadFile({
+  kind: "xml",
+  err: err
  });
  function buildOverview(raw, msgType) {
   try {
@@ -19912,17 +20303,22 @@ tbody tr {
    if ([ "ORDRSP", "DESADV", "ORDERS" ].includes(msgType)) return factsOverview(raw);
    const xmlError = isXmlText(raw) && parseXmlDoc(prepareXmlText(raw).text).error;
    if (xmlError) return unreadableXml(xmlError);
-   if (msgType) return emptyOverview(`Message type <strong>${esc(msgType)}</strong> isn't supported as a business overview yet. The original message is shown below.`);
-   return {
-    html: ""
-   };
+   return unreadFile(msgType ? {
+    kind: "type",
+    type: msgType
+   } : {
+    kind: "no-message"
+   });
   } catch (err) {
    return emptyOverview(`Couldn't build an overview: ${esc(err.message)}. The original message is shown below.`);
   }
  }
  function invoicesOverview(raw) {
   const invs = parseInvoices(raw);
-  if (!invs.length) return invs.xmlError ? unreadableXml(invs.xmlError) : emptyOverview("This looks like an INVOIC, but no invoice could be extracted from it.");
+  if (!invs.some(inv => invoiceToShow(inv) || noMessageEnd(inv))) return invs.xmlError ? unreadableXml(invs.xmlError) : unreadFile({
+   kind: "no-lines",
+   type: "INVOIC"
+  });
   const bodies = invs.map(inv => invoiceOverviewHtml(inv));
   const buttons = `<div class="actions bq-actions">${bqButtonHtml(raw)}</div>`;
   if (invs.length === 1) return {
@@ -19943,8 +20339,12 @@ tbody tr {
   const list = parseFactsList(raw);
   if (list[0].xmlError) return unreadableXml(list[0].xmlError);
   quickFactsList = list;
-  let note = "";
-  if (list.length > 1) note = `${list.length} messages found in this file.`; else if (isXmlText(raw) && !(list[0].lines || []).length) note = `ECHO couldn't read any lines from this file: its structure isn't one ECHO recognises yet.`;
+  const note = list.length > 1 ? `${list.length} messages found in this file.` : "";
+  const [f] = list;
+  if (list.length === 1 && !factsToShow(f) && !noMessageEnd(f)) return unreadFile({
+   kind: "no-lines",
+   type: detectMsgType(raw)
+  });
   return {
    html: quickFactsPanelHtml(0),
    note: note
@@ -19966,16 +20366,38 @@ tbody tr {
    zipTake([ f ]);
    return;
   }
-  readFileText(f).then(t => {
+  readFileText(f).then(showFile, () => showUnread(notReadable(f.name)));
+  function showFile(t) {
+   if (!t.trim()) {
+    showUnread(PROBLEMS.empty(f.name, "quick"));
+    return;
+   }
    document.getElementById("quickInput").value = t;
    quickFormat();
    if (!document.getElementById("quickStatus").classList.contains("error")) quickSetStatus("File loaded: " + f.name + " — overview and findings below; the original message is at the bottom.");
+  }
+ }
+ function showUnread(message2) {
+  const order = orderState.quick;
+  document.getElementById("quickClearBtn").click();
+  orderState.quick = order;
+  orderSetUi("quick");
+  const box = document.getElementById("quickOverview");
+  box.innerHTML = fileMessageHtml({
+   level: "err",
+   ...message2
   });
+  quickSetStatus("", true);
+  showFileMessage(box);
  }
  var quickDrop = document.getElementById("quickDrop");
  var quickFileInput = document.getElementById("quickFileInput");
  function initQuickCheck() {
   document.getElementById("quickFormatBtn").addEventListener("click", quickFormat);
+  document.getElementById("quickOverview").addEventListener("click", e => {
+   const button = e.target.closest('[data-file-act="lost-quick"]');
+   if (button) jumpToQuickSource(button.dataset.value);
+  });
   document.getElementById("quickInput").addEventListener("keydown", e => {
    if (e.ctrlKey && e.key === "Enter") quickFormat();
   });
@@ -20046,11 +20468,24 @@ tbody tr {
   const mode = document.getElementById("viewQuick").classList.contains("active") ? "quick" : "compare";
   const zipName = pkgOnScreen(mode);
   const say = mode === "quick" ? quickSetStatus : cSetStatus;
-  const bytes = await pdf.arrayBuffer();
-  if (!zipName) {
-   say("Open the message package first, then add its validation report.", true);
+  const box = document.getElementById(mode === "quick" ? "quickOverview" : "compareBanner");
+  let bytes;
+  try {
+   bytes = await pdf.arrayBuffer();
+  } catch {
+   putFileMessage(box, "pdf", notReadable(pdf.name));
    return;
   }
+  if (!zipName) {
+   putFileMessage(box, "pdf", {
+    level: "warn",
+    title: `${pdf.name} is a PDF, not a message`,
+    meaning: "It wasn't opened. What is on screen hasn't changed.",
+    steps: [ "Choose the message file from the Transus package.", "Is it a validation report from Transus? Open its message package first, then add the report." ]
+   });
+   return;
+  }
+  dropFileMessage("pdf");
   const errs = await pkgValidationRead(zipName, new Uint8Array(bytes));
   if (!errs) {
    say(`${pdf.name} doesn't read as a Transus validation report.`, true);
@@ -20105,6 +20540,9 @@ tbody tr {
    e.preventDefault();
    zipDrop.classList.remove("over");
    zipTake([ ...e.dataTransfer.files ]);
+  });
+  document.getElementById("compareBanner").addEventListener("click", e => {
+   if (e.target.closest('[data-file-act="quick"]')) openLooseMessage();
   });
   zipInput.addEventListener("change", e => {
    pkgMetaTake();
@@ -20303,23 +20741,6 @@ tbody tr {
  function totalPill(status) {
   if (status === "ok") return pillMatch();
   return status === "diff" ? pillDiff() : pillOneSide();
- }
- function fileMessageHtml({level: level, key: key, title: title, meaning: meaning, steps: steps, detail: detail, action: action}) {
-  const items = steps.map(s => `<li>${esc(s)}</li>`).join("");
-  return `<div class="note-inline file-msg ${level}" role="${level === "err" ? "alert" : "status"}">${key ? fkey(key) : ""}\n    <div class="file-msg-title"><span aria-hidden="true">${level === "err" ? "⚠" : "!"}</span><strong>${esc(title)}</strong></div>\n    <div class="file-msg-body">\n      <div><div class="file-msg-label">What it means</div><p>${esc(meaning)}</p></div>\n      <div><div class="file-msg-label">What to do</div><ol${steps.length === 1 ? ' class="one"' : ""}>${items}</ol></div>\n    </div>\n    ${detail ? `<div class="file-msg-detail">${esc(detail)}</div>` : ""}\n    ${action ? `<button type="button" class="btn file-msg-act" data-file-act="${esc(action.id)}">${esc(action.label)}</button>` : ""}\n  </div>`;
- }
- function scrollToResult(results) {
-  const note = document.querySelector("#compareBanner .file-msg");
-  (note || results).scrollIntoView({
-   behavior: "smooth",
-   block: "start"
-  });
- }
- function showFileMessage(box) {
-  const el = box.querySelector(".file-msg");
-  if (el) el.scrollIntoView({
-   block: "nearest"
-  });
  }
  function importSync() {
   const shown = [ "results", "invoiceResults" ].some(id => !document.getElementById(id).classList.contains("hidden"));
@@ -20865,179 +21286,6 @@ tbody tr {
   });
   document.getElementById("lineFilterToggle").addEventListener("change", renderLineTable);
  }
- var WHO = {
-  sup: "the supplier file",
-  bol: "bol's file"
- };
- var RESEND = {
-  sup: "ask the supplier to send the message again.",
-  bol: "report it to Transus support."
- };
- var DOWNLOAD = "Download the message from Transus again.";
- var NEW_FORMAT = "If it is, ask whoever looks after ECHO in your team to add the format. Give them the message ID from Transus.";
- var SIDE_BY_SIDE = {
-  id: "side",
-  label: "Open in Side by side"
- };
- var TYPE_NAMES = {
-  DESADV: "a despatch advice (DESADV)",
-  ORDRSP: "an order response (ORDRSP)",
-  ORDERS: "an order (ORDERS)",
-  INVOIC: "an invoice (INVOIC)"
- };
- var typeName = type => TYPE_NAMES[type] || `a ${type}`;
- var capital = s => s[0].toUpperCase() + s.slice(1);
- function fileProblem(text2) {
-  if (!text2.trim()) return {
-   kind: "empty"
-  };
-  const other = otherFileKind(text2);
-  if (other) return {
-   kind: "other",
-   other: other
-  };
-  return isUnreadableText(text2) && !detectMsgType(text2) ? {
-   kind: "binary"
-  } : null;
- }
- function noLinesProblem(side, other) {
-  if (side.problem || side.hasLines) return null;
-  const type = detectMsgType(side.text);
-  if (!TYPE_NAMES[type]) return type ? {
-   kind: "type",
-   type: type
-  } : {
-   kind: "unknown"
-  };
-  if (!other.hasLines && side.hasHeader) return null;
-  const cut = side.list.find(noMessageEnd);
-  return cut ? {
-   kind: "cut",
-   end: endLabel(missingEnd(cut))
-  } : {
-   kind: "no-lines",
-   type: type
-  };
- }
- var PROBLEMS = {
-  empty: (who, side) => ({
-   title: `${capital(who)} is empty`,
-   meaning: "There is no text in it at all. The download may have stopped early, or the file was already empty when it was sent.",
-   steps: [ DOWNLOAD, `Still empty? ${capital(RESEND[side])}` ],
-   short: "is empty"
-  }),
-  other: (who, side, {other: other}) => other === "web" ? {
-   title: `${capital(who)} is a web page, not a message`,
-   meaning: "This often happens when a download link was opened after the session had expired: the sign-in page is saved instead of the file.",
-   steps: [ "Sign in to Transus and download the message again." ],
-   short: "is a web page"
-  } : {
-   title: `${capital(who)} is ${kindName(other)}, not a message`,
-   meaning: other === "zip" ? "This box is for one message. A package with both messages has its own box." : "ECHO reads the EDI message itself, not a document made from it.",
-   steps: other === "zip" ? [ "Drop the ZIP in the package box at the top." ] : [ "Choose the message file from the Transus package.", "Don't have it? Look the message up in Transus and download the package there." ],
-   short: `is ${kindName(other)}`
-  },
-  binary: (who, side) => ({
-   title: `${capital(who)} holds no readable text`,
-   meaning: "It is damaged, encrypted, or a kind of file ECHO can't open.",
-   steps: [ DOWNLOAD, side === "sup" ? "Same result? Ask the supplier in which format the file was sent." : "Same result? Report it to Transus support." ],
-   short: "holds no readable text"
-  }),
-  xml: (who, side, {err: err}) => ({
-   key: "xml-unreadable",
-   title: `${capital(who)} can't be read${err.line ? ` past line ${err.line}` : " as XML"}`,
-   meaning: "The XML breaks off or holds something XML doesn't allow. A strict receiving system will most likely stop at the same place.",
-   steps: [ DOWNLOAD, `Same result? ${capital(RESEND[side])} Include the technical detail below.` ],
-   detail: xmlDetail(err),
-   short: `can't be read as XML (${xmlDetail(err)})`
-  }),
-  cut: (who, side, {end: end}) => ({
-   level: "warn",
-   key: "message-end",
-   title: `${capital(who)} may not be complete`,
-   meaning: `It stops before the first line and has no ${end}. It was probably cut off while downloading or copying.`,
-   steps: [ "Use the file from Transus instead of copied text.", `Stops at the same place there? ${capital(RESEND[side])}` ],
-   short: `stops before the first line and has no ${end}`
-  }),
-  type: (who, side, {type: type}) => ({
-   key: "format-unknown",
-   title: `${capital(who)} holds a kind of message ECHO doesn't compare`,
-   meaning: `It is a ${type}. ECHO compares orders, order responses, despatch advices and invoices.`,
-   steps: [ "Open it in Side by side to read the message itself." ],
-   action: SIDE_BY_SIDE,
-   short: `is a ${type}, which ECHO doesn't compare`
-  }),
-  "no-lines": (who, side, {type: type}) => ({
-   key: "format-unknown",
-   title: `ECHO found no ${type === "INVOIC" ? "invoice" : "lines"} in ${who}`,
-   meaning: `It looks like ${typeName(type)}. Either it is empty inside, or it is laid out in a way ECHO doesn't know. The other file does have content, so there is nothing to compare it with.`,
-   steps: [ "Open it in Side by side and check whether the content is there.", NEW_FORMAT ],
-   action: SIDE_BY_SIDE,
-   short: `has no ${type === "INVOIC" ? "invoice" : "lines"} that ECHO can read`
-  }),
-  unknown: who => ({
-   key: "format-unknown",
-   title: `ECHO doesn't know the format of ${who}`,
-   meaning: "The file has text in it, but it isn't laid out like any message ECHO knows. Probably a format ECHO hasn't seen before. That says nothing about the message itself.",
-   steps: [ "Open it in Side by side and check that it is the message you meant.", NEW_FORMAT ],
-   action: SIDE_BY_SIDE,
-   short: "is in a format ECHO doesn't know"
-  })
- };
- var xmlDetail = err => [ err.line && `line ${err.line}, column ${err.col}`, err.msg || "unknown error" ].filter(Boolean).join(", ");
- function bothUnread(sup, bol) {
-  const text2 = (side, problem) => PROBLEMS[problem.kind](WHO[side], side, problem);
-  const unknown = [ sup, bol ].some(p => [ "unknown", "no-lines" ].includes(p.kind));
-  const openable = [ sup, bol ].every(p => ![ "empty", "other", "binary" ].includes(p.kind));
-  return {
-   key: [ sup, bol ].map(p => text2("sup", p).key).find(Boolean),
-   title: "ECHO couldn't read either file, so nothing was compared",
-   meaning: sup.kind === "unknown" && bol.kind === "unknown" ? "Both files are in a format ECHO doesn't know, or they aren't messages." : `The supplier file ${text2("sup", sup).short}. Bol's file ${text2("bol", bol).short}.`,
-   steps: [ openable ? "Open them in Side by side and check that they are the two messages you meant." : "Check that these are the two messages you meant, or download the package from Transus again.", unknown ? "If they are, ask whoever looks after ECHO in your team to add the format." : "Same result? Ask the supplier about the supplier file, and Transus support about bol's file." ],
-   action: openable ? SIDE_BY_SIDE : null
-  };
- }
- function stopCompare(message, unread = []) {
-  document.getElementById("results").classList.add("hidden");
-  document.getElementById("invoiceResults").classList.add("hidden");
-  const box = document.getElementById("compareBanner");
-  box.insertAdjacentHTML("afterbegin", fileMessageHtml({
-   level: "err",
-   ...message
-  }));
-  cMarkUnread(unread);
-  cSetStatus("", true);
-  showFileMessage(box);
- }
- function stopOnUnreadSide(sup, bol) {
-  const problemOf = (side, other) => side.problem || side.xmlError && {
-   kind: "xml",
-   err: side.xmlError
-  } || noLinesProblem(side, other);
-  const s = problemOf(sup, bol), b = problemOf(bol, sup);
-  if (!s && !b) return false;
-  if (s && b) stopCompare(bothUnread(s, b), [ "sup", "bol" ]); else {
-   const side = s ? "sup" : "bol";
-   stopCompare(PROBLEMS[(s || b).kind](WHO[side], side, s || b), [ side ]);
-  }
-  return true;
- }
- var statesType = ({text: text2}) => !isXmlText(text2) || isSegmentXml(text2);
- function stopOnOtherType(sup, bol) {
-  const types = side => statesType(side) ? side.list.map(f => f.msgType) : [];
-  const s = types(sup), b = types(bol);
-  const known = list => list.length && list.every(t => TYPE_NAMES[t]);
-  if (!known(s) || !known(b) || s.some(t => b.includes(t))) return false;
-  stopOnTypes(s[0], b[0]);
-  return true;
- }
- function stopOnTypes(supType, bolType) {
-  stopCompare({
-   title: "These are two different kinds of message",
-   meaning: `The supplier file is ${typeName(supType)}, bol's file is ${typeName(bolType)}. ECHO compares two versions of the same message.`,
-   steps: [ "Replace one of the two, so that both are the same message.", ...[ supType, bolType ].includes("ORDERS") ? [ "Want to check against the order? Use “Add the order” for that." ] : [] ]
-  });
- }
  function zipNoteHtml() {
   const {leftOut: leftOut = []} = cstate.source || {};
   if (!leftOut.length) return "";
@@ -21055,13 +21303,35 @@ tbody tr {
    steps: [ others.length ? "To see the rest too, unzip the package and open those files in Quick check." : "Nothing to do, unless you expected another message here." ]
   });
  }
+ function guessedSideHtml() {
+  if (!(cstate.source || {}).guessed) return "";
+  return fileMessageHtml({
+   level: "warn",
+   title: "ECHO had to guess which file is bol's",
+   meaning: `The folders in the ZIP don't say which message is whose. ECHO took ${cstate.sup.name} as the supplier's and ${cstate.bol.name} as bol's.`,
+   steps: [ "Check the two names above.", "The wrong way round? Drop the files separately in the Supplier and bol boxes." ]
+  });
+ }
+ function sameFileHtml() {
+  if (cstate.source || cstate.sup.text.trim() !== cstate.bol.text.trim()) return "";
+  return fileMessageHtml({
+   level: "warn",
+   title: "Both sides hold exactly the same text",
+   meaning: "The same file was probably chosen twice.",
+   steps: [ "Check the two file names: the supplier's message goes in the Supplier box, bol's in the bol box." ]
+  });
+ }
+ var packageNotesHtml = () => zipNoteHtml() + guessedSideHtml();
+ function addMessageNotes() {
+  document.getElementById("compareBanner").insertAdjacentHTML("beforeend", sameFileHtml() + lostCharsHtml(cstate));
+ }
  function runCompare() {
   anonReset("compare");
   if (!cstate.bol || !cstate.sup) {
    cSetStatus("Load both messages first.", true);
    return;
   }
-  document.getElementById("compareBanner").innerHTML = zipNoteHtml();
+  document.getElementById("compareBanner").innerHTML = packageNotesHtml();
   cMarkUnread([]);
   const sides = [ cstate.sup.text, cstate.bol.text ].map(text2 => ({
    text: text2,
@@ -21078,7 +21348,7 @@ tbody tr {
   for (const side of [ sup, bol ]) {
    side.list = side.problem ? [] : parseInvoices(side.text);
    side.xmlError = side.list.xmlError;
-   side.hasLines = side.list.some(inv => inv.lines.length || inv.number || inv.date || inv.totals.payable !== null);
+   side.hasLines = side.list.some(invoiceRead);
   }
   const types = [ sup, bol ].map(s => s.problem || s.xmlError ? null : detectMsgType(s.text));
   const isOther = (side, i) => types[i] !== "INVOIC" && (statesType(side) || !side.hasLines);
@@ -21087,6 +21357,7 @@ tbody tr {
    return;
   }
   if (stopOnUnreadSide(sup, bol)) return;
+  addMessageNotes();
   const supList = sup.list, bolList = bol.list;
   const chosen = choosePair(matchInvoicePair(supList, bolList), supList, bolList, {
    numberOf: inv => inv.number,
@@ -21103,9 +21374,10 @@ tbody tr {
    side.list = side.problem ? [] : parseFactsList(side.text);
    side.xmlError = (side.list.find(f => f.xmlError) || {}).xmlError;
    side.hasLines = side.list.some(f => f && f.lines && f.lines.length);
-   side.hasHeader = side.list.some(f => f && (f.docNumber || f.docDate));
+   side.hasHeader = side.list.some(f => f && headerRead(f));
   }
   if (stopOnUnreadSide(sup, bol) || stopOnOtherType(sup, bol)) return;
+  addMessageNotes();
   const supList = sup.list, bolList = bol.list;
   const chosen = supList.length <= 1 && bolList.length <= 1 ? {
    sup: supList[0],
@@ -21119,11 +21391,11 @@ tbody tr {
   render(compare(chosen.bol, chosen.sup), chosen.bol, chosen.sup, chosen.notes);
   cSetStatus("Comparison ready.");
  }
- function choosePair({pairs: pairs, notes: notes}, supList, bolList, {numberOf: numberOf, one: one, withArticle: withArticle}) {
+ function choosePair({pairs: pairs, notes: notes}, supList, bolList, {numberOf: numberOf, one: one, withArticle: withArticle2}) {
   const usable = pairs.filter(p => p.sup && p.bol);
   if (!usable.length) {
    const numbers = list => list.map(numberOf).join(", ") || "?";
-   cSetStatus(`Couldn’t pair up ${withArticle}. Supplier: ${numbers(supList)} · bol: ${numbers(bolList)}.`, true);
+   cSetStatus(`Couldn’t pair up ${withArticle2}. Supplier: ${numbers(supList)} · bol: ${numbers(bolList)}.`, true);
    return null;
   }
   const {sup: sup, bol: bol, matchedOn: matchedOn} = usable[0];
@@ -21137,9 +21409,16 @@ tbody tr {
  function initRunCompare() {
   document.getElementById("compareBtn").addEventListener("click", runCompare);
   document.getElementById("compareBanner").addEventListener("click", e => {
-   if (!e.target.closest('[data-file-act="side"]')) return;
-   sxShowPair();
-   showTab("side");
+   const button = e.target.closest("[data-file-act]");
+   if (!button) return;
+   const {fileAct: fileAct, value: value} = button.dataset;
+   if (fileAct === "side") {
+    sxShowPair();
+    showTab("side");
+   } else if (fileAct.startsWith("lost-")) {
+    const orders = document.getElementById("invoiceResults").classList.contains("hidden");
+    (orders ? jumpToFactsSource : jumpToInvSource)(fileAct.slice(5), value);
+   }
   });
  }
  function orderSetUi(mode) {
@@ -21156,6 +21435,22 @@ tbody tr {
    if (cstate.bol && cstate.sup && !(document.getElementById("results").classList.contains("hidden") && document.getElementById("invoiceResults").classList.contains("hidden"))) runCompare();
   } else if (document.getElementById("quickInput").value.trim()) quickFormat();
  }
+ function notAnOrder(name, text2) {
+  const problem = fileProblem(text2);
+  if (problem && problem.other) return `${name} is ${kindName(problem.other)}, not an order`;
+  if (problem) return `${name} ${PROBLEMS[problem.kind]("it", "one", problem).short}`;
+  const type = detectMsgType(text2);
+  if (!type) return `ECHO found no order in ${name}`;
+  return type === "ORDERS" || type === "ORDRSP" ? `ECHO found no lines in ${name}` : `${name} is ${typeName(type)}, not an order`;
+ }
+ function orderRefused(mode, title) {
+  putFileMessage(document.getElementById(mode === "compare" ? "compareBanner" : "quickOverview"), "order", {
+   level: "warn",
+   title: title,
+   meaning: "It wasn't added. What is on screen hasn't changed.",
+   steps: [ "Choose the order (ORDERS) or the order response (ORDRSP) that goes with this message." ]
+  });
+ }
  function orderLoad(mode, name, text2) {
   const say = (m, e) => mode === "compare" ? cSetStatus(m, e) : quickSetStatus(m, e);
   let f;
@@ -21165,9 +21460,10 @@ tbody tr {
    f = null;
   }
   if (!f || f.msgType !== "ORDERS" && f.msgType !== "ORDRSP" || !f.lines.length) {
-   say(`"${name}" isn't an order (ORDERS) or order response (ORDRSP) ECHO can read, so it wasn't added.`, true);
+   orderRefused(mode, notAnOrder(name, text2));
    return;
   }
+  dropFileMessage("order");
   orderState[mode] = {
    name: name,
    facts: f
@@ -21219,9 +21515,9 @@ tbody tr {
      return;
     }
    }
-   say(`No order (ORDERS) or order response found in "${file.name}", so nothing was added.`, true);
-  } catch (err) {
-   say("Couldn’t read the ZIP: " + err.message, true);
+   orderRefused(mode, `There is no order in ${file.name}`);
+  } catch {
+   orderRefused(mode, `${file.name} can't be opened`);
   }
  }
  function orderClear(mode) {
@@ -21263,7 +21559,7 @@ tbody tr {
     const f = e.target.files[0];
     if (!f) return;
     const m = orderFetchMode(mode);
-    /\.zip$/i.test(f.name) ? orderLoadZip(m, f) : readFileText(f).then(t => orderLoad(m, f.name, t));
+    /\.zip$/i.test(f.name) ? orderLoadZip(m, f) : readFileText(f).then(t => orderLoad(m, f.name, t), () => orderRefused(m, `The browser couldn't read ${f.name}`));
     e.target.value = "";
    });
    document.getElementById("orderClear" + M).addEventListener("click", () => orderClear(mode));
@@ -21284,26 +21580,82 @@ tbody tr {
    return;
   }
   cSetStatus(ZIP_LOADING_LINES[Math.floor(Math.random() * ZIP_LOADING_LINES.length)]);
+  let contents;
   try {
-   const {messages: messages, leftOut: leftOut} = await readZipMessages(file);
+   contents = await readZipMessages(file);
+  } catch (err) {
+   await sayNotOpened(file, err);
+   return;
+  }
+  try {
+   const {messages: messages, leftOut: leftOut} = contents;
    if (!messages.length) {
     stopWithoutMessages(leftOut);
     return;
    }
    if (messages.length === 1) {
+    const problem = fileProblem(messages[0].text);
+    if (problem) {
+     clearCompare();
+     stopCompare(PROBLEMS[problem.kind](messages[0].name, "one", problem));
+     return;
+    }
     await openSingle(file, messages[0], quiet);
     return "single";
    }
    openPair(file, messages, leftOut);
   } catch (err) {
-   cSetStatus("Couldn’t read the ZIP: " + err.message, true);
+   cSetStatus(`Couldn't show what is in ${file.name}: ${err.message}`, true);
   }
  }
- function stopWithoutMessages(leftOut) {
+ function clearCompare() {
   cClearSide("sup");
   cClearSide("bol");
   cstate.source = null;
   document.getElementById("compareBanner").innerHTML = "";
+ }
+ var looseMessage = null;
+ function openLooseMessage() {
+  if (!looseMessage) return;
+  showTab("quick");
+  quickTakeFile(looseMessage);
+ }
+ async function sayNotOpened(file, err) {
+  let text2;
+  try {
+   text2 = await readFileText(file);
+  } catch {
+   clearCompare();
+   stopCompare(notReadable(file.name));
+   return;
+  }
+  const kind = otherFileKind(text2);
+  const damaged = [ "zip", "excel", "word" ].includes(kind) || !kind && /\.zip$/i.test(file.name);
+  if (!damaged && text2.trim() && !kind && !isUnreadableText(text2)) {
+   looseMessage = file;
+   document.getElementById("compareBanner").innerHTML = "";
+   stopCompare({
+    level: "warn",
+    title: `${file.name} is a single file, not a package`,
+    meaning: "This box is for a ZIP with both messages in it.",
+    steps: [ "To compare: drop it in the Supplier or bol box, and add the other message.", "To look at this one only: open it in Quick check." ],
+    action: {
+     id: "quick",
+     label: "Open in Quick check"
+    }
+   });
+   return;
+  }
+  clearCompare();
+  if (!damaged || !text2.trim()) {
+   const problem = fileProblem(text2) || {
+    kind: "binary"
+   };
+   stopCompare(PROBLEMS[problem.kind](file.name, "one", problem));
+  } else stopCompare(zipNotOpened(file.name, err));
+ }
+ function stopWithoutMessages(leftOut) {
+  clearCompare();
   const kinds = leftOut.map(f => f.kind);
   if (!kinds.length) stopCompare({
    title: "This ZIP is empty",
@@ -21349,7 +21701,7 @@ tbody tr {
   return banner;
  }
  function openPair(file, messages, leftOut) {
-  const {bol: bol, sup: sup} = whichSide(messages, leftOut);
+  const {bol: bol, sup: sup, guessed: guessed} = whichSide(messages, leftOut);
   appState.zipLastText = sup.text;
   cSetSide("bol", bol.name, bol.text);
   cSetSide("sup", sup.name, sup.text);
@@ -21357,6 +21709,7 @@ tbody tr {
    zip: file.name,
    paths: [ sup.path, bol.path ],
    supFolder: sup.path.includes("/") ? sup.path.split("/")[0] : null,
+   guessed: guessed,
    leftOut: [ ...leftOut.filter(f => f !== sup && f !== bol), ...messages.filter(m => m !== sup && m !== bol).map(m => ({
     name: m.name,
     kind: detectMsgType(m.text) ? "message" : null
