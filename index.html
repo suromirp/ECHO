@@ -4326,12 +4326,12 @@ tbody tr {
       <div class="zip-drop" id="quickDrop">
         <svg class="ic drop-ic" aria-hidden="true"><use href="#i-doc"/></svg><div class="t">Drop a message here</div>
         <div class="h">One EDIFACT or XML file. Click to browse.</div>
-        <input type="file" id="quickFileInput" accept=".txt,.edi,.dat,.edifact,.xml,.x12,.pdf" class="hidden">
+        <input type="file" id="quickFileInput" class="hidden">
       </div>
       <div class="sep-or">or paste the text</div>
       <textarea id="quickInput" aria-label="Paste an EDIFACT or XML message" placeholder="UNB+UNOC:3+... or &lt;?xml ..."></textarea>
       <div class="order-opt" id="orderOptQuick">
-          <span class="btn filebtn" title="Optional: the original bol order (ORDERS) for this message"><svg class="ic" aria-hidden="true"><use href="#i-clip"/></svg>Add the order (optional)…<input type="file" id="orderInputQuick" accept=".txt,.edi,.dat,.edifact,.xml,.zip"></span>
+          <span class="btn filebtn" title="Optional: the original bol order (ORDERS) for this message"><svg class="ic" aria-hidden="true"><use href="#i-clip"/></svg>Add the order (optional)…<input type="file" id="orderInputQuick"></span>
           <span class="fname hidden" id="orderNameQuick"></span>
           <button class="btn ghost hidden" id="orderClearQuick" type="button">Remove order</button>
           <span class="dim" id="orderHintQuick" title="Checks an order response, despatch advice or invoice against what was ordered: EANs, quantities and dates, and prices for an invoice. For a DESADV the order response works too.">Checks against what was ordered.</span>
@@ -4400,7 +4400,7 @@ tbody tr {
         </div>
       </div>
       <div class="order-opt" id="orderOptCompare">
-          <span class="btn filebtn" title="Optional: the original bol order (ORDERS) for this message"><svg class="ic" aria-hidden="true"><use href="#i-clip"/></svg>Add the order (optional)…<input type="file" id="orderInputCompare" accept=".txt,.edi,.dat,.edifact,.xml,.zip"></span>
+          <span class="btn filebtn" title="Optional: the original bol order (ORDERS) for this message"><svg class="ic" aria-hidden="true"><use href="#i-clip"/></svg>Add the order (optional)…<input type="file" id="orderInputCompare"></span>
           <button class="btn ghost hidden" id="orderFetchBtn" type="button" data-order="" title="Looks up the order of this message in Transus and adds it here">Get the order from Transus</button>
           <span class="fname hidden" id="orderNameCompare"></span>
           <button class="btn ghost hidden" id="orderClearCompare" type="button">Remove order</button>
@@ -4519,7 +4519,7 @@ tbody tr {
       <div class="actions sx-actions">
         <button class="btn ghost hidden" id="sxPairBtn" type="button" title="Puts the two messages that are open in Compare next to each other">Show the pair from Compare</button>
         <button class="btn ghost" id="sxPasteBtn" type="button" title="You can also press Ctrl+V anywhere on this tab">Paste a message</button>
-        <span class="btn filebtn" title="One or more EDIFACT or XML files">Open files…<input type="file" id="sxFileInput" accept=".txt,.edi,.dat,.edifact,.xml,.x12" multiple></span>
+        <span class="btn filebtn" title="One or more EDIFACT or XML files">Open files…<input type="file" id="sxFileInput" multiple></span>
         <button class="btn ghost hidden" id="sxClearBtn" type="button">Clear all</button>
       </div>
       <div class="sx-paste hidden" id="sxPasteBox">
@@ -8280,7 +8280,7 @@ tbody tr {
   FII: "c r:N:N:u r:c:c:r:c:c:N:t K"
  };
  var ANON_RFF = new Set("ON VN CO CR DQ AAS AAK AAJ BM IV OI ACW CT PL POR PP PK SRN SS UC AAU AAN ACE ADE ALO API BN BT CD CU DL DM IT LI VA FC XA GN GC AHP AMT IA ABO ALQ BC DDR DDV".split(" "));
- var ANON_WORDS = /^(UN[A-Z]{0,2}|UNECE|EN|RT|OD|EAN\d{3}|EANCOM|GS1|[A-Z]\d{2}[A-Z]|\d{2}[A-Z]|ORDRSP|ORDERS|ORDCHG|DESADV|INVOIC|ORSHDR|ORSPOS|ORSSUM|TRANSUSXML|INVOICE|CREDIT|CREDITNOTE|CREDIT NOTE|FACTUUR|DESPATCHDOCUMENTREFERENCE( NUMMER)?|TRUE|FALSE|YES|NO|YYYYMMDD|OBJECT|MUTUALLY DEFINED|GLN|GTIN|SSCC|UBL|UN\/ECE \d{4}|ISO ?\d{4}|\d\.\d)$/i;
+ var ANON_WORDS = /^(UN[A-Z]{0,2}|UNECE|EN|RT|OD|EAN\d{3}|EANCOM|GS1|[A-Z]\d{2}[A-Z]|\d{2}[A-Z]|ORDRSP|ORDERS|ORDCHG|DESADV|INVOIC|ORSHDR|ORSPOS|ORSSUM|DESHDR|DESGRP|DESPOS|DESSUM|TRANSUSXML|INVOICE|CREDIT|CREDITNOTE|CREDIT NOTE|FACTUUR|DESPATCHDOCUMENTREFERENCE( NUMMER)?|TRUE|FALSE|YES|NO|YYYYMMDD|OBJECT|MUTUALLY DEFINED|GLN|GTIN|SSCC|UBL|UN\/ECE \d{4}|ISO ?\d{4}|\d\.\d)$/i;
  var ANON_CLEARED = "CLEARED";
  var ANON_PATTERN = {
   c: v => /^[A-Za-z0-9]{1,3}$/.test(v),
@@ -8435,12 +8435,17 @@ tbody tr {
   const first = elements[0];
   return tag === "RFF" && !!first && first.length > 2 && !first[1].trim();
  }
+ var isTabOrdrsp = raw => /^\s*ORSHDR\t/.test(String(raw || ""));
+ var isTabDesadv = raw => /^\s*DESHDR\t/.test(String(raw || ""));
  function isTabRecords(raw) {
-  return /^ORSHDR\t/.test(String(raw || "").replace(/^\s+/, ""));
+  return isTabOrdrsp(raw) || isTabDesadv(raw);
  }
+ var tabMsgType = raw => isTabDesadv(raw) ? "DESADV" : "ORDRSP";
  function isFlatRecords(raw) {
   return isTabRecords(raw) || /^"ENV"/.test(String(raw || "").replace(/^\s+/, ""));
  }
+ var parseFactsTab = raw => isTabDesadv(raw) ? parseFactsTabDesadv(raw) : parseFactsTabOrdrsp(raw);
+ var tabRows = raw => raw.split(/\r?\n/).filter(r => r.trim()).map(r => r.split("\t").map(c => c.trim()));
  function parseFactsTabOrdrsp(raw) {
   const f = {
    format: "Tab-separated",
@@ -8460,7 +8465,7 @@ tbody tr {
    orderRefsHeader: new Set,
    blankLinCount: 0
   };
-  raw.split(/\r?\n/).filter(r => r.trim()).map(r => r.split("\t").map(c => c.trim())).forEach(row => {
+  tabRows(raw).forEach(row => {
    if (row[0] === "ORSHDR") {
     f.docNumber = row[2] || null;
     if (row[4]) {
@@ -8508,6 +8513,86 @@ tbody tr {
   if (f.orderRefsHeader.size) f.lines.forEach(l => f.orderRefsHeader.forEach(o => l.orders.add(o)));
   if (f.docDate) f.docDate = normDate(f.docDate);
   return f;
+ }
+ function parseFactsTabDesadv(raw) {
+  const f = {
+   format: "Tab-separated",
+   msgType: "DESADV",
+   bgmFunc: null,
+   lines: [],
+   ssccs: [],
+   rawCsv: raw,
+   docNumber: null,
+   docDate: null,
+   parties: {},
+   arrivalDate: null,
+   despatchDate: null,
+   deliveryNoteRefs: [],
+   headerDtm: {},
+   pallets: [],
+   orderRefsHeader: new Set,
+   blankLinCount: 0,
+   billOfLadingRef: null
+  };
+  let box = null;
+  tabRows(raw).forEach(row => {
+   if (row[0] === "DESHDR") readDesadvHeader(f, row); else if (row[0] === "DESGRP") {
+    box = readDesadvBox(row, f.pallets.length + 1);
+    f.pallets.push(box);
+    if (box.sscc) f.ssccs.push(box.sscc);
+   } else if (row[0] === "DESPOS") {
+    const line = readDesadvLine(row);
+    f.lines.push(line);
+    putOnPallet(line, box);
+   }
+  });
+  if (!/^\s*DESSUM(\t|\s*$)/m.test(raw)) f.missingEnd = "DESSUM";
+  return f;
+ }
+ function readDesadvHeader(f, row) {
+  f.docNumber = row[2] || null;
+  if (row[4]) {
+   f.docDate = normDate(row[4]);
+   f.headerDtm["137"] = row[4];
+  }
+  if (row[19] && row[20]) {
+   const [despatch, arrival] = [ row[19], row[20] ].sort();
+   f.despatchDate = normDate(despatch);
+   f.arrivalDate = normDate(arrival);
+   f.headerDtm["11"] = despatch;
+   f.headerDtm["132"] = arrival;
+  }
+  [ [ "SU", row[10] ], [ "BY", row[12] ], [ "DP", row[13] ] ].forEach(([role, gln]) => {
+   if (gln) f.parties[role] = {
+    gln: gln,
+    name: null,
+    vat: null
+   };
+  });
+ }
+ var readDesadvBox = (row, n) => ({
+  cps: String(n),
+  parentCps: null,
+  palletGtin: null,
+  sscc: row[2] || null,
+  items: [],
+  weight: null,
+  hasPac: true
+ });
+ function readDesadvLine(row) {
+  const despatched = wholeNumber(row[3]);
+  return {
+   lineNo: row[1] || "",
+   action: null,
+   ...gtinFields(row[2] || ""),
+   qty: despatched === null ? {} : {
+    12: despatched
+   },
+   dtm: {},
+   orders: new Set(row[12] ? [ row[12] ] : []),
+   art: row[14] || null,
+   desc: row[15] || null
+  };
  }
  var ANON_CSV = {
   ENV: {
@@ -8673,6 +8758,43 @@ tbody tr {
    27: "?n"
   },
   ORSSUM: {
+   1: "n",
+   2: "n"
+  },
+  DESHDR: {
+   1: "r",
+   2: "r",
+   3: "c",
+   4: "d",
+   10: "g",
+   12: "g",
+   13: "g",
+   14: "g",
+   19: "d",
+   20: "d",
+   25: "P",
+   26: "K",
+   27: "r"
+  },
+  DESGRP: {
+   1: "?n",
+   2: "g",
+   3: "c",
+   6: "r"
+  },
+  DESPOS: {
+   1: "s",
+   2: "g",
+   3: "n",
+   8: "?n",
+   10: "?n",
+   11: "c",
+   12: "r",
+   13: "r",
+   14: "g",
+   15: "I"
+  },
+  DESSUM: {
    1: "n",
    2: "n"
   }
@@ -10264,7 +10386,7 @@ tbody tr {
  var missingEnd = m => m && (m.missingEnd || m.hasUnh && !m.hasUnt && "UNT") || null;
  var noMessageEnd = m => !!missingEnd(m);
  var endLabel = end => `end ${END_RECORDS.has(end) ? "record" : "segment"} (${end})`;
- var END_RECORDS = new Set([ "CNT", "TOT", "ORSSUM" ]);
+ var END_RECORDS = new Set([ "CNT", "TOT", "ORSSUM", "DESSUM" ]);
  function otherOpenMessages(list, shown, where) {
   const open = list.filter(m => m !== shown && noMessageEnd(m));
   const names = open.map(m => ((m.msgType || "Message") + " " + (m.docNumber || m.number || "")).trim());
@@ -13542,7 +13664,7 @@ tbody tr {
   return raw.split(/\r?\n/).map(r => r.trim()).filter(Boolean).map(splitCsvRow);
  }
  var hasEnd = rows => rows.some(row => row[0] === "CNT");
- function readDesadvHeader(f, row) {
+ function readDesadvHeader2(f, row) {
   f.docNumber = row[2] || null;
   if (row[3]) {
    f.docDate = row[3];
@@ -13573,7 +13695,7 @@ tbody tr {
    vat: null
   };
  }
- function readDesadvLine(row) {
+ function readDesadvLine2(row) {
   const isEan = row[2] === "EAN";
   const despatched = wholeNumber(row[4]);
   return {
@@ -13611,7 +13733,7 @@ tbody tr {
   };
   let pallet = null;
   rows.forEach(row => {
-   if (row[0] === "HDR") readDesadvHeader(f, row); else if (row[0] === "PAC" && row[1] === "2") {
+   if (row[0] === "HDR") readDesadvHeader2(f, row); else if (row[0] === "PAC" && row[1] === "2") {
     pallet = {
      cps: String(f.pallets.length + 1),
      parentCps: null,
@@ -13624,7 +13746,7 @@ tbody tr {
     f.pallets.push(pallet);
     if (pallet.sscc) f.ssccs.push(pallet.sscc);
    } else if (row[0] === "LIN") {
-    const line = readDesadvLine(row);
+    const line = readDesadvLine2(row);
     f.lines.push(line);
     putOnPallet(line, pallet);
    }
@@ -14014,7 +14136,7 @@ tbody tr {
  function detectMsgType(raw) {
   if (!raw || !raw.trim()) return null;
   raw = segmentXmlToEdifact(raw);
-  if (isTabRecords(raw)) return "ORDRSP";
+  if (isTabRecords(raw)) return tabMsgType(raw);
   if (isX12(raw)) return x12MsgType(raw);
   if (/^"ENV"/.test(raw.replace(/^\s+/, ""))) {
    const rows = raw.split(/\r?\n/).map(r => r.trim()).filter(Boolean).map(splitCsvRow);
@@ -15466,7 +15588,7 @@ tbody tr {
   raw = segmentXmlToEdifact(raw);
   const head = raw.replace(/^[\s\uFEFF]+/, "");
   if (isXmlText(raw)) return parseFactsTransusXmlList(raw);
-  if (isTabRecords(head)) return [ parseFactsTabOrdrsp(raw) ];
+  if (isTabRecords(head)) return [ parseFactsTab(raw) ];
   if (isX12(head)) {
    const l = parseFactsX12(raw);
    return l.length ? l : [ {
@@ -16733,6 +16855,854 @@ tbody tr {
   } finally {
    document.body.removeChild(ta);
   }
+ }
+ function slideFrom(item, transform) {
+  item.classList.remove("drag-slide");
+  item.style.transition = "none";
+  item.style.transform = transform;
+  void item.offsetWidth;
+  item.classList.add("drag-slide");
+  item.style.transition = "transform .22s cubic-bezier(.2,.7,.2,1)";
+  item.style.transform = "";
+ }
+ function dragSort(container, sel, handleSel, onMove) {
+  const items = () => [ ...container.children ].filter(x => x.matches(sel));
+  let justDragged = false;
+  container.addEventListener("click", ev => {
+   if (justDragged) {
+    ev.stopPropagation();
+    ev.preventDefault();
+   }
+  }, true);
+  container.addEventListener("pointerdown", e => {
+   if (e.button !== 0) return;
+   const h = e.target.closest(handleSel), el = h && h.closest(sel);
+   if (!el || el.parentElement !== container) return;
+   const ctl = e.target.closest("button,input,a,select,label");
+   if (ctl && ctl !== h && h.contains(ctl)) return;
+   const list = items();
+   if (list.length < 2) return;
+   const y = list.some(x => x.offsetTop !== list[0].offsetTop);
+   const pos = x => y ? x.offsetTop : x.offsetLeft, size = x => y ? x.offsetHeight : x.offsetWidth, pt = ev => y ? ev.clientY : ev.clientX;
+   const from = list.indexOf(el), p0 = pt(e), o0 = pos(el);
+   let on = false;
+   const slide = (others, before) => others.forEach(x => {
+    const d = before.get(x) - pos(x);
+    if (d) slideFrom(x, y ? `translateY(${d}px)` : `translateX(${d}px)`);
+   });
+   const follow = () => {
+    const d = lastP - p0 - (pos(el) - o0);
+    el.style.transform = y ? `translateY(${d}px)` : `translateX(${d}px)`;
+   };
+   let lastP = p0;
+   const moveEv = ev => {
+    lastP = pt(ev);
+    if (!on) {
+     if (Math.abs(lastP - p0) < 6) return;
+     on = true;
+     el.classList.add("drag-lift");
+     document.body.classList.add("dragging");
+     try {
+      el.setPointerCapture(e.pointerId);
+     } catch {}
+    }
+    ev.preventDefault();
+    const others = items().filter(x => x !== el);
+    const mid = o0 + size(el) / 2 + (lastP - p0);
+    const at = others.filter(x => pos(x) + size(x) / 2 < mid).length;
+    if (at !== items().indexOf(el)) {
+     const before = new Map(others.map(x => [ x, pos(x) ]));
+     container.insertBefore(el, others[at] || null);
+     slide(others, before);
+    }
+    follow();
+   };
+   const upEv = () => {
+    window.removeEventListener("pointermove", moveEv);
+    window.removeEventListener("pointerup", upEv);
+    window.removeEventListener("pointercancel", upEv);
+    if (!on) return;
+    document.body.classList.remove("dragging");
+    justDragged = true;
+    setTimeout(() => {
+     justDragged = false;
+    }, 0);
+    el.classList.remove("drag-lift");
+    el.style.transition = "transform .2s cubic-bezier(.2,.7,.2,1)";
+    el.style.transform = "";
+    setTimeout(() => {
+     el.style.transition = "";
+     items().forEach(x => {
+      x.style.transition = "";
+      x.style.transform = "";
+      x.classList.remove("drag-slide");
+     });
+    }, 240);
+    const to = items().indexOf(el);
+    if (to !== from) onMove(from, to);
+   };
+   window.addEventListener("pointermove", moveEv, {
+    passive: false
+   });
+   window.addEventListener("pointerup", upEv);
+   window.addEventListener("pointercancel", upEv);
+  });
+ }
+ var MSG_SHAPE_PLAIN = new Set([ "LIN", "CPS", "PAC", "SEQ" ]);
+ function msgShape(raw) {
+  const m = new Map, put = k => m.set(k, (m.get(k) || 0) + 1);
+  if (isXmlText(raw) && !isSegmentXml(raw)) {
+   const doc = (new DOMParser).parseFromString(prepareXmlText(raw).text, "application/xml");
+   if (doc.getElementsByTagName("parsererror").length) return null;
+   const walk = (el, path) => {
+    const p = path ? path + " / " + el.localName : el.localName, kids2 = [ ...el.children ];
+    if (kids2.length) kids2.forEach(k => walk(k, p)); else if (el.textContent.trim()) put(p);
+   };
+   walk(doc.documentElement, "");
+   return {
+    kind: "XML",
+    m: m
+   };
+  }
+  const {segs: segs, delims: delims} = splitSegments(isSegmentXml(raw) ? segmentXmlToEdifact(raw) : raw);
+  if (!segs.some(x => /^UNH/.test(x))) return null;
+  segs.forEach(x => {
+   const el = splitEsc(x, delims.elem, delims.rel), tag = el[0];
+   if (!/^[A-Z]{3}$/.test(tag) || /^UN[ABHTZ]$/.test(tag)) return;
+   const q = splitEsc(el[1] || "", delims.comp, delims.rel)[0];
+   put(MSG_SHAPE_PLAIN.has(tag) || !/^[A-Z0-9]{1,3}$/.test(q) ? tag : tag + delims.elem + q);
+  });
+  return {
+   kind: "EDIFACT",
+   m: m
+  };
+ }
+ function msgShapeDiff(a, b) {
+  const only = (x, y) => [ ...x.m.keys() ].filter(k => !y.m.has(k)).sort();
+  return {
+   onlyA: only(a, b),
+   onlyB: only(b, a),
+   both: [ ...a.m.keys() ].filter(k => b.m.has(k)).length
+  };
+ }
+ function zqPairLabel(q) {
+  return [ q.kind, (pkgMeta[q.name] || {}).supplier, q.name.replace(/\.zip$/i, "") ].filter(Boolean).join(" · ");
+ }
+ function zqPairSync() {
+  const box = document.getElementById("zqPair");
+  box.classList.toggle("hidden", zipQ.length < 2);
+  if (zipQ.length > 1) document.getElementById("zipMore").classList.remove("hidden");
+  const sig = zipQ.map(zqPairLabel).join("|");
+  if (box.dataset.sig === sig) return;
+  box.dataset.sig = sig;
+  [ "zqPairA", "zqPairB" ].forEach((id, n) => {
+   const sel = document.getElementById(id), was = sel.value;
+   sel.innerHTML = zipQ.map(q => `<option value="${esc(q.key)}">${esc(zqPairLabel(q))}</option>`).join("");
+   sel.value = zipQ.some(q => q.key === was) ? was : (zipQ[n] || zipQ[0] || {}).key || "";
+  });
+ }
+ function zqPairRun() {
+  const out = document.getElementById("zqPairOut");
+  const pick2 = id => zipQ.find(q => q.key === document.getElementById(id).value);
+  const A = pick2("zqPairA"), B = pick2("zqPairB");
+  const say = t => {
+   out.innerHTML = `<div class="dim">${t}</div>`;
+  };
+  if (!A || !B) return;
+  if (A === B) {
+   say("Pick two different packages.");
+   return;
+  }
+  if (A.supText === void 0 || B.supText === void 0) {
+   say("Still reading these packages. Try again in a moment.");
+   return;
+  }
+  let a, b;
+  try {
+   a = msgShape(A.supText);
+   b = msgShape(B.supText);
+  } catch {
+   a = b = null;
+  }
+  if (!a || !b) {
+   say("ECHO couldn’t read the build-up of one of these two messages.");
+   return;
+  }
+  if (a.kind !== b.kind) {
+   say(`These two are in different formats (${a.kind} and ${b.kind}), so their build-up can’t be put side by side.`);
+   return;
+  }
+  const d = msgShapeDiff(a, b);
+  const tags = (arr, m) => arr.map(k => `<span class="seg">${esc(k)}${m.get(k) > 1 ? " ×" + m.get(k) : ""}</span>`).join(" ");
+  const part = (label, arr, m) => arr.length ? `<div class="zq-pair-part"><strong>${label} (${arr.length})</strong><div class="zq-pair-tags">${tags(arr, m)}</div></div>` : "";
+  out.innerHTML = d.onlyA.length || d.onlyB.length ? part("Only in the first message", d.onlyA, a.m) + part("Only in the second message", d.onlyB, b.m) + `<div class="dim">${d.both} building block${d.both === 1 ? " is" : "s are"} in both. Values are not compared.</div>` : `<div class="dim">Both messages are built from the same ${d.both} building blocks. Values are not compared.</div>`;
+ }
+ function initPackagePair() {
+  document.getElementById("zqPairBtn").addEventListener("click", zqPairRun);
+ }
+ var HELP_STEPS = {
+  compare: [ [ "Drop the package", "A Transus ZIP with both messages, or the supplier and bol file separately." ], [ "Start at the verdict", "One line says how the comparison came out and where to look. The tiles under it say which message this is." ], [ "Open what stands out", 'Findings are sorted by what needs attention first. Click a value to jump to it in the original message; "Copy for Transus" collects the mapping questions.' ] ],
+  quick: [ [ "Drop one message", "One EDIFACT or XML file, or paste its text." ], [ "Read the summary line", "It says whether anything in the message is worth a second look." ], [ "Open what stands out", "Findings first, then the fields and lines. Click a value to jump to it in the original message." ] ],
+  side: [ [ "Pick the messages", "From your packages, pasted, or as files. Up to four, more on a wide screen." ], [ "Choose the side", "Per package: the supplier’s original or the bol output." ], [ "Find a value", "Type it, or select it in one message, and it is marked in all of them." ] ]
+ };
+ function helpView() {
+  return document.getElementById("viewQuick").classList.contains("active") ? "quick" : document.getElementById("viewSide").classList.contains("active") ? "side" : "compare";
+ }
+ function helpHasResult(view) {
+  if (view === "quick") return !!document.getElementById("quickOverview").firstElementChild;
+  if (view === "side") return sx.length > 0;
+  return [ "results", "invoiceResults" ].some(id => !document.getElementById(id).classList.contains("hidden"));
+ }
+ function helpRender() {
+  const view = helpView(), at = helpHasResult(view) ? 1 : 0;
+  document.getElementById("helpSteps").innerHTML = HELP_STEPS[view].map((st, i) => `<li class="${i < at ? "done" : i === at ? "now" : ""}" title="${esc(st[1])}"><span class="n">${i < at ? "✓" : i + 1}</span><strong>${st[0]}</strong></li>`).join("");
+  const scope = document.getElementById(view === "quick" ? "viewQuick" : view === "side" ? "viewSide" : "viewCompare");
+  const pills = new Set([ ...scope.querySelectorAll(".pill") ].filter(e => e.offsetParent).map(e => e.textContent.trim()));
+  const has = {
+   err: ".findings li.f-err",
+   warn: ".findings li.f-warn,.wc-item",
+   info: ".findings li.f-info",
+   wc: ".wc-item",
+   val: ".clickable-val"
+  };
+  let n = 0;
+  document.querySelectorAll("#legendGrid>div").forEach(d => {
+   const k = d.dataset.k, p = d.querySelector(".pill");
+   const here = k ? [ ...scope.querySelectorAll(has[k]) ].some(e => e.offsetParent) : !!(p && pills.has(p.textContent.trim()));
+   d.classList.toggle("here", here);
+   if (here) n++;
+  });
+  document.getElementById("legendGrid").classList.toggle("has-here", n > 0);
+  document.getElementById("helpHint").textContent = n ? "· on your screen right now" : "";
+  const all = document.getElementById("helpAll"), grid = document.getElementById("legendGrid");
+  all.classList.toggle("hidden", !n);
+  all.textContent = grid.classList.contains("all") ? "Show less" : `Show all ${grid.children.length}`;
+ }
+ var HELP_PILL = {};
+ function initHelp() {
+  document.getElementById("legendDetails").addEventListener("toggle", e => {
+   if (e.target.open) helpRender();
+  });
+  document.getElementById("helpAll").addEventListener("click", () => {
+   document.getElementById("legendGrid").classList.toggle("all");
+   helpRender();
+  });
+  [ "tabQuickBtn", "tabCompareBtn", "tabSideBtn" ].forEach(id => document.getElementById(id).addEventListener("click", () => {
+   if (document.getElementById("legendDetails").open) helpRender();
+  }));
+  document.querySelectorAll("#legendGrid>div").forEach(d => {
+   const p = d.querySelector(".pill");
+   if (p) HELP_PILL[p.textContent.trim()] = d.lastElementChild.textContent.trim();
+  });
+  document.addEventListener("mouseover", e => {
+   const p = e.target.closest && e.target.closest(".pill");
+   if (p && !p.title && !p.closest("#legendGrid")) {
+    const t = HELP_PILL[p.textContent.trim()];
+    if (t) p.title = t;
+   }
+  });
+ }
+ function invSearchCandidates(text2) {
+  const s = String(text2 === null || text2 === void 0 ? "" : text2).trim();
+  if (!s || s === "—") return [];
+  const cands = new Set([ s ]);
+  const isoDate = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (isoDate) {
+   cands.add(isoDate[1] + isoDate[2] + isoDate[3]);
+   cands.add(isoDate[3] + "-" + isoDate[2] + "-" + isoDate[1]);
+   cands.add(isoDate[3] + "/" + isoDate[2] + "/" + isoDate[1]);
+  }
+  const numMatch = s.match(/-?\d+(?:[.,]\d+)?/);
+  if (numMatch && !isoDate) {
+   const rawNum = numMatch[0];
+   cands.add(rawNum);
+   const n = Number(rawNum.replace(",", "."));
+   if (!isNaN(n)) {
+    cands.add(String(n));
+    cands.add(n.toFixed(2));
+    cands.add(n.toFixed(0));
+    cands.add(n.toFixed(2).replace(".", ","));
+   }
+  }
+  const first = s.split(",")[0].trim();
+  if (first && first !== s) cands.add(first);
+  return [ ...cands ].filter(Boolean);
+ }
+ function invRawSetHint(msg) {
+  const el = document.getElementById("invRawHint");
+  if (el) el.textContent = msg || "";
+ }
+ var matchNavState = {};
+ function hideMatchNav(containerId) {
+  matchNavState[containerId] = null;
+  const badge = document.getElementById("nav-" + containerId);
+  if (badge) badge.classList.add("hidden");
+ }
+ function showMatch(containerId) {
+  const st = matchNavState[containerId];
+  const badge = document.getElementById("nav-" + containerId);
+  if (!st || !st.rows.length) {
+   if (badge) badge.classList.add("hidden");
+   return;
+  }
+  const row = st.rows[st.idx];
+  row.scrollIntoView({
+   behavior: "smooth",
+   block: "center"
+  });
+  row.classList.add("src-hl");
+  setTimeout(() => row.classList.remove("src-hl"), 2200);
+  if (badge) {
+   const cnt = badge.querySelector(".nav-count");
+   if (cnt) cnt.textContent = st.idx + 1 + " / " + st.rows.length;
+   badge.classList.toggle("hidden", st.rows.length <= 1);
+   badge.title = `This value appears ${st.rows.length} times in the raw message — use ‹ › to step through each one.`;
+  }
+ }
+ function stepMatch(containerId, dir) {
+  const st = matchNavState[containerId];
+  if (!st || !st.rows.length) return;
+  st.idx = (st.idx + dir + st.rows.length) % st.rows.length;
+  showMatch(containerId);
+ }
+ function genericFindAndFlash(containerId, text2) {
+  const container = document.getElementById(containerId);
+  if (!container || !container.children.length) {
+   hideMatchNav(containerId);
+   return 0;
+  }
+  const cands = invSearchCandidates(text2);
+  if (!cands.length) {
+   hideMatchNav(containerId);
+   return 0;
+  }
+  const rows = [ ...container.children ];
+  let matches = [];
+  for (const c of cands) {
+   matches = rows.filter(r => r.textContent.includes(c));
+   if (matches.length) break;
+  }
+  if (!matches.length) {
+   hideMatchNav(containerId);
+   return 0;
+  }
+  matchNavState[containerId] = {
+   rows: matches,
+   idx: 0
+  };
+  showMatch(containerId);
+  return matches.length;
+ }
+ function invRawFindAndFlash(side, text2) {
+  const pair = window.__invRawPair;
+  if (!pair || !pair[side]) return false;
+  const elId = side === "sup" ? "invRawSup" : "invRawBol";
+  const n = genericFindAndFlash(elId, text2);
+  return n > 0;
+ }
+ function jumpToInvSource(side, text2) {
+  if (text2 === void 0 || text2 === null || text2 === "" || text2 === "—") return;
+  const det = document.getElementById("invRawDetails");
+  if (det && !det.open) det.open = true;
+  invRawSetHint("");
+  requestAnimationFrame(() => {
+   const sides = side === "both" ? [ "sup", "bol" ] : [ side ];
+   let any = false;
+   sides.forEach(s => {
+    if (invRawFindAndFlash(s, text2)) any = true;
+   });
+   if (!any) invRawSetHint(`No exact source line found for "${text2}".`);
+  });
+ }
+ function jumpToFactsSource(side, text2) {
+  if (text2 === void 0 || text2 === null || text2 === "" || text2 === "—") return;
+  const det = document.getElementById("rawDetails");
+  if (det && !det.open) det.open = true;
+  requestAnimationFrame(() => {
+   const sides = side === "both" ? [ "sup", "bol" ] : [ side ];
+   sides.forEach(s => genericFindAndFlash(s === "sup" ? "rawSup" : "rawBol", text2));
+  });
+ }
+ function jumpToQuickSource(text2) {
+  if (text2 === void 0 || text2 === null || text2 === "" || text2 === "—") return;
+  requestAnimationFrame(() => genericFindAndFlash("quickOutput", text2));
+ }
+ function jumpToEmptyAmount(side, name, pos, doc) {
+  const det = side ? document.getElementById("invRawDetails") : null;
+  if (det && !det.open) det.open = true;
+  if (side) invRawSetHint("");
+  const id = side === "sup" ? "invRawSup" : side === "bol" ? "invRawBol" : "quickOutput";
+  requestAnimationFrame(() => {
+   const row = emptyAmountRow(document.getElementById(id), name, pos, doc);
+   if (!row) {
+    hideMatchNav(id);
+    if (side) invRawSetHint(`No exact source line found for the empty ${name}.`);
+    return;
+   }
+   matchNavState[id] = {
+    rows: [ row ],
+    idx: 0
+   };
+   showMatch(id);
+  });
+ }
+ function emptyAmountRow(container, name, pos, doc) {
+  const rows = container ? [ ...container.children ] : [];
+  const starts = [];
+  let text2 = "";
+  rows.forEach(r => {
+   starts.push(text2.length);
+   text2 += (r.lastElementChild || r).textContent + "\n";
+  });
+  const from = doc ? ([ ...text2.matchAll(/<\?xml\s/g) ][doc] || {
+   index: 0
+  }).index : 0;
+  const attrs = `(?:\\s(?:[^<>"']|"[^"]*"|'[^']*')*?)?`;
+  const tag = "(?:[\\w.-]+:)?" + name;
+  const re = new RegExp(`\x3c!--[\\s\\S]*?--\x3e|<!\\[CDATA\\[[\\s\\S]*?\\]\\]>|(<${tag}${attrs}(?:/>|>(?:\\s|\x3c!--[\\s\\S]*?--\x3e)*</${tag}\\s*>))`, "g");
+  re.lastIndex = from;
+  let m, n = 0;
+  while ((m = re.exec(text2)) !== null) {
+   if (!m[1] || n++ < pos) continue;
+   let i = starts.length - 1;
+   while (i > 0 && starts[i] > m.index) i--;
+   return rows[i];
+  }
+  return null;
+ }
+ function colorizeSegment(seg, delims) {
+  let html = "";
+  for (let i = 0; i < seg.length; i++) {
+   const ch = seg[i];
+   if (delims.rel && ch === delims.rel && i + 1 < seg.length) {
+    html += esc(ch + seg[i + 1]);
+    i++;
+   } else if (ch === delims.elem) html += `<span class="sep-elem">${esc(ch)}</span>`; else if (ch === delims.comp) html += `<span class="sep-comp">${esc(ch)}</span>`; else html += esc(ch);
+  }
+  const tag = seg.match(/^[A-Z]{2,3}/);
+  return tag ? html.replace(tag[0], `<span class="seg-tag">${tag[0]}</span>`) : html;
+ }
+ function xmlDisplayLines(raw) {
+  const lines = String(raw || "").split(/\r?\n/);
+  const longest = lines.reduce((m, l) => Math.max(m, l.length), 0);
+  if (isXmlText(raw) && longest > 400) {
+   try {
+    const pretty = indentXml(raw);
+    if (pretty) return pretty.split("\n");
+   } catch {}
+  }
+  return lines;
+ }
+ var sxMax = () => Math.min(6, Math.max(4, Math.floor(window.innerWidth * .96 / 380)));
+ var sx = [];
+ var sxSeq = 0;
+ var sxPasted = 0;
+ function sxStatus(m, e) {
+  const el = document.getElementById("sxStatus");
+  el.textContent = m || "";
+  el.className = "status" + (e ? " error" : "");
+ }
+ async function zipQTexts(q) {
+  if (q.texts) return q.texts;
+  const zip = await JSZip.loadAsync(q.file || await q.handle.getFile());
+  const es = [];
+  zip.forEach((path, entry) => {
+   if (!entry.dir && !path.includes("__MACOSX") && !path.split("/").pop().startsWith(".")) es.push({
+    path: path,
+    entry: entry
+   });
+  });
+  let bolE = null, supE = null;
+  if (es.length === 1) supE = es[0]; else {
+   for (const it of es) {
+    if (/bol/.test(it.path.toLowerCase().split("/")[0])) bolE = it; else supE = it;
+   }
+   if (es.length >= 2) {
+    supE = supE || es[0];
+    bolE = bolE || es.find(e => e !== supE) || null;
+   }
+  }
+  const rd = async e => e ? decodeFileBytes(await e.entry.async("uint8array")) : null;
+  return q.texts = {
+   sup: await rd(supE),
+   bol: await rd(bolE)
+  };
+ }
+ function sxLinesHtml(raw) {
+  const row = (h, i) => '<div class="rl"><span class="g">' + (i + 1) + "</span><span>" + h + "</span></div>";
+  if (isXmlText(raw)) return xmlDisplayLines(raw).map((ln, i) => row(esc(ln), i)).join("");
+  if (isFlatRecords(raw)) return raw.split(/\r?\n/).map((ln, i) => row(esc(ln), i)).join("");
+  const delims = detectDelims(raw), segs = splitSegments(raw).segs;
+  if (!segs.length) return raw.split(/\r?\n/).map((ln, i) => row(esc(ln), i)).join("");
+  return segs.map((seg, i) => row(colorizeSegment(seg, delims) + '<span class="sep-term">' + esc(delims.term) + "</span>", i)).join("");
+ }
+ function sxText(c) {
+  return c.texts[c.side] || c.texts.sup || c.texts.bol || "";
+ }
+ function sxAdd(col) {
+  if (sx.length >= sxMax()) {
+   sxStatus(`${sxMax()} messages is the most that fits next to each other on this screen. Remove one first.`, true);
+   return false;
+  }
+  sx.push(Object.assign({
+   id: ++sxSeq
+  }, col));
+  return true;
+ }
+ function sxAddText(text2, label) {
+  if (!String(text2 || "").trim()) {
+   sxStatus("That message is empty.", true);
+   return;
+  }
+  if (sxAdd({
+   label: label || `Pasted message ${++sxPasted}`,
+   texts: {
+    sup: text2,
+    bol: null
+   },
+   side: "sup",
+   key: null,
+   plain: true
+  })) {
+   sxStatus("");
+   sxRender();
+  }
+ }
+ async function sxAddPkg(q) {
+  let t;
+  try {
+   t = await zipQTexts(q);
+  } catch (err) {
+   sxStatus(`Couldn’t open "${q.name}": ${err.message}`, true);
+   return;
+  }
+  if (!t.sup && !t.bol) {
+   sxStatus(`No message found in "${q.name}".`, true);
+   return;
+  }
+  const have = sx.filter(c => c.key === q.key).map(c => c.side);
+  const want = [ sxDefaultSide(), "sup", "bol" ].find(sd => t[sd] && !have.includes(sd));
+  if (!want) {
+   sxStatus("Both messages of this package are already shown.");
+   return;
+  }
+  if (sxAdd({
+   label: zqPairLabel(q),
+   texts: t,
+   side: want,
+   key: q.key
+  })) {
+   sxStatus("");
+   sxRender();
+  }
+ }
+ async function sxAddPkgPair(q) {
+  let t;
+  try {
+   t = await zipQTexts(q);
+  } catch (err) {
+   sxStatus(`Couldn’t open "${q.name}": ${err.message}`, true);
+   return;
+  }
+  for (const sd of [ "sup", "bol" ]) {
+   if (!t[sd] || sx.some(c => c.key === q.key && c.side === sd)) continue;
+   if (!sxAdd({
+    label: zqPairLabel(q),
+    texts: t,
+    side: sd,
+    key: q.key
+   })) break;
+  }
+  sxRender();
+ }
+ var sxSide = "sup";
+ function sxDefaultSide() {
+  return sxSide;
+ }
+ function sxComparePair() {
+  if (!cstate.sup || !cstate.bol || !cstate.sup.text || !cstate.bol.text) return null;
+  const q = zipQ.find(x => x.key === zipQActive && cstate.source && cstate.source.zip === x.name);
+  return {
+   label: q ? zqPairLabel(q) : "",
+   key: q ? q.key : "compare",
+   texts: {
+    sup: cstate.sup.text,
+    bol: cstate.bol.text
+   },
+   names: {
+    sup: cstate.sup.name || "Supplier message",
+    bol: cstate.bol.name || "bol message"
+   }
+  };
+ }
+ function sxShowPair() {
+  const p = sxComparePair();
+  if (!p) return;
+  sx.length = 0;
+  [ "sup", "bol" ].forEach(sd => sx.push({
+   id: ++sxSeq,
+   label: p.label || p.names[sd],
+   texts: p.texts,
+   side: sd,
+   key: p.key
+  }));
+  sxStatus("");
+  sxRender();
+ }
+ function sxEnter() {
+  if (!sx.length && sxComparePair()) sxShowPair(); else sxRender();
+ }
+ function sxChips() {
+  const wrap = document.getElementById("sxPkgWrap");
+  if (!wrap) return;
+  wrap.classList.toggle("hidden", !zipQ.length);
+  document.getElementById("sxChips").innerHTML = zipQ.map((q, i) => {
+   const on = sx.some(c => c.key === q.key);
+   return `<button type="button" class="sx-chip${on ? " on" : ""}" data-i="${i}" title="${esc(q.name)}${on ? " · shown; click to add its other message" : " · click to add"}">${esc(zqPairLabel(q))}</button>`;
+  }).join("");
+ }
+ function sxRender() {
+  const box = document.getElementById("sxCols");
+  box.style.setProperty("--sx-n", Math.max(1, sx.length));
+  box.innerHTML = sx.length ? sx.map(c => {
+   const both = !!(c.texts.sup && c.texts.bol), text2 = sxText(c), kind = detectMsgType(text2) || (isXmlText(text2) ? "XML" : "");
+   const role = c.plain ? "" : c.side === "bol" ? "bol output" : "Supplier, original";
+   const flip = both ? `<span class="lang-switch sx-seg" role="group" aria-label="Which message of this package"><button type="button" class="sx-seg-btn${c.side === "sup" ? " active" : ""}" data-side="sup">Original</button><button type="button" class="sx-seg-btn${c.side === "bol" ? " active" : ""}" data-side="bol">bol output</button></span>` : role ? `<span class="sx-role">${role}</span>` : "";
+   return `<div class="sx-col ${c.plain ? "plain" : c.side}" data-id="${c.id}">\n      <div class="sx-head" title="Drag to move this column">\n        <div class="sx-title">${kind ? `<span class="sx-kind">${esc(kind)}</span>` : ""}<span class="sx-name" title="${esc(c.label)}">${esc(c.label)}</span><button type="button" class="sx-x" title="Remove this message" aria-label="Remove this message">×</button></div>\n        <div class="sx-tools">${flip}<span class="sx-count" id="sxCount-${c.id}"></span></div>\n      </div>\n      <div class="sx-body" id="sxBody-${c.id}">${sxLinesHtml(text2)}</div>\n    </div>`;
+  }).join("") : `<div class="panel sx-empty"><div class="empty-state"><strong>Nothing next to each other yet.</strong><br>${zipQ.length ? "Pick packages above, paste a message, or open files." : "Paste a message or open files. Packages you load in Compare (or send from Transus) can be picked here too."}</div></div>`;
+  const perKey = {};
+  sx.forEach(c => {
+   if (c.texts.sup && c.texts.bol) perKey[c.key] = (perKey[c.key] || 0) + 1;
+  });
+  const single = sx.filter(c => perKey[c.key] === 1);
+  document.getElementById("sxBar").classList.toggle("hidden", !sx.length);
+  document.getElementById("sxAllWrap").classList.toggle("hidden", single.length < 2);
+  [ "sup", "bol" ].forEach(sd => document.getElementById(sd === "sup" ? "sxAllSup" : "sxAllBol").classList.toggle("active", single.length > 1 && single.every(c => c.side === sd)));
+  document.getElementById("sxClearBtn").classList.toggle("hidden", !sx.length);
+  const p = sxComparePair();
+  document.getElementById("sxPairBtn").classList.toggle("hidden", !p || sx.length === 2 && sx.every(c => c.texts === p.texts || c.texts.sup === p.texts.sup && c.texts.bol === p.texts.bol) && sx[0].side !== sx[1].side);
+  sxChips();
+  sxFindRun();
+  if (document.getElementById("legendDetails").open) helpRender();
+ }
+ function sxFindRun() {
+  const v = document.getElementById("sxFind").value.trim();
+  sx.forEach(c => {
+   const body = document.getElementById("sxBody-" + c.id), cnt = document.getElementById("sxCount-" + c.id);
+   if (!body) return;
+   const rows = [ ...body.children ];
+   let hits = [];
+   if (v.length >= 2) {
+    for (const cand of invSearchCandidates(v)) {
+     hits = rows.filter(r => r.lastElementChild.textContent.includes(cand));
+     if (hits.length) break;
+    }
+   }
+   rows.forEach(r => r.classList.toggle("sx-hit", hits.includes(r)));
+   cnt.textContent = v.length >= 2 ? hits.length ? `${hits.length} line${hits.length > 1 ? "s" : ""} with it` : "not in this message" : "";
+   if (hits.length) body.scrollTop = Math.max(0, hits[0].offsetTop - body.offsetTop - 60);
+  });
+ }
+ function sxPasteBox(on) {
+  document.getElementById("sxPasteBox").classList.toggle("hidden", !on);
+  const ta = document.getElementById("sxPasteTxt");
+  if (on) ta.focus(); else ta.value = "";
+ }
+ function sxFindSelection(e) {
+  if (!e.target.closest(".sx-body")) return;
+  const t = String(window.getSelection() || "").trim();
+  if (t.length < 3 || t.length > 60 || /\s/.test(t)) return;
+  document.getElementById("sxFind").value = t;
+  sxFindRun();
+ }
+ function sxColumnClick(e) {
+  const col = e.target.closest(".sx-col");
+  if (!col) return;
+  const i = sx.findIndex(c => c.id === +col.dataset.id);
+  if (i < 0) return;
+  if (e.target.closest(".sx-x")) {
+   sx.splice(i, 1);
+   sxStatus("");
+   sxRender();
+   return;
+  }
+  const b = e.target.closest(".sx-seg-btn");
+  if (b && sx[i].texts[b.dataset.side]) {
+   sx[i].side = b.dataset.side;
+   sxRender();
+  }
+ }
+ function sxShowSide(side) {
+  sxSide = side;
+  const perKey = {};
+  sx.forEach(c => {
+   if (c.texts.sup && c.texts.bol) perKey[c.key] = (perKey[c.key] || 0) + 1;
+  });
+  sx.forEach(c => {
+   if (perKey[c.key] === 1) c.side = sxSide;
+  });
+  sxRender();
+ }
+ function sxClear() {
+  sx.length = 0;
+  document.getElementById("sxFind").value = "";
+  sxStatus("");
+  sxRender();
+ }
+ function sxPasteAdd() {
+  const t = document.getElementById("sxPasteTxt").value;
+  if (!t.trim()) {
+   sxStatus("Paste the message text first.", true);
+   return;
+  }
+  sxAddText(t);
+  sxPasteBox(false);
+ }
+ async function sxAddFiles(e) {
+  const files = [ ...e.target.files ];
+  e.target.value = "";
+  for (const f of files) {
+   if (sx.length >= sxMax()) {
+    sxAdd({});
+    break;
+   }
+   sxAddText(await readFileText(f), f.name);
+  }
+ }
+ function sxPasteAnywhere(ev) {
+  if (!document.getElementById("viewSide").classList.contains("active")) return;
+  const t = ev.target;
+  if (t && t.closest && t.closest("input,textarea,select,[contenteditable]")) return;
+  const text2 = ev.clipboardData && ev.clipboardData.getData("text") || "";
+  if (text2.trim().length < 20) return;
+  ev.preventDefault();
+  sxAddText(text2);
+ }
+ function initSideBySide() {
+  const on = (id, event, listener) => document.getElementById(id).addEventListener(event, listener);
+  dragSort(document.getElementById("sxCols"), ".sx-col", ".sx-head", (f, t) => {
+   const [c] = sx.splice(f, 1);
+   sx.splice(t, 0, c);
+  });
+  on("sxCols", "mouseup", sxFindSelection);
+  on("sxCols", "click", sxColumnClick);
+  on("sxFind", "input", sxFindRun);
+  on("sxAllSup", "click", () => sxShowSide("sup"));
+  on("sxAllBol", "click", () => sxShowSide("bol"));
+  on("sxChips", "click", e => {
+   const b = e.target.closest(".sx-chip");
+   if (b && zipQ[+b.dataset.i]) sxAddPkg(zipQ[+b.dataset.i]);
+  });
+  on("sxPairBtn", "click", sxShowPair);
+  on("sxClearBtn", "click", sxClear);
+  on("sxPasteBtn", "click", () => sxPasteBox(document.getElementById("sxPasteBox").classList.contains("hidden")));
+  on("sxPasteCancel", "click", () => sxPasteBox(false));
+  on("sxPasteAdd", "click", sxPasteAdd);
+  on("sxFileInput", "change", sxAddFiles);
+  document.addEventListener("paste", sxPasteAnywhere);
+ }
+ var TAB_IDS = {
+  compare: "tabCompareBtn",
+  quick: "tabQuickBtn",
+  side: "tabSideBtn"
+ };
+ function tabOrder() {
+  return [ ...document.querySelectorAll(".tabs > .tab") ].map(b => Object.keys(TAB_IDS).find(k => TAB_IDS[k] === b.id));
+ }
+ function showTab(which) {
+  const v = which === "quick" || which === "side" ? which : "compare";
+  [ [ "quick", "tabQuickBtn", "viewQuick" ], [ "compare", "tabCompareBtn", "viewCompare" ], [ "side", "tabSideBtn", "viewSide" ] ].forEach(([k, b, sec]) => {
+   document.getElementById(b).classList.toggle("active", k === v);
+   document.getElementById(b).setAttribute("aria-selected", k === v ? "true" : "false");
+   document.getElementById(sec).classList.toggle("active", k === v);
+  });
+  document.querySelector(".app").classList.toggle("wide", v === "side");
+  const order = tabOrder(), to = order.indexOf(v);
+  if (showTab.at !== void 0 && showTab.at !== to) {
+   const el = document.getElementById({
+    quick: "viewQuick",
+    compare: "viewCompare",
+    side: "viewSide"
+   }[v]);
+   el.classList.remove("swipe-l", "swipe-r");
+   void el.offsetWidth;
+   el.classList.add(to > showTab.at ? "swipe-r" : "swipe-l");
+   el.addEventListener("animationend", () => el.classList.remove("swipe-l", "swipe-r"), {
+    once: true
+   });
+  }
+  showTab.at = to;
+  if (v === "side") sxEnter();
+  try {
+   pkgOrderSync();
+  } catch {}
+ }
+ function savedTabOrder() {
+  try {
+   const saved = JSON.parse(localStorage.getItem("echo.tabOrder") || "null");
+   const known = Object.keys(TAB_IDS);
+   if (Array.isArray(saved) && saved.length === 3 && known.every(k => saved.includes(k))) return saved;
+  } catch {}
+  return [];
+ }
+ function keepTabOrder() {
+  const active = document.querySelector(".tabs > .tab.active");
+  showTab.at = [ ...document.querySelectorAll(".tabs > .tab") ].indexOf(active);
+  try {
+   localStorage.setItem("echo.tabOrder", JSON.stringify(tabOrder()));
+  } catch {}
+ }
+ function moveTabByKey(e) {
+  if (!e.altKey || !e.shiftKey || e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+  const bar = e.currentTarget, tabs = [ ...bar.querySelectorAll(".tab") ], tab = document.activeElement, from = tabs.indexOf(tab);
+  if (from < 0) return;
+  const to = from + (e.key === "ArrowLeft" ? -1 : 1);
+  if (to < 0 || to >= tabs.length) return;
+  e.preventDefault();
+  tabs.splice(from, 1);
+  tabs.splice(to, 0, tab);
+  tabs.forEach(x => bar.appendChild(x));
+  keepTabOrder();
+  tab.focus();
+ }
+ function placeTabMarker(bar) {
+  const active = bar.querySelector(".tab.active");
+  if (!active || !active.offsetWidth) {
+   bar.classList.remove("ind", "ind-go");
+   return;
+  }
+  bar.style.setProperty("--ind-x", active.offsetLeft + "px");
+  bar.style.setProperty("--ind-w", active.offsetWidth + "px");
+  if (!bar.classList.contains("ind")) {
+   bar.classList.add("ind");
+   requestAnimationFrame(() => requestAnimationFrame(() => bar.classList.add("ind-go")));
+  }
+ }
+ function watchTabMarker(bar) {
+  if (typeof ResizeObserver !== "function") return;
+  const place = () => placeTabMarker(bar);
+  place();
+  new ResizeObserver(place).observe(bar);
+  new MutationObserver(place).observe(bar, {
+   childList: true,
+   subtree: true,
+   attributes: true,
+   attributeFilter: [ "class" ]
+  });
+ }
+ function initTabs() {
+  const bar = document.querySelector(".tabs");
+  bar.querySelectorAll(".tab").forEach(b => {
+   b.title = "Drag to change the order of the tabs";
+  });
+  savedTabOrder().forEach(k => bar.appendChild(document.getElementById(TAB_IDS[k])));
+  dragSort(bar, ".tab", ".tab", keepTabOrder);
+  bar.addEventListener("keydown", moveTabByKey);
+  watchTabMarker(bar);
+  Object.entries(TAB_IDS).forEach(([view, id]) => document.getElementById(id).addEventListener("click", () => showTab(view)));
+  showTab("compare");
+  document.getElementById("compareStatus").textContent = pickCompareIntro();
+  quickSetStatus(pickQuickIntro());
  }
  function transusParts(html) {
   const d = document.createElement("div");
@@ -18585,29 +19555,6 @@ tbody tr {
    block: "start"
   });
  }
- function colorizeSegment(seg, delims) {
-  let html = "";
-  for (let i = 0; i < seg.length; i++) {
-   const ch = seg[i];
-   if (delims.rel && ch === delims.rel && i + 1 < seg.length) {
-    html += esc(ch + seg[i + 1]);
-    i++;
-   } else if (ch === delims.elem) html += `<span class="sep-elem">${esc(ch)}</span>`; else if (ch === delims.comp) html += `<span class="sep-comp">${esc(ch)}</span>`; else html += esc(ch);
-  }
-  const tag = seg.match(/^[A-Z]{2,3}/);
-  return tag ? html.replace(tag[0], `<span class="seg-tag">${tag[0]}</span>`) : html;
- }
- function xmlDisplayLines(raw) {
-  const lines = String(raw || "").split(/\r?\n/);
-  const longest = lines.reduce((m, l) => Math.max(m, l.length), 0);
-  if (isXmlText(raw) && longest > 400) {
-   try {
-    const pretty = indentXml(raw);
-    if (pretty) return pretty.split("\n");
-   } catch {}
-  }
-  return lines;
- }
  function renderQuickOriginal(raw, msgType) {
   return isXmlText(raw) || isFlatRecords(raw) ? renderLines(raw, msgType) : renderSegments(raw, msgType);
  }
@@ -18773,6 +19720,11 @@ tbody tr {
    zipTake([ f ]);
    return;
   }
+  if (/\.zip$/i.test(f.name)) {
+   showTab("compare");
+   zipTake([ f ]);
+   return;
+  }
   readFileText(f).then(t => {
    document.getElementById("quickInput").value = t;
    quickFormat();
@@ -18824,831 +19776,6 @@ tbody tr {
    const copied = await writeClipboard(appState.quickPlain);
    quickSetStatus(copied ? "Copied to clipboard." : "Copy failed.", !copied);
   });
- }
- var MSG_SHAPE_PLAIN = new Set([ "LIN", "CPS", "PAC", "SEQ" ]);
- function msgShape(raw) {
-  const m = new Map, put = k => m.set(k, (m.get(k) || 0) + 1);
-  if (isXmlText(raw) && !isSegmentXml(raw)) {
-   const doc = (new DOMParser).parseFromString(prepareXmlText(raw).text, "application/xml");
-   if (doc.getElementsByTagName("parsererror").length) return null;
-   const walk = (el, path) => {
-    const p = path ? path + " / " + el.localName : el.localName, kids2 = [ ...el.children ];
-    if (kids2.length) kids2.forEach(k => walk(k, p)); else if (el.textContent.trim()) put(p);
-   };
-   walk(doc.documentElement, "");
-   return {
-    kind: "XML",
-    m: m
-   };
-  }
-  const {segs: segs, delims: delims} = splitSegments(isSegmentXml(raw) ? segmentXmlToEdifact(raw) : raw);
-  if (!segs.some(x => /^UNH/.test(x))) return null;
-  segs.forEach(x => {
-   const el = splitEsc(x, delims.elem, delims.rel), tag = el[0];
-   if (!/^[A-Z]{3}$/.test(tag) || /^UN[ABHTZ]$/.test(tag)) return;
-   const q = splitEsc(el[1] || "", delims.comp, delims.rel)[0];
-   put(MSG_SHAPE_PLAIN.has(tag) || !/^[A-Z0-9]{1,3}$/.test(q) ? tag : tag + delims.elem + q);
-  });
-  return {
-   kind: "EDIFACT",
-   m: m
-  };
- }
- function msgShapeDiff(a, b) {
-  const only = (x, y) => [ ...x.m.keys() ].filter(k => !y.m.has(k)).sort();
-  return {
-   onlyA: only(a, b),
-   onlyB: only(b, a),
-   both: [ ...a.m.keys() ].filter(k => b.m.has(k)).length
-  };
- }
- function zqPairLabel(q) {
-  return [ q.kind, (pkgMeta[q.name] || {}).supplier, q.name.replace(/\.zip$/i, "") ].filter(Boolean).join(" · ");
- }
- function zqPairSync() {
-  const box = document.getElementById("zqPair");
-  box.classList.toggle("hidden", zipQ.length < 2);
-  if (zipQ.length > 1) document.getElementById("zipMore").classList.remove("hidden");
-  const sig = zipQ.map(zqPairLabel).join("|");
-  if (box.dataset.sig === sig) return;
-  box.dataset.sig = sig;
-  [ "zqPairA", "zqPairB" ].forEach((id, n) => {
-   const sel = document.getElementById(id), was = sel.value;
-   sel.innerHTML = zipQ.map(q => `<option value="${esc(q.key)}">${esc(zqPairLabel(q))}</option>`).join("");
-   sel.value = zipQ.some(q => q.key === was) ? was : (zipQ[n] || zipQ[0] || {}).key || "";
-  });
- }
- function zqPairRun() {
-  const out = document.getElementById("zqPairOut");
-  const pick2 = id => zipQ.find(q => q.key === document.getElementById(id).value);
-  const A = pick2("zqPairA"), B = pick2("zqPairB");
-  const say = t => {
-   out.innerHTML = `<div class="dim">${t}</div>`;
-  };
-  if (!A || !B) return;
-  if (A === B) {
-   say("Pick two different packages.");
-   return;
-  }
-  if (A.supText === void 0 || B.supText === void 0) {
-   say("Still reading these packages. Try again in a moment.");
-   return;
-  }
-  let a, b;
-  try {
-   a = msgShape(A.supText);
-   b = msgShape(B.supText);
-  } catch {
-   a = b = null;
-  }
-  if (!a || !b) {
-   say("ECHO couldn’t read the build-up of one of these two messages.");
-   return;
-  }
-  if (a.kind !== b.kind) {
-   say(`These two are in different formats (${a.kind} and ${b.kind}), so their build-up can’t be put side by side.`);
-   return;
-  }
-  const d = msgShapeDiff(a, b);
-  const tags = (arr, m) => arr.map(k => `<span class="seg">${esc(k)}${m.get(k) > 1 ? " ×" + m.get(k) : ""}</span>`).join(" ");
-  const part = (label, arr, m) => arr.length ? `<div class="zq-pair-part"><strong>${label} (${arr.length})</strong><div class="zq-pair-tags">${tags(arr, m)}</div></div>` : "";
-  out.innerHTML = d.onlyA.length || d.onlyB.length ? part("Only in the first message", d.onlyA, a.m) + part("Only in the second message", d.onlyB, b.m) + `<div class="dim">${d.both} building block${d.both === 1 ? " is" : "s are"} in both. Values are not compared.</div>` : `<div class="dim">Both messages are built from the same ${d.both} building blocks. Values are not compared.</div>`;
- }
- function initPackagePair() {
-  document.getElementById("zqPairBtn").addEventListener("click", zqPairRun);
- }
- function slideFrom(item, transform) {
-  item.classList.remove("drag-slide");
-  item.style.transition = "none";
-  item.style.transform = transform;
-  void item.offsetWidth;
-  item.classList.add("drag-slide");
-  item.style.transition = "transform .22s cubic-bezier(.2,.7,.2,1)";
-  item.style.transform = "";
- }
- function dragSort(container, sel, handleSel, onMove) {
-  const items = () => [ ...container.children ].filter(x => x.matches(sel));
-  let justDragged = false;
-  container.addEventListener("click", ev => {
-   if (justDragged) {
-    ev.stopPropagation();
-    ev.preventDefault();
-   }
-  }, true);
-  container.addEventListener("pointerdown", e => {
-   if (e.button !== 0) return;
-   const h = e.target.closest(handleSel), el = h && h.closest(sel);
-   if (!el || el.parentElement !== container) return;
-   const ctl = e.target.closest("button,input,a,select,label");
-   if (ctl && ctl !== h && h.contains(ctl)) return;
-   const list = items();
-   if (list.length < 2) return;
-   const y = list.some(x => x.offsetTop !== list[0].offsetTop);
-   const pos = x => y ? x.offsetTop : x.offsetLeft, size = x => y ? x.offsetHeight : x.offsetWidth, pt = ev => y ? ev.clientY : ev.clientX;
-   const from = list.indexOf(el), p0 = pt(e), o0 = pos(el);
-   let on = false;
-   const slide = (others, before) => others.forEach(x => {
-    const d = before.get(x) - pos(x);
-    if (d) slideFrom(x, y ? `translateY(${d}px)` : `translateX(${d}px)`);
-   });
-   const follow = () => {
-    const d = lastP - p0 - (pos(el) - o0);
-    el.style.transform = y ? `translateY(${d}px)` : `translateX(${d}px)`;
-   };
-   let lastP = p0;
-   const moveEv = ev => {
-    lastP = pt(ev);
-    if (!on) {
-     if (Math.abs(lastP - p0) < 6) return;
-     on = true;
-     el.classList.add("drag-lift");
-     document.body.classList.add("dragging");
-     try {
-      el.setPointerCapture(e.pointerId);
-     } catch {}
-    }
-    ev.preventDefault();
-    const others = items().filter(x => x !== el);
-    const mid = o0 + size(el) / 2 + (lastP - p0);
-    const at = others.filter(x => pos(x) + size(x) / 2 < mid).length;
-    if (at !== items().indexOf(el)) {
-     const before = new Map(others.map(x => [ x, pos(x) ]));
-     container.insertBefore(el, others[at] || null);
-     slide(others, before);
-    }
-    follow();
-   };
-   const upEv = () => {
-    window.removeEventListener("pointermove", moveEv);
-    window.removeEventListener("pointerup", upEv);
-    window.removeEventListener("pointercancel", upEv);
-    if (!on) return;
-    document.body.classList.remove("dragging");
-    justDragged = true;
-    setTimeout(() => {
-     justDragged = false;
-    }, 0);
-    el.classList.remove("drag-lift");
-    el.style.transition = "transform .2s cubic-bezier(.2,.7,.2,1)";
-    el.style.transform = "";
-    setTimeout(() => {
-     el.style.transition = "";
-     items().forEach(x => {
-      x.style.transition = "";
-      x.style.transform = "";
-      x.classList.remove("drag-slide");
-     });
-    }, 240);
-    const to = items().indexOf(el);
-    if (to !== from) onMove(from, to);
-   };
-   window.addEventListener("pointermove", moveEv, {
-    passive: false
-   });
-   window.addEventListener("pointerup", upEv);
-   window.addEventListener("pointercancel", upEv);
-  });
- }
- var HELP_STEPS = {
-  compare: [ [ "Drop the package", "A Transus ZIP with both messages, or the supplier and bol file separately." ], [ "Start at the verdict", "One line says how the comparison came out and where to look. The tiles under it say which message this is." ], [ "Open what stands out", 'Findings are sorted by what needs attention first. Click a value to jump to it in the original message; "Copy for Transus" collects the mapping questions.' ] ],
-  quick: [ [ "Drop one message", "One EDIFACT or XML file, or paste its text." ], [ "Read the summary line", "It says whether anything in the message is worth a second look." ], [ "Open what stands out", "Findings first, then the fields and lines. Click a value to jump to it in the original message." ] ],
-  side: [ [ "Pick the messages", "From your packages, pasted, or as files. Up to four, more on a wide screen." ], [ "Choose the side", "Per package: the supplier’s original or the bol output." ], [ "Find a value", "Type it, or select it in one message, and it is marked in all of them." ] ]
- };
- function helpView() {
-  return document.getElementById("viewQuick").classList.contains("active") ? "quick" : document.getElementById("viewSide").classList.contains("active") ? "side" : "compare";
- }
- function helpHasResult(view) {
-  if (view === "quick") return !!document.getElementById("quickOverview").firstElementChild;
-  if (view === "side") return sx.length > 0;
-  return [ "results", "invoiceResults" ].some(id => !document.getElementById(id).classList.contains("hidden"));
- }
- function helpRender() {
-  const view = helpView(), at = helpHasResult(view) ? 1 : 0;
-  document.getElementById("helpSteps").innerHTML = HELP_STEPS[view].map((st, i) => `<li class="${i < at ? "done" : i === at ? "now" : ""}" title="${esc(st[1])}"><span class="n">${i < at ? "✓" : i + 1}</span><strong>${st[0]}</strong></li>`).join("");
-  const scope = document.getElementById(view === "quick" ? "viewQuick" : view === "side" ? "viewSide" : "viewCompare");
-  const pills = new Set([ ...scope.querySelectorAll(".pill") ].filter(e => e.offsetParent).map(e => e.textContent.trim()));
-  const has = {
-   err: ".findings li.f-err",
-   warn: ".findings li.f-warn,.wc-item",
-   info: ".findings li.f-info",
-   wc: ".wc-item",
-   val: ".clickable-val"
-  };
-  let n = 0;
-  document.querySelectorAll("#legendGrid>div").forEach(d => {
-   const k = d.dataset.k, p = d.querySelector(".pill");
-   const here = k ? [ ...scope.querySelectorAll(has[k]) ].some(e => e.offsetParent) : !!(p && pills.has(p.textContent.trim()));
-   d.classList.toggle("here", here);
-   if (here) n++;
-  });
-  document.getElementById("legendGrid").classList.toggle("has-here", n > 0);
-  document.getElementById("helpHint").textContent = n ? "· on your screen right now" : "";
-  const all = document.getElementById("helpAll"), grid = document.getElementById("legendGrid");
-  all.classList.toggle("hidden", !n);
-  all.textContent = grid.classList.contains("all") ? "Show less" : `Show all ${grid.children.length}`;
- }
- var HELP_PILL = {};
- function initHelp() {
-  document.getElementById("legendDetails").addEventListener("toggle", e => {
-   if (e.target.open) helpRender();
-  });
-  document.getElementById("helpAll").addEventListener("click", () => {
-   document.getElementById("legendGrid").classList.toggle("all");
-   helpRender();
-  });
-  [ "tabQuickBtn", "tabCompareBtn", "tabSideBtn" ].forEach(id => document.getElementById(id).addEventListener("click", () => {
-   if (document.getElementById("legendDetails").open) helpRender();
-  }));
-  document.querySelectorAll("#legendGrid>div").forEach(d => {
-   const p = d.querySelector(".pill");
-   if (p) HELP_PILL[p.textContent.trim()] = d.lastElementChild.textContent.trim();
-  });
-  document.addEventListener("mouseover", e => {
-   const p = e.target.closest && e.target.closest(".pill");
-   if (p && !p.title && !p.closest("#legendGrid")) {
-    const t = HELP_PILL[p.textContent.trim()];
-    if (t) p.title = t;
-   }
-  });
- }
- function invSearchCandidates(text2) {
-  const s = String(text2 === null || text2 === void 0 ? "" : text2).trim();
-  if (!s || s === "—") return [];
-  const cands = new Set([ s ]);
-  const isoDate = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (isoDate) {
-   cands.add(isoDate[1] + isoDate[2] + isoDate[3]);
-   cands.add(isoDate[3] + "-" + isoDate[2] + "-" + isoDate[1]);
-   cands.add(isoDate[3] + "/" + isoDate[2] + "/" + isoDate[1]);
-  }
-  const numMatch = s.match(/-?\d+(?:[.,]\d+)?/);
-  if (numMatch && !isoDate) {
-   const rawNum = numMatch[0];
-   cands.add(rawNum);
-   const n = Number(rawNum.replace(",", "."));
-   if (!isNaN(n)) {
-    cands.add(String(n));
-    cands.add(n.toFixed(2));
-    cands.add(n.toFixed(0));
-    cands.add(n.toFixed(2).replace(".", ","));
-   }
-  }
-  const first = s.split(",")[0].trim();
-  if (first && first !== s) cands.add(first);
-  return [ ...cands ].filter(Boolean);
- }
- function invRawSetHint(msg) {
-  const el = document.getElementById("invRawHint");
-  if (el) el.textContent = msg || "";
- }
- var matchNavState = {};
- function hideMatchNav(containerId) {
-  matchNavState[containerId] = null;
-  const badge = document.getElementById("nav-" + containerId);
-  if (badge) badge.classList.add("hidden");
- }
- function showMatch(containerId) {
-  const st = matchNavState[containerId];
-  const badge = document.getElementById("nav-" + containerId);
-  if (!st || !st.rows.length) {
-   if (badge) badge.classList.add("hidden");
-   return;
-  }
-  const row = st.rows[st.idx];
-  row.scrollIntoView({
-   behavior: "smooth",
-   block: "center"
-  });
-  row.classList.add("src-hl");
-  setTimeout(() => row.classList.remove("src-hl"), 2200);
-  if (badge) {
-   const cnt = badge.querySelector(".nav-count");
-   if (cnt) cnt.textContent = st.idx + 1 + " / " + st.rows.length;
-   badge.classList.toggle("hidden", st.rows.length <= 1);
-   badge.title = `This value appears ${st.rows.length} times in the raw message — use ‹ › to step through each one.`;
-  }
- }
- function stepMatch(containerId, dir) {
-  const st = matchNavState[containerId];
-  if (!st || !st.rows.length) return;
-  st.idx = (st.idx + dir + st.rows.length) % st.rows.length;
-  showMatch(containerId);
- }
- function genericFindAndFlash(containerId, text2) {
-  const container = document.getElementById(containerId);
-  if (!container || !container.children.length) {
-   hideMatchNav(containerId);
-   return 0;
-  }
-  const cands = invSearchCandidates(text2);
-  if (!cands.length) {
-   hideMatchNav(containerId);
-   return 0;
-  }
-  const rows = [ ...container.children ];
-  let matches = [];
-  for (const c of cands) {
-   matches = rows.filter(r => r.textContent.includes(c));
-   if (matches.length) break;
-  }
-  if (!matches.length) {
-   hideMatchNav(containerId);
-   return 0;
-  }
-  matchNavState[containerId] = {
-   rows: matches,
-   idx: 0
-  };
-  showMatch(containerId);
-  return matches.length;
- }
- function invRawFindAndFlash(side, text2) {
-  const pair = window.__invRawPair;
-  if (!pair || !pair[side]) return false;
-  const elId = side === "sup" ? "invRawSup" : "invRawBol";
-  const n = genericFindAndFlash(elId, text2);
-  return n > 0;
- }
- function jumpToInvSource(side, text2) {
-  if (text2 === void 0 || text2 === null || text2 === "" || text2 === "—") return;
-  const det = document.getElementById("invRawDetails");
-  if (det && !det.open) det.open = true;
-  invRawSetHint("");
-  requestAnimationFrame(() => {
-   const sides = side === "both" ? [ "sup", "bol" ] : [ side ];
-   let any = false;
-   sides.forEach(s => {
-    if (invRawFindAndFlash(s, text2)) any = true;
-   });
-   if (!any) invRawSetHint(`No exact source line found for "${text2}".`);
-  });
- }
- function jumpToFactsSource(side, text2) {
-  if (text2 === void 0 || text2 === null || text2 === "" || text2 === "—") return;
-  const det = document.getElementById("rawDetails");
-  if (det && !det.open) det.open = true;
-  requestAnimationFrame(() => {
-   const sides = side === "both" ? [ "sup", "bol" ] : [ side ];
-   sides.forEach(s => genericFindAndFlash(s === "sup" ? "rawSup" : "rawBol", text2));
-  });
- }
- function jumpToQuickSource(text2) {
-  if (text2 === void 0 || text2 === null || text2 === "" || text2 === "—") return;
-  requestAnimationFrame(() => genericFindAndFlash("quickOutput", text2));
- }
- function jumpToEmptyAmount(side, name, pos, doc) {
-  const det = side ? document.getElementById("invRawDetails") : null;
-  if (det && !det.open) det.open = true;
-  if (side) invRawSetHint("");
-  const id = side === "sup" ? "invRawSup" : side === "bol" ? "invRawBol" : "quickOutput";
-  requestAnimationFrame(() => {
-   const row = emptyAmountRow(document.getElementById(id), name, pos, doc);
-   if (!row) {
-    hideMatchNav(id);
-    if (side) invRawSetHint(`No exact source line found for the empty ${name}.`);
-    return;
-   }
-   matchNavState[id] = {
-    rows: [ row ],
-    idx: 0
-   };
-   showMatch(id);
-  });
- }
- function emptyAmountRow(container, name, pos, doc) {
-  const rows = container ? [ ...container.children ] : [];
-  const starts = [];
-  let text2 = "";
-  rows.forEach(r => {
-   starts.push(text2.length);
-   text2 += (r.lastElementChild || r).textContent + "\n";
-  });
-  const from = doc ? ([ ...text2.matchAll(/<\?xml\s/g) ][doc] || {
-   index: 0
-  }).index : 0;
-  const attrs = `(?:\\s(?:[^<>"']|"[^"]*"|'[^']*')*?)?`;
-  const tag = "(?:[\\w.-]+:)?" + name;
-  const re = new RegExp(`\x3c!--[\\s\\S]*?--\x3e|<!\\[CDATA\\[[\\s\\S]*?\\]\\]>|(<${tag}${attrs}(?:/>|>(?:\\s|\x3c!--[\\s\\S]*?--\x3e)*</${tag}\\s*>))`, "g");
-  re.lastIndex = from;
-  let m, n = 0;
-  while ((m = re.exec(text2)) !== null) {
-   if (!m[1] || n++ < pos) continue;
-   let i = starts.length - 1;
-   while (i > 0 && starts[i] > m.index) i--;
-   return rows[i];
-  }
-  return null;
- }
- var sxMax = () => Math.min(6, Math.max(4, Math.floor(window.innerWidth * .96 / 380)));
- var sx = [];
- var sxSeq = 0;
- var sxPasted = 0;
- function sxStatus(m, e) {
-  const el = document.getElementById("sxStatus");
-  el.textContent = m || "";
-  el.className = "status" + (e ? " error" : "");
- }
- async function zipQTexts(q) {
-  if (q.texts) return q.texts;
-  const zip = await JSZip.loadAsync(q.file || await q.handle.getFile());
-  const es = [];
-  zip.forEach((path, entry) => {
-   if (!entry.dir && !path.includes("__MACOSX") && !path.split("/").pop().startsWith(".")) es.push({
-    path: path,
-    entry: entry
-   });
-  });
-  let bolE = null, supE = null;
-  if (es.length === 1) supE = es[0]; else {
-   for (const it of es) {
-    if (/bol/.test(it.path.toLowerCase().split("/")[0])) bolE = it; else supE = it;
-   }
-   if (es.length >= 2) {
-    supE = supE || es[0];
-    bolE = bolE || es.find(e => e !== supE) || null;
-   }
-  }
-  const rd = async e => e ? decodeFileBytes(await e.entry.async("uint8array")) : null;
-  return q.texts = {
-   sup: await rd(supE),
-   bol: await rd(bolE)
-  };
- }
- function sxLinesHtml(raw) {
-  const row = (h, i) => '<div class="rl"><span class="g">' + (i + 1) + "</span><span>" + h + "</span></div>";
-  if (isXmlText(raw)) return xmlDisplayLines(raw).map((ln, i) => row(esc(ln), i)).join("");
-  if (isFlatRecords(raw)) return raw.split(/\r?\n/).map((ln, i) => row(esc(ln), i)).join("");
-  const delims = detectDelims(raw), segs = splitSegments(raw).segs;
-  if (!segs.length) return raw.split(/\r?\n/).map((ln, i) => row(esc(ln), i)).join("");
-  return segs.map((seg, i) => row(colorizeSegment(seg, delims) + '<span class="sep-term">' + esc(delims.term) + "</span>", i)).join("");
- }
- function sxText(c) {
-  return c.texts[c.side] || c.texts.sup || c.texts.bol || "";
- }
- function sxAdd(col) {
-  if (sx.length >= sxMax()) {
-   sxStatus(`${sxMax()} messages is the most that fits next to each other on this screen. Remove one first.`, true);
-   return false;
-  }
-  sx.push(Object.assign({
-   id: ++sxSeq
-  }, col));
-  return true;
- }
- function sxAddText(text2, label) {
-  if (!String(text2 || "").trim()) {
-   sxStatus("That message is empty.", true);
-   return;
-  }
-  if (sxAdd({
-   label: label || `Pasted message ${++sxPasted}`,
-   texts: {
-    sup: text2,
-    bol: null
-   },
-   side: "sup",
-   key: null,
-   plain: true
-  })) {
-   sxStatus("");
-   sxRender();
-  }
- }
- async function sxAddPkg(q) {
-  let t;
-  try {
-   t = await zipQTexts(q);
-  } catch (err) {
-   sxStatus(`Couldn’t open "${q.name}": ${err.message}`, true);
-   return;
-  }
-  if (!t.sup && !t.bol) {
-   sxStatus(`No message found in "${q.name}".`, true);
-   return;
-  }
-  const have = sx.filter(c => c.key === q.key).map(c => c.side);
-  const want = [ sxDefaultSide(), "sup", "bol" ].find(sd => t[sd] && !have.includes(sd));
-  if (!want) {
-   sxStatus("Both messages of this package are already shown.");
-   return;
-  }
-  if (sxAdd({
-   label: zqPairLabel(q),
-   texts: t,
-   side: want,
-   key: q.key
-  })) {
-   sxStatus("");
-   sxRender();
-  }
- }
- async function sxAddPkgPair(q) {
-  let t;
-  try {
-   t = await zipQTexts(q);
-  } catch (err) {
-   sxStatus(`Couldn’t open "${q.name}": ${err.message}`, true);
-   return;
-  }
-  for (const sd of [ "sup", "bol" ]) {
-   if (!t[sd] || sx.some(c => c.key === q.key && c.side === sd)) continue;
-   if (!sxAdd({
-    label: zqPairLabel(q),
-    texts: t,
-    side: sd,
-    key: q.key
-   })) break;
-  }
-  sxRender();
- }
- var sxSide = "sup";
- function sxDefaultSide() {
-  return sxSide;
- }
- function sxComparePair() {
-  if (!cstate.sup || !cstate.bol || !cstate.sup.text || !cstate.bol.text) return null;
-  const q = zipQ.find(x => x.key === zipQActive && cstate.source && cstate.source.zip === x.name);
-  return {
-   label: q ? zqPairLabel(q) : "",
-   key: q ? q.key : "compare",
-   texts: {
-    sup: cstate.sup.text,
-    bol: cstate.bol.text
-   },
-   names: {
-    sup: cstate.sup.name || "Supplier message",
-    bol: cstate.bol.name || "bol message"
-   }
-  };
- }
- function sxShowPair() {
-  const p = sxComparePair();
-  if (!p) return;
-  sx.length = 0;
-  [ "sup", "bol" ].forEach(sd => sx.push({
-   id: ++sxSeq,
-   label: p.label || p.names[sd],
-   texts: p.texts,
-   side: sd,
-   key: p.key
-  }));
-  sxStatus("");
-  sxRender();
- }
- function sxEnter() {
-  if (!sx.length && sxComparePair()) sxShowPair(); else sxRender();
- }
- function sxChips() {
-  const wrap = document.getElementById("sxPkgWrap");
-  if (!wrap) return;
-  wrap.classList.toggle("hidden", !zipQ.length);
-  document.getElementById("sxChips").innerHTML = zipQ.map((q, i) => {
-   const on = sx.some(c => c.key === q.key);
-   return `<button type="button" class="sx-chip${on ? " on" : ""}" data-i="${i}" title="${esc(q.name)}${on ? " · shown; click to add its other message" : " · click to add"}">${esc(zqPairLabel(q))}</button>`;
-  }).join("");
- }
- function sxRender() {
-  const box = document.getElementById("sxCols");
-  box.style.setProperty("--sx-n", Math.max(1, sx.length));
-  box.innerHTML = sx.length ? sx.map(c => {
-   const both = !!(c.texts.sup && c.texts.bol), text2 = sxText(c), kind = detectMsgType(text2) || (isXmlText(text2) ? "XML" : "");
-   const role = c.plain ? "" : c.side === "bol" ? "bol output" : "Supplier, original";
-   const flip = both ? `<span class="lang-switch sx-seg" role="group" aria-label="Which message of this package"><button type="button" class="sx-seg-btn${c.side === "sup" ? " active" : ""}" data-side="sup">Original</button><button type="button" class="sx-seg-btn${c.side === "bol" ? " active" : ""}" data-side="bol">bol output</button></span>` : role ? `<span class="sx-role">${role}</span>` : "";
-   return `<div class="sx-col ${c.plain ? "plain" : c.side}" data-id="${c.id}">\n      <div class="sx-head" title="Drag to move this column">\n        <div class="sx-title">${kind ? `<span class="sx-kind">${esc(kind)}</span>` : ""}<span class="sx-name" title="${esc(c.label)}">${esc(c.label)}</span><button type="button" class="sx-x" title="Remove this message" aria-label="Remove this message">×</button></div>\n        <div class="sx-tools">${flip}<span class="sx-count" id="sxCount-${c.id}"></span></div>\n      </div>\n      <div class="sx-body" id="sxBody-${c.id}">${sxLinesHtml(text2)}</div>\n    </div>`;
-  }).join("") : `<div class="panel sx-empty"><div class="empty-state"><strong>Nothing next to each other yet.</strong><br>${zipQ.length ? "Pick packages above, paste a message, or open files." : "Paste a message or open files. Packages you load in Compare (or send from Transus) can be picked here too."}</div></div>`;
-  const perKey = {};
-  sx.forEach(c => {
-   if (c.texts.sup && c.texts.bol) perKey[c.key] = (perKey[c.key] || 0) + 1;
-  });
-  const single = sx.filter(c => perKey[c.key] === 1);
-  document.getElementById("sxBar").classList.toggle("hidden", !sx.length);
-  document.getElementById("sxAllWrap").classList.toggle("hidden", single.length < 2);
-  [ "sup", "bol" ].forEach(sd => document.getElementById(sd === "sup" ? "sxAllSup" : "sxAllBol").classList.toggle("active", single.length > 1 && single.every(c => c.side === sd)));
-  document.getElementById("sxClearBtn").classList.toggle("hidden", !sx.length);
-  const p = sxComparePair();
-  document.getElementById("sxPairBtn").classList.toggle("hidden", !p || sx.length === 2 && sx.every(c => c.texts === p.texts || c.texts.sup === p.texts.sup && c.texts.bol === p.texts.bol) && sx[0].side !== sx[1].side);
-  sxChips();
-  sxFindRun();
-  if (document.getElementById("legendDetails").open) helpRender();
- }
- function sxFindRun() {
-  const v = document.getElementById("sxFind").value.trim();
-  sx.forEach(c => {
-   const body = document.getElementById("sxBody-" + c.id), cnt = document.getElementById("sxCount-" + c.id);
-   if (!body) return;
-   const rows = [ ...body.children ];
-   let hits = [];
-   if (v.length >= 2) {
-    for (const cand of invSearchCandidates(v)) {
-     hits = rows.filter(r => r.lastElementChild.textContent.includes(cand));
-     if (hits.length) break;
-    }
-   }
-   rows.forEach(r => r.classList.toggle("sx-hit", hits.includes(r)));
-   cnt.textContent = v.length >= 2 ? hits.length ? `${hits.length} line${hits.length > 1 ? "s" : ""} with it` : "not in this message" : "";
-   if (hits.length) body.scrollTop = Math.max(0, hits[0].offsetTop - body.offsetTop - 60);
-  });
- }
- function sxPasteBox(on) {
-  document.getElementById("sxPasteBox").classList.toggle("hidden", !on);
-  const ta = document.getElementById("sxPasteTxt");
-  if (on) ta.focus(); else ta.value = "";
- }
- function sxFindSelection(e) {
-  if (!e.target.closest(".sx-body")) return;
-  const t = String(window.getSelection() || "").trim();
-  if (t.length < 3 || t.length > 60 || /\s/.test(t)) return;
-  document.getElementById("sxFind").value = t;
-  sxFindRun();
- }
- function sxColumnClick(e) {
-  const col = e.target.closest(".sx-col");
-  if (!col) return;
-  const i = sx.findIndex(c => c.id === +col.dataset.id);
-  if (i < 0) return;
-  if (e.target.closest(".sx-x")) {
-   sx.splice(i, 1);
-   sxStatus("");
-   sxRender();
-   return;
-  }
-  const b = e.target.closest(".sx-seg-btn");
-  if (b && sx[i].texts[b.dataset.side]) {
-   sx[i].side = b.dataset.side;
-   sxRender();
-  }
- }
- function sxShowSide(side) {
-  sxSide = side;
-  const perKey = {};
-  sx.forEach(c => {
-   if (c.texts.sup && c.texts.bol) perKey[c.key] = (perKey[c.key] || 0) + 1;
-  });
-  sx.forEach(c => {
-   if (perKey[c.key] === 1) c.side = sxSide;
-  });
-  sxRender();
- }
- function sxClear() {
-  sx.length = 0;
-  document.getElementById("sxFind").value = "";
-  sxStatus("");
-  sxRender();
- }
- function sxPasteAdd() {
-  const t = document.getElementById("sxPasteTxt").value;
-  if (!t.trim()) {
-   sxStatus("Paste the message text first.", true);
-   return;
-  }
-  sxAddText(t);
-  sxPasteBox(false);
- }
- async function sxAddFiles(e) {
-  const files = [ ...e.target.files ];
-  e.target.value = "";
-  for (const f of files) {
-   if (sx.length >= sxMax()) {
-    sxAdd({});
-    break;
-   }
-   sxAddText(await readFileText(f), f.name);
-  }
- }
- function sxPasteAnywhere(ev) {
-  if (!document.getElementById("viewSide").classList.contains("active")) return;
-  const t = ev.target;
-  if (t && t.closest && t.closest("input,textarea,select,[contenteditable]")) return;
-  const text2 = ev.clipboardData && ev.clipboardData.getData("text") || "";
-  if (text2.trim().length < 20) return;
-  ev.preventDefault();
-  sxAddText(text2);
- }
- function initSideBySide() {
-  const on = (id, event, listener) => document.getElementById(id).addEventListener(event, listener);
-  dragSort(document.getElementById("sxCols"), ".sx-col", ".sx-head", (f, t) => {
-   const [c] = sx.splice(f, 1);
-   sx.splice(t, 0, c);
-  });
-  on("sxCols", "mouseup", sxFindSelection);
-  on("sxCols", "click", sxColumnClick);
-  on("sxFind", "input", sxFindRun);
-  on("sxAllSup", "click", () => sxShowSide("sup"));
-  on("sxAllBol", "click", () => sxShowSide("bol"));
-  on("sxChips", "click", e => {
-   const b = e.target.closest(".sx-chip");
-   if (b && zipQ[+b.dataset.i]) sxAddPkg(zipQ[+b.dataset.i]);
-  });
-  on("sxPairBtn", "click", sxShowPair);
-  on("sxClearBtn", "click", sxClear);
-  on("sxPasteBtn", "click", () => sxPasteBox(document.getElementById("sxPasteBox").classList.contains("hidden")));
-  on("sxPasteCancel", "click", () => sxPasteBox(false));
-  on("sxPasteAdd", "click", sxPasteAdd);
-  on("sxFileInput", "change", sxAddFiles);
-  document.addEventListener("paste", sxPasteAnywhere);
- }
- var TAB_IDS = {
-  compare: "tabCompareBtn",
-  quick: "tabQuickBtn",
-  side: "tabSideBtn"
- };
- function tabOrder() {
-  return [ ...document.querySelectorAll(".tabs > .tab") ].map(b => Object.keys(TAB_IDS).find(k => TAB_IDS[k] === b.id));
- }
- function showTab(which) {
-  const v = which === "quick" || which === "side" ? which : "compare";
-  [ [ "quick", "tabQuickBtn", "viewQuick" ], [ "compare", "tabCompareBtn", "viewCompare" ], [ "side", "tabSideBtn", "viewSide" ] ].forEach(([k, b, sec]) => {
-   document.getElementById(b).classList.toggle("active", k === v);
-   document.getElementById(b).setAttribute("aria-selected", k === v ? "true" : "false");
-   document.getElementById(sec).classList.toggle("active", k === v);
-  });
-  document.querySelector(".app").classList.toggle("wide", v === "side");
-  const order = tabOrder(), to = order.indexOf(v);
-  if (showTab.at !== void 0 && showTab.at !== to) {
-   const el = document.getElementById({
-    quick: "viewQuick",
-    compare: "viewCompare",
-    side: "viewSide"
-   }[v]);
-   el.classList.remove("swipe-l", "swipe-r");
-   void el.offsetWidth;
-   el.classList.add(to > showTab.at ? "swipe-r" : "swipe-l");
-   el.addEventListener("animationend", () => el.classList.remove("swipe-l", "swipe-r"), {
-    once: true
-   });
-  }
-  showTab.at = to;
-  if (v === "side") sxEnter();
-  try {
-   pkgOrderSync();
-  } catch {}
- }
- function savedTabOrder() {
-  try {
-   const saved = JSON.parse(localStorage.getItem("echo.tabOrder") || "null");
-   const known = Object.keys(TAB_IDS);
-   if (Array.isArray(saved) && saved.length === 3 && known.every(k => saved.includes(k))) return saved;
-  } catch {}
-  return [];
- }
- function keepTabOrder() {
-  const active = document.querySelector(".tabs > .tab.active");
-  showTab.at = [ ...document.querySelectorAll(".tabs > .tab") ].indexOf(active);
-  try {
-   localStorage.setItem("echo.tabOrder", JSON.stringify(tabOrder()));
-  } catch {}
- }
- function moveTabByKey(e) {
-  if (!e.altKey || !e.shiftKey || e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-  const bar = e.currentTarget, tabs = [ ...bar.querySelectorAll(".tab") ], tab = document.activeElement, from = tabs.indexOf(tab);
-  if (from < 0) return;
-  const to = from + (e.key === "ArrowLeft" ? -1 : 1);
-  if (to < 0 || to >= tabs.length) return;
-  e.preventDefault();
-  tabs.splice(from, 1);
-  tabs.splice(to, 0, tab);
-  tabs.forEach(x => bar.appendChild(x));
-  keepTabOrder();
-  tab.focus();
- }
- function placeTabMarker(bar) {
-  const active = bar.querySelector(".tab.active");
-  if (!active || !active.offsetWidth) {
-   bar.classList.remove("ind", "ind-go");
-   return;
-  }
-  bar.style.setProperty("--ind-x", active.offsetLeft + "px");
-  bar.style.setProperty("--ind-w", active.offsetWidth + "px");
-  if (!bar.classList.contains("ind")) {
-   bar.classList.add("ind");
-   requestAnimationFrame(() => requestAnimationFrame(() => bar.classList.add("ind-go")));
-  }
- }
- function watchTabMarker(bar) {
-  if (typeof ResizeObserver !== "function") return;
-  const place = () => placeTabMarker(bar);
-  place();
-  new ResizeObserver(place).observe(bar);
-  new MutationObserver(place).observe(bar, {
-   childList: true,
-   subtree: true,
-   attributes: true,
-   attributeFilter: [ "class" ]
-  });
- }
- function initTabs() {
-  const bar = document.querySelector(".tabs");
-  bar.querySelectorAll(".tab").forEach(b => {
-   b.title = "Drag to change the order of the tabs";
-  });
-  savedTabOrder().forEach(k => bar.appendChild(document.getElementById(TAB_IDS[k])));
-  dragSort(bar, ".tab", ".tab", keepTabOrder);
-  bar.addEventListener("keydown", moveTabByKey);
-  watchTabMarker(bar);
-  Object.entries(TAB_IDS).forEach(([view, id]) => document.getElementById(id).addEventListener("click", () => showTab(view)));
-  showTab("compare");
-  document.getElementById("compareStatus").textContent = pickCompareIntro();
-  quickSetStatus(pickQuickIntro());
  }
  var zipDrop = document.getElementById("zipDrop");
  var zipInput = document.getElementById("zipInput");
