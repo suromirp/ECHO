@@ -8444,7 +8444,7 @@ tbody tr {
  function isFlatRecords(raw) {
   return isTabRecords(raw) || /^"ENV"/.test(String(raw || "").replace(/^\s+/, ""));
  }
- var parseFactsTab = raw => isTabDesadv(raw) ? parseFactsTabDesadv(raw) : parseFactsTabOrdrsp(raw);
+ var parseFactsTabList = raw => raw.split(/^(?=[ \f\v]*(?:ORS|DES)HDR\t)/m).filter(part => part.trim()).map(part => isTabDesadv(part) ? parseFactsTabDesadv(part) : parseFactsTabOrdrsp(part));
  var tabRows = raw => raw.split(/\r?\n/).filter(r => r.trim()).map(r => r.split("\t").map(c => c.trim()));
  function parseFactsTabOrdrsp(raw) {
   const f = {
@@ -8546,7 +8546,7 @@ tbody tr {
     putOnPallet(line, box);
    }
   });
-  if (!/^\s*DESSUM(\t|\s*$)/m.test(raw)) f.missingEnd = "DESSUM";
+  readDesadvEnd(f, tabRows(raw).find(row => row[0] === "DESSUM"));
   return f;
  }
  function readDesadvHeader(f, row) {
@@ -8555,13 +8555,10 @@ tbody tr {
    f.docDate = normDate(row[4]);
    f.headerDtm["137"] = row[4];
   }
-  if (row[19] && row[20]) {
-   const [despatch, arrival] = [ row[19], row[20] ].sort();
-   f.despatchDate = normDate(despatch);
-   f.arrivalDate = normDate(arrival);
-   f.headerDtm["11"] = despatch;
-   f.headerDtm["132"] = arrival;
-  }
+  const dates = [ row[19], row[20] ].filter(Boolean).map(normDate).sort();
+  if (dates.length === 2) [f.despatchDate, f.arrivalDate] = dates;
+  if (dates.length) f.headerDtm["132"] = dates.at(-1);
+  if (dates.length && dates[0] !== dates[1]) f.unsureDates = dates;
   [ [ "SU", row[10] ], [ "BY", row[12] ], [ "DP", row[13] ] ].forEach(([role, gln]) => {
    if (gln) f.parties[role] = {
     gln: gln,
@@ -8569,6 +8566,25 @@ tbody tr {
     vat: null
    };
   });
+ }
+ function readDesadvEnd(f, row) {
+  if (!row || row.length < 3) {
+   f.missingEnd = "DESSUM";
+   f.endCutShort = !!row;
+   return;
+  }
+  const count = (what, text2, found) => {
+   const stated2 = wholeNumber(text2);
+   if (stated2 !== null) f.endCounts.push({
+    what: what,
+    stated: Number(stated2),
+    found: found
+   });
+  };
+  const quantities = f.lines.map(l => l.qty["12"]);
+  f.endCounts = [];
+  count("lines", row[1], f.lines.length);
+  if (!quantities.includes(void 0)) count("pieces", row[2], quantities.reduce((sum2, n) => sum2 + Number(n), 0));
  }
  var readDesadvBox = (row, n) => ({
   cps: String(n),
@@ -10376,12 +10392,18 @@ tbody tr {
    seg: "CNT+2",
    text: `CNT+2 says ${m.cnt2} line${m.cnt2 === 1 ? "" : "s"}, the message has ${m.linCount} LIN`
   });
+  (m.endCounts || []).forEach(({what: what, stated: stated2, found: found}) => {
+   if (stated2 !== found) out.push({
+    seg: "DESSUM",
+    text: `DESSUM says ${stated2} ${stated2 === 1 ? what.slice(0, -1) : what}, the message has ${found}`
+   });
+  });
   return out;
  }
  function checkControlCounts(m, label, add) {
   const gaps = controlCountGaps(m);
   if (!gaps.length) return;
-  add("warn", fkey("control-count") + `${label ? label + " — " : ""}<strong>Count in the message differs from what it contains</strong>: ${gaps.map(g => esc(g.text)).join("; ")}.` + moreInfo(`UNT element 1 is the number of segments from UNH to UNT, both included. CNT+2 is the number of lines (LIN). These counts are usually written by the sending system; a different number often means the file was edited by hand afterwards. A receiving system that checks them can refuse the message.`), "message");
+  add("warn", fkey("control-count") + `${label ? label + " — " : ""}<strong>Count in the message differs from what it contains</strong>: ${gaps.map(g => esc(g.text)).join("; ")}.` + moreInfo(`${m.endCounts ? "DESSUM closes the message with the number of lines and the sum of their quantities." : "UNT element 1 is the number of segments from UNH to UNT, both included. CNT+2 is the number of lines (LIN)."} These counts are usually written by the sending system; a different number often means the file was edited by hand afterwards. A receiving system that checks them can refuse the message.`), "message");
  }
  var missingEnd = m => m && (m.missingEnd || m.hasUnh && !m.hasUnt && "UNT") || null;
  var noMessageEnd = m => !!missingEnd(m);
@@ -11622,6 +11644,116 @@ tbody tr {
    isCredit: sup.docType === "credit" && bolDocType === "credit"
   };
  }
+ var DESADV_DELIVERY_DTM = [ "132", "17", "2", "35", "63", "64", "69", "76" ];
+ function hasDeliveryDate(facts) {
+  if (facts.arrivalDate) return true;
+  const h = facts.headerDtm || {};
+  if (DESADV_DELIVERY_DTM.some(q => h[q])) return true;
+  return (facts.lines || []).some(l => l.dtm && DESADV_DELIVERY_DTM.some(q => l.dtm[q]));
+ }
+ function checkArrivalBeforeDocDate(facts, label, add) {
+  if (!facts || !facts.arrivalDate || !facts.docDate) return;
+  const a = facts.arrivalDate, d = facts.docDate;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(a) || !/^\d{4}-\d{2}-\d{2}$/.test(d) || a >= d) return;
+  const seg = facts.headerDtm && facts.headerDtm["132"] ? "DTM+132" : facts.headerDtm && facts.headerDtm["17"] ? "DTM+17" : "DTM+2";
+  add("warn", fkey("arrival-before-doc") + `${label ? label + " — " : ""}<strong>Expected arrival is before the message date</strong> <span class="seg">(${seg})</span>: ${esc(showDate(a))}, message created ${esc(showDate(d))}.` + moreInfo(`${seg} is the expected arrival at the bol warehouse. Here it lies before the date the message was created (DTM+137). That can be a despatch date in the arrival field, or a date that wasn't updated. Worth checking which arrival date is meant.`), "message");
+ }
+ function checkArrivalIsDespatchDay(facts, label, add) {
+  if (!facts || !facts.arrivalDate || !facts.despatchDate) return;
+  const a = String(facts.arrivalDate).slice(0, 10), d = String(facts.despatchDate).slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(a) || a !== d) return;
+  add("info", fkey("arrival-is-despatch") + `${label ? label + " — " : ""}<strong>Expected arrival is the despatch day</strong> <span class="seg">(DTM+132 = DTM+11)</span>: ${esc(showDate(a))}.` + moreInfo(`DTM+132 is the day the goods are expected at the bol warehouse, DTM+11 the day they leave the supplier. Here both are the same day. Same-day delivery can be right; it can also mean the supplier sends its pick or despatch day as arrival date. Worth checking once which date the supplier means.`), "message");
+ }
+ var ARRIVAL_FAR_DAYS = 90;
+ function checkArrivalFarAhead(facts, label, add) {
+  if (!facts || !facts.arrivalDate || !facts.docDate) return;
+  const a = facts.arrivalDate, d = facts.docDate;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(a) || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return;
+  const days = Math.round((Date.parse(a) - Date.parse(d)) / 864e5);
+  if (!(days > ARRIVAL_FAR_DAYS)) return;
+  const seg = facts.headerDtm && facts.headerDtm["132"] ? "DTM+132" : facts.headerDtm && facts.headerDtm["17"] ? "DTM+17" : "DTM+2";
+  add("warn", fkey("arrival-far-ahead") + `${label ? label + " — " : ""}<strong>Expected arrival is ${days} days after the message date</strong> <span class="seg">(${seg})</span>: ${esc(showDate(a))}, message created ${esc(showDate(d))}.` + moreInfo(`${seg} is the expected arrival at the bol warehouse. A despatch advice is usually sent when the goods leave, so an arrival more than ${ARRIVAL_FAR_DAYS} days later stands out. It can be right (a long transit), or a date typed with the wrong year. Worth checking which arrival date is meant.`), "message");
+ }
+ var CONFIRMED_FAR_DAYS = 365;
+ function checkConfirmedDateFarAhead(facts, label, add, jumpCall2) {
+  if (!facts || facts.msgType !== "ORDRSP" || !facts.docDate || !/^\d{4}-\d{2}-\d{2}$/.test(facts.docDate)) return;
+  const hits = [];
+  (facts.lines || []).forEach(l => {
+   const d = normDate(l.dtm && l.dtm["67"]);
+   if (!d || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return;
+   if ((Date.parse(d) - Date.parse(facts.docDate)) / 864e5 > CONFIRMED_FAR_DAYS) hits.push(l.art || l.gtin || l.lineNo || "?");
+  });
+  if (!hits.length) return;
+  const n = hits.length;
+  add("warn", fkey("confirmed-date-far") + `${label ? label + " — " : ""}<strong>Confirmed delivery date is more than ${CONFIRMED_FAR_DAYS} days after the message date</strong> <span class="seg">(DTM+67)</span> <span class="dim">(${n} line${n === 1 ? "" : "s"})</span>` + valueTagsHtml(hits, jumpCall2, "items") + moreInfo(`The confirmed delivery date lies more than a year after the date the message was created. It can be right (a long lead time), or a date typed with the wrong year. Worth checking which date is meant.`), "message");
+ }
+ function checkConfirmedDateBeforeDocDate(facts, label, add, jumpCall2) {
+  if (!facts || facts.msgType !== "ORDRSP" || !facts.docDate || !/^\d{4}-\d{2}-\d{2}$/.test(facts.docDate)) return;
+  const hits = [];
+  (facts.lines || []).forEach(l => {
+   const v = l.dtm && l.dtm["67"];
+   if (!v) return;
+   const d = normDate(v);
+   if (d && /^\d{4}-\d{2}-\d{2}$/.test(d) && d < facts.docDate) hits.push(l.art || l.gtin || l.lineNo || "?");
+  });
+  if (!hits.length) return;
+  const n = hits.length;
+  add("warn", fkey("confirmed-date-past") + `${label ? label + " — " : ""}<strong>Confirmed delivery date is before the message date</strong> <span class="seg">(DTM+67)</span> <span class="dim">(${n} line${n === 1 ? "" : "s"})</span>` + valueTagsHtml(hits, jumpCall2, "items") + moreInfo(`DTM+67 is the date the supplier confirms delivery. On these lines it lies before the date the order response was created (DTM+137, ${esc(showDate(facts.docDate))}). Worth checking which delivery date is meant.`), "message");
+ }
+ function checkNoExpectedDelivery(facts, label, add) {
+  if (!facts || facts.format !== "EDIFACT" || !(facts.lines && facts.lines.length) || hasDeliveryDate(facts)) return;
+  add("info", `${label ? label + " — " : ""}<strong>No expected delivery date</strong> <span class="seg">(DTM+132)</span> in this message.` + moreInfo(`bol's DESADV documentation names DTM+132 as the expected delivery date. This message has none, and no other delivery date either (such as DTM+17 or DTM+2). Worth checking whether an expected delivery date is meant to be sent with this despatch advice.`), "message");
+ }
+ function compareDesadvDates(sup, bol, add) {
+  [ [ "despatchDate", "Despatch date", "DTM+11" ], [ "arrivalDate", "Expected delivery", "DTM+132" ] ].forEach(([k, label, seg]) => {
+   const s = sup[k], b = bol[k];
+   if (!s || !b || s === b) return;
+   const docD = bol.docDate || sup.docDate;
+   const nextDay = d => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d || "")) return null;
+    const t = new Date(d + "T00:00:00Z");
+    t.setUTCDate(t.getUTCDate() + 1);
+    return t.toISOString().slice(0, 10);
+   };
+   const fallback = k === "arrivalDate" && docD && b === nextDay(docD);
+   const info = fallback ? `The supplier sent the first date; bol's output says the second, which is exactly the day after the message date (DTM+137, ${esc(showDate(docD))}). Transus uses the message date + 1 when its mapping for this supplier doesn't read the supplier's expected delivery date, so the supplier's DTM+132 most likely wasn't picked up. Worth asking Transus to check that supplier's mapping.` : `The supplier sent the first date; bol's output says the second. Worth checking with Transus.`;
+   add("warn", `<strong>${label}</strong> <span class="seg">(${seg})</span> <strong>changed</strong>: ${clickableValue(showDate(s), `jumpToFactsSource(${jsQuote("sup")},${jsQuote(s.replace(/-/g, ""))})`)} → ${clickableValue(showDate(b), `jumpToFactsSource(${jsQuote("bol")},${jsQuote(b.replace(/-/g, ""))})`)}${fallback ? ' <span class="dim">(message date + 1)</span>' : ""}` + moreInfo(info), "diff");
+  });
+ }
+ function settleDates(sup, bol) {
+  const dates = sup.unsureDates;
+  if (!dates) return;
+  const day = d => String(d || "").slice(0, 10);
+  const find = d => dates.find(x => day(x) === day(d)) || null;
+  let despatch = find(bol.despatchDate), arrival = find(bol.arrivalDate);
+  if (despatch === arrival) return;
+  if (dates.length === 2) {
+   if (!despatch && bol.despatchDate || !arrival && bol.arrivalDate) return;
+   const other = d => dates.find(x => x !== d);
+   despatch = despatch || other(arrival);
+   arrival = arrival || other(despatch);
+  }
+  sup.despatchDate = despatch;
+  sup.arrivalDate = arrival;
+  sup.unsureDates = null;
+  sup.datesNote = settledNote(dates, despatch, arrival, bol);
+ }
+ var dateCode = d => `<code>${esc(showDate(d))}</code>`;
+ function settledNote(dates, despatch, arrival, bol) {
+  if (dates.length === 2) {
+   if (despatch <= arrival) return null;
+   const inBol = [ bol.despatchDate && `the later one (${dateCode(despatch)}) as the despatch date`, bol.arrivalDate && `the earlier one (${dateCode(arrival)}) as the expected delivery` ].filter(Boolean);
+   return `<strong>ECHO can't tell whether the dates were swapped</strong>: of the supplier's two dates, bol's output has ${inBol.join(" and ")}.`;
+  }
+  const [name, otherName, otherDate] = despatch ? [ "despatch date", "expected delivery", bol.arrivalDate ] : [ "expected delivery", "despatch date", bol.despatchDate ];
+  return otherDate ? `<strong>The supplier message has one date</strong>: ${dateCode(dates[0])}, in bol's output the ${name}. bol's ${otherName} ${dateCode(otherDate)} isn't in it.` : null;
+ }
+ var unsureNote = dates => dates.length === 2 ? `<strong>ECHO isn't sure which date is which</strong>: ${dateCode(dates[0])} is read as the despatch date and ${dateCode(dates[1])} as the expected delivery.` : `<strong>One date isn't read</strong>: ${dateCode(dates[0])} can be the despatch date or the expected delivery.`;
+ function checkUnsureDates(facts, label, add) {
+  const note = facts && (facts.unsureDates ? unsureNote(facts.unsureDates) : facts.datesNote);
+  if (!note) return;
+  add("info", fkey("unsure-dates") + `${label ? label + " — " : ""}${note}` + moreInfo(`This format has two places for a date next to each other in its first record. In the messages known so far both held the same day, so which one is the despatch date isn't confirmed. The original message shows what the supplier sent.`), "message");
+ }
  var ACTION6_DATE_ONLY_MORE = "Action 6 (accepted with amendment), with no backorder or cancellation and the confirmed quantity covering the full amount. This reads as a delivery-date-only amendment, a recognised use of action 6.";
  var BGM_PAIRING_MORE = (bgm, lines, advice) => `The header's message function is BGM+${bgm}, which bol's ORDRSP guidelines pair with ${bgm === "29" ? "action 5" : "action 2"} on every line. ${lines} ${advice}`;
  var ACTION_RULE_EXPLAIN = {
@@ -11914,82 +12046,6 @@ tbody tr {
     text: `${e.gtin} · arrival ${showDate(arrival)}, confirmed ${showDate(e.conf.date)}`
    })),
    info: `The order response (${name}) confirmed an earlier delivery date (DTM+67) than the arrival this despatch advice states.`
-  });
- }
- var DESADV_DELIVERY_DTM = [ "132", "17", "2", "35", "63", "64", "69", "76" ];
- function hasDeliveryDate(facts) {
-  if (facts.arrivalDate) return true;
-  const h = facts.headerDtm || {};
-  if (DESADV_DELIVERY_DTM.some(q => h[q])) return true;
-  return (facts.lines || []).some(l => l.dtm && DESADV_DELIVERY_DTM.some(q => l.dtm[q]));
- }
- function checkArrivalBeforeDocDate(facts, label, add) {
-  if (!facts || !facts.arrivalDate || !facts.docDate) return;
-  const a = facts.arrivalDate, d = facts.docDate;
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(a) || !/^\d{4}-\d{2}-\d{2}$/.test(d) || a >= d) return;
-  const seg = facts.headerDtm && facts.headerDtm["132"] ? "DTM+132" : facts.headerDtm && facts.headerDtm["17"] ? "DTM+17" : "DTM+2";
-  add("warn", fkey("arrival-before-doc") + `${label ? label + " — " : ""}<strong>Expected arrival is before the message date</strong> <span class="seg">(${seg})</span>: ${esc(showDate(a))}, message created ${esc(showDate(d))}.` + moreInfo(`${seg} is the expected arrival at the bol warehouse. Here it lies before the date the message was created (DTM+137). That can be a despatch date in the arrival field, or a date that wasn't updated. Worth checking which arrival date is meant.`), "message");
- }
- function checkArrivalIsDespatchDay(facts, label, add) {
-  if (!facts || !facts.arrivalDate || !facts.despatchDate) return;
-  const a = String(facts.arrivalDate).slice(0, 10), d = String(facts.despatchDate).slice(0, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(a) || a !== d) return;
-  add("info", fkey("arrival-is-despatch") + `${label ? label + " — " : ""}<strong>Expected arrival is the despatch day</strong> <span class="seg">(DTM+132 = DTM+11)</span>: ${esc(showDate(a))}.` + moreInfo(`DTM+132 is the day the goods are expected at the bol warehouse, DTM+11 the day they leave the supplier. Here both are the same day. Same-day delivery can be right; it can also mean the supplier sends its pick or despatch day as arrival date. Worth checking once which date the supplier means.`), "message");
- }
- var ARRIVAL_FAR_DAYS = 90;
- function checkArrivalFarAhead(facts, label, add) {
-  if (!facts || !facts.arrivalDate || !facts.docDate) return;
-  const a = facts.arrivalDate, d = facts.docDate;
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(a) || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return;
-  const days = Math.round((Date.parse(a) - Date.parse(d)) / 864e5);
-  if (!(days > ARRIVAL_FAR_DAYS)) return;
-  const seg = facts.headerDtm && facts.headerDtm["132"] ? "DTM+132" : facts.headerDtm && facts.headerDtm["17"] ? "DTM+17" : "DTM+2";
-  add("warn", fkey("arrival-far-ahead") + `${label ? label + " — " : ""}<strong>Expected arrival is ${days} days after the message date</strong> <span class="seg">(${seg})</span>: ${esc(showDate(a))}, message created ${esc(showDate(d))}.` + moreInfo(`${seg} is the expected arrival at the bol warehouse. A despatch advice is usually sent when the goods leave, so an arrival more than ${ARRIVAL_FAR_DAYS} days later stands out. It can be right (a long transit), or a date typed with the wrong year. Worth checking which arrival date is meant.`), "message");
- }
- var CONFIRMED_FAR_DAYS = 365;
- function checkConfirmedDateFarAhead(facts, label, add, jumpCall2) {
-  if (!facts || facts.msgType !== "ORDRSP" || !facts.docDate || !/^\d{4}-\d{2}-\d{2}$/.test(facts.docDate)) return;
-  const hits = [];
-  (facts.lines || []).forEach(l => {
-   const d = normDate(l.dtm && l.dtm["67"]);
-   if (!d || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return;
-   if ((Date.parse(d) - Date.parse(facts.docDate)) / 864e5 > CONFIRMED_FAR_DAYS) hits.push(l.art || l.gtin || l.lineNo || "?");
-  });
-  if (!hits.length) return;
-  const n = hits.length;
-  add("warn", fkey("confirmed-date-far") + `${label ? label + " — " : ""}<strong>Confirmed delivery date is more than ${CONFIRMED_FAR_DAYS} days after the message date</strong> <span class="seg">(DTM+67)</span> <span class="dim">(${n} line${n === 1 ? "" : "s"})</span>` + valueTagsHtml(hits, jumpCall2, "items") + moreInfo(`The confirmed delivery date lies more than a year after the date the message was created. It can be right (a long lead time), or a date typed with the wrong year. Worth checking which date is meant.`), "message");
- }
- function checkConfirmedDateBeforeDocDate(facts, label, add, jumpCall2) {
-  if (!facts || facts.msgType !== "ORDRSP" || !facts.docDate || !/^\d{4}-\d{2}-\d{2}$/.test(facts.docDate)) return;
-  const hits = [];
-  (facts.lines || []).forEach(l => {
-   const v = l.dtm && l.dtm["67"];
-   if (!v) return;
-   const d = normDate(v);
-   if (d && /^\d{4}-\d{2}-\d{2}$/.test(d) && d < facts.docDate) hits.push(l.art || l.gtin || l.lineNo || "?");
-  });
-  if (!hits.length) return;
-  const n = hits.length;
-  add("warn", fkey("confirmed-date-past") + `${label ? label + " — " : ""}<strong>Confirmed delivery date is before the message date</strong> <span class="seg">(DTM+67)</span> <span class="dim">(${n} line${n === 1 ? "" : "s"})</span>` + valueTagsHtml(hits, jumpCall2, "items") + moreInfo(`DTM+67 is the date the supplier confirms delivery. On these lines it lies before the date the order response was created (DTM+137, ${esc(showDate(facts.docDate))}). Worth checking which delivery date is meant.`), "message");
- }
- function checkNoExpectedDelivery(facts, label, add) {
-  if (!facts || facts.format !== "EDIFACT" || !(facts.lines && facts.lines.length) || hasDeliveryDate(facts)) return;
-  add("info", `${label ? label + " — " : ""}<strong>No expected delivery date</strong> <span class="seg">(DTM+132)</span> in this message.` + moreInfo(`bol's DESADV documentation names DTM+132 as the expected delivery date. This message has none, and no other delivery date either (such as DTM+17 or DTM+2). Worth checking whether an expected delivery date is meant to be sent with this despatch advice.`), "message");
- }
- function compareDesadvDates(sup, bol, add) {
-  [ [ "despatchDate", "Despatch date", "DTM+11" ], [ "arrivalDate", "Expected delivery", "DTM+132" ] ].forEach(([k, label, seg]) => {
-   const s = sup[k], b = bol[k];
-   if (!s || !b || s === b) return;
-   const docD = bol.docDate || sup.docDate;
-   const nextDay = d => {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(d || "")) return null;
-    const t = new Date(d + "T00:00:00Z");
-    t.setUTCDate(t.getUTCDate() + 1);
-    return t.toISOString().slice(0, 10);
-   };
-   const fallback = k === "arrivalDate" && docD && b === nextDay(docD);
-   const info = fallback ? `The supplier sent the first date; bol's output says the second, which is exactly the day after the message date (DTM+137, ${esc(showDate(docD))}). Transus uses the message date + 1 when its mapping for this supplier doesn't read the supplier's expected delivery date, so the supplier's DTM+132 most likely wasn't picked up. Worth asking Transus to check that supplier's mapping.` : `The supplier sent the first date; bol's output says the second. Worth checking with Transus.`;
-   add("warn", `<strong>${label}</strong> <span class="seg">(${seg})</span> <strong>changed</strong>: ${clickableValue(showDate(s), `jumpToFactsSource(${jsQuote("sup")},${jsQuote(s.replace(/-/g, ""))})`)} → ${clickableValue(showDate(b), `jumpToFactsSource(${jsQuote("bol")},${jsQuote(b.replace(/-/g, ""))})`)}${fallback ? ' <span class="dim">(message date + 1)</span>' : ""}` + moreInfo(info), "diff");
   });
  }
  function palletQtyVal(qty) {
@@ -13001,6 +13057,7 @@ tbody tr {
   }, extra || {}));
   const type = bol.msgType || sup.msgType;
   if (bol.msgType !== sup.msgType && bol.msgType && sup.msgType) add("warn", `Message types differ: supplier <code>${esc(sup.msgType || "?")}</code> vs bol <code>${esc(bol.msgType || "?")}</code>.`, "diff");
+  settleDates(sup, bol);
   const keyFn = buildKeyResolver(bol, sup);
   const bolItems = aggregate(bol, keyFn), supItems = aggregate(sup, keyFn);
   const keys = [ ...new Set([ ...bolItems.keys(), ...supItems.keys() ]) ].sort();
@@ -13089,6 +13146,7 @@ tbody tr {
   checkMessageEnd(bol, "Bol", add);
   checkEnvelopeRefs(sup, "Supplier", add);
   checkControlCounts(sup, "Supplier", add);
+  checkUnsureDates(sup, "Supplier", add);
   checkTestFlag(sup, "Supplier", add);
   perSide(checkOrderNearMiss);
   perSide(checkOrderNotNumeric);
@@ -15588,7 +15646,7 @@ tbody tr {
   raw = segmentXmlToEdifact(raw);
   const head = raw.replace(/^[\s\uFEFF]+/, "");
   if (isXmlText(raw)) return parseFactsTransusXmlList(raw);
-  if (isTabRecords(head)) return [ parseFactsTab(raw) ];
+  if (isTabRecords(head)) return parseFactsTabList(raw);
   if (isX12(head)) {
    const l = parseFactsX12(raw);
    return l.length ? l : [ {
@@ -17566,7 +17624,10 @@ tbody tr {
     sxAdd({});
     break;
    }
-   sxAddText(await readFileText(f), f.name);
+   if (/\.zip$/i.test(f.name)) {
+    pkgWantSide.add(f.name);
+    zipTake([ f ]);
+   } else sxAddText(await readFileText(f), f.name);
   }
  }
  function sxPasteAnywhere(ev) {
@@ -19428,6 +19489,7 @@ tbody tr {
   checkMessageEnd(facts, "", add);
   checkEnvelopeRefs(facts, "", add);
   checkControlCounts(facts, "", add);
+  checkUnsureDates(facts, "", add);
   checkTestFlag(facts, "", add);
   if (isAnswer) {
    checkSupplierIsBuyer(facts, "", add);
