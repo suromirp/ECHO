@@ -16086,8 +16086,8 @@ tbody tr {
   id: "invalid-ean",
   label: "EAN code not accepted",
   match: [ /invalid (?:ean|gtin)(?: code)?/, /(?:ean|gtin) code not accepted/, /is not a valid gtin/ ],
-  types: [ "DESADV" ],
-  meaning: "An EAN in the despatch advice isn't a usable EAN: empty, all zeros, a digit too many or too few, or a check digit that doesn't match.",
+  types: [ "ORDRSP", "DESADV" ],
+  meaning: "An EAN in the message isn't a usable EAN: empty, all zeros, a digit too many or too few, or a check digit that doesn't match.",
   where: 'The item EAN per line: <span class="seg">LIN</span> (XML: GTIN).',
   keys: [ "ean-zeroed", "ean-zeroed-in-output", "ean-check-digit", "ean-length", "no-identifier", "blank-lin" ],
   elsewhere: "check the EANs in the delivered file against the order."
@@ -17258,7 +17258,7 @@ tbody tr {
   const art = t => /^[AEIOU]/.test(t) ? "an" : "a";
   let h = `<div class="err-title">"${esc(e.label)}"${st.auto ? ' <span class="dim">from the Transus status</span>' : st.fromText ? ' <span class="dim">matched from your text</span>' : ""}</div>`;
   const about = `<details class="err-about"${hosts.length ? "" : " open"}><summary>What it means and where to look</summary><div class="err-row"><span class="err-k">What it usually means:</span> ${e.meaning}</div><div class="err-row"><span class="err-k">Where to look:</span> ${e.where}</div></details>`;
-  if (e.types && st.msgType && !e.types.includes(st.msgType)) {
+  if (!st.auto && e.types && st.msgType && !e.types.includes(st.msgType)) {
    const ts = e.types.length > 1 ? e.types.slice(0, -1).join(", ") + " or " + e.types[e.types.length - 1] : e.types[0];
    h += `<div class="err-row"><span class="err-k">Message type:</span> this error usually comes with ${art(e.types[0])} ${esc(ts)}, and this is ${art(st.msgType)} ${esc(st.msgType)}, so it may be about another message.</div>`;
   }
